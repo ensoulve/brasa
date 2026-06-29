@@ -34,6 +34,11 @@
 - [x] **Auth + roles** (cajero / dueño-admin) con sesión segura. → gating verificado (cajero no escribe lo de admin).
 - [x] **Tema claro/oscuro** por dispositivo (default claro) — shadcn + tokens brasa. Ver [../02-producto/Sistema_de_Diseno.md](../02-producto/Sistema_de_Diseno.md) §8.
 - [x] **Seed `familia = comercio`**: pantalla principal = cobro de mostrador; módulos de restaurante apagados.
+- [x] **Pulidos de accesibilidad y responsive (29-jun-2026, aprobados por Cowork + Jesús):**
+  - Touch targets ≥ 44px en barra superior (`h-11`/`size-11` en nav, theme toggle y logout) — WCAG 2.5.5.
+  - Contraste "IVA incluido": `text-faint` (3.77:1, falla AA en texto chico) → `text-muted-foreground`.
+  - Layout operativo: `max-w-7xl mx-auto px-8` — header + main alineados con respiro lateral.
+  - Header responsive mobile (< 640px): solo íconos — patrón `<style>` + media query (Tailwind v4 no genera responsive prefixes; ver `AGENTS.md` y `Sistema_de_Diseno.md §10`).
 
 ## Sprint 2 — Catálogo (E1)  → *PRD 5.1, 5.2*
 **Meta:** la tienda tiene **sus productos reales** listos para vender.

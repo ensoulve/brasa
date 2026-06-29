@@ -55,10 +55,21 @@ Copia `.env.example` → `.env.local` (gitignored). Valores en Supabase → *Pro
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000  (lee .env.local)
+npm run dev        # http://localhost:3001  (lee .env.local) — ver nota de puerto abajo
 npm run lint
 npm run build      # build de Next
-npm run preview    # build OpenNext + wrangler dev (preview de Cloudflare)
+npm run preview    # build OpenNext + wrangler dev (preview de Cloudflare, puerto 8787)
+```
+
+**Dev server desde Claude Code (`.claude/launch.json`):** el repo incluye `.claude/launch.json` con la configuración de los servidores de desarrollo. Claude Code puede arrancarlos automáticamente con `preview_start`. Puerto configurado en **3001** (3000 suele estar ocupado en entornos con múltiples sesiones de Claude).
+
+```json
+{
+  "configurations": [
+    { "name": "Next.js dev",            "runtimeExecutable": "npm", "runtimeArgs": ["run","dev"], "port": 3001, "autoPort": false },
+    { "name": "Cloudflare preview",     "runtimeExecutable": "npm", "runtimeArgs": ["run","preview"], "port": 8787 }
+  ]
+}
 ```
 
 ---
