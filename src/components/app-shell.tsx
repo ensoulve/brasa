@@ -36,11 +36,20 @@ export function AppShell({
 
   return (
     <div className="flex min-h-dvh flex-col">
+      {/* Tailwind v4 no genera responsive prefixes — usamos media queries directas */}
+      <style>{`
+        @media (max-width: 639px) {
+          .shell-user-info { display: none !important; }
+          .shell-nav-label { display: none !important; }
+          .shell-logo-text { display: none !important; }
+        }
+      `}</style>
+
       <header className="sticky top-0 z-40 border-b border-border bg-background">
-        <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-8">
-          <div className="flex items-center gap-2">
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4" style={{ paddingLeft: "1rem", paddingRight: "1rem" }}>
+          <div className="flex shrink-0 items-center gap-2">
             <Store className="size-5 text-primary" />
-            <span className="font-heading text-sm font-semibold tracking-tight">
+            <span className="shell-logo-text font-heading text-sm font-semibold tracking-tight">
               ENSOULVE Brasa
             </span>
           </div>
@@ -60,14 +69,14 @@ export function AppShell({
                   )}
                 >
                   <Icon className="size-4" />
-                  {item.label}
+                  <span className="shell-nav-label">{item.label}</span>
                 </Link>
               );
             })}
           </nav>
 
-          <div className="ml-auto flex items-center gap-2">
-            <div className="text-right">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <div className="shell-user-info text-right">
               <div className="text-sm leading-tight">{sesion.nombre}</div>
               <div className="mono text-[10px] leading-tight text-muted-foreground">
                 {rolPrincipal}
