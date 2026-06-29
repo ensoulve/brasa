@@ -37,7 +37,7 @@ export function AppShell({
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-40 border-b border-border bg-background">
-        <div className="flex h-14 w-full items-center gap-3 px-6">
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-8">
           <div className="flex items-center gap-2">
             <Store className="size-5 text-primary" />
             <span className="font-heading text-sm font-semibold tracking-tight">
@@ -88,7 +88,7 @@ export function AppShell({
         </div>
       </header>
 
-      <main className="w-full flex-1 px-6 py-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-8 py-6">{children}</main>
     </div>
   );
 }
