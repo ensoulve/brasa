@@ -3,7 +3,7 @@
 > **Empieza aquí siempre.** Este archivo es el **estado vivo** del proyecto: dónde vamos, qué está decidido y qué sigue. El **índice completo de documentos** está en **[../README.md](../README.md)**.
 >
 > **Para retomar (cualquier integrante):** conecta la carpeta `ENSOULVE`, abre `proyectos/ensoulve-brasa/` y lee primero **[README.md](../README.md)** → luego este archivo → luego [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
-> *Última actualización: 28 de junio de 2026 — **cambio de orden de construcción: el primer vertical que se construye es Comercio (el negocio del papá de Jesús), no Restaurante.** Lalo's/Restaurante sigue siendo la meta comercial pero pasa a segundo. Ver "📍 Dónde retomamos" y "Decisiones cerradas".*
+> *Última actualización: 29 de junio de 2026 — **Sprint 1 en vivo + pulidos de accesibilidad/responsive aplicados.** Sigue: Sprint 2 (Catálogo) — bloqueado por el archivo de Eleventa.*
 
 ---
 
@@ -26,18 +26,29 @@ Detalle: [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
 
 ---
 
-## 📍 Dónde retomamos (para un chat nuevo de Cowork)
+## 📍 Dónde retomamos (para un chat nuevo de Cowork o Code)
 
-> **Última sesión (28-jun-2026):** **invertimos el orden de construcción.** El primer vertical que se construye ahora es **Comercio**, para el **negocio del papá de Jesús** (abarrotes/forrajes) como **cliente real + piloto**. **Restaurante/Lalo's** sigue siendo la meta comercial pero pasa a **segundo**. Para continuar, lee este archivo + [README](../README.md) + [02-producto/Plataforma_y_Verticales.md](../02-producto/Plataforma_y_Verticales.md) + [04-investigacion/Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md).
+> **Última sesión (29-jun-2026):** **Sprint 1 ya en producción** (`https://ensoulve-brasa.ensoulve.workers.dev`). Se aplicaron pulidos de accesibilidad/responsive sobre el Sprint 1 (touch targets, contraste, header mobile). **Sigue: Sprint 2 (Catálogo)** — bloqueado por el archivo de productos de Eleventa. Para continuar, lee este archivo + [README](../README.md) + [06-entrega/Backlog_Piloto_Comercio.md](../06-entrega/Backlog_Piloto_Comercio.md).
 
-**El cambio de esta sesión (ya registrado en "Decisiones cerradas"):**
-- **Comercio primero (piloto = negocio del papá).** Construimos el vertical Comercio antes que Restaurante. El papá entra como **cliente real + piloto de bajo riesgo**: usa el sistema a diario y nos sirve de campo de pruebas antes de salir a vender en serio.
-- **Lalo's/Restaurante = meta comercial, después.** No se cancela; se pospone. Sigue siendo la mina de referidos.
-- **Por qué tiene sentido:** cliente de confianza, entorno real para pulir cobro/inventario/fiado/offline sin riesgo reputacional, y el incumbente (Eleventa) ya está investigado.
+**Lo que hay en producción (Sprint 1):**
+- App Next.js 16 + TS en `github.com/ensoulve/brasa` (código en raíz, docs en `docs/`), deploy automático con `git push` a `main`.
+- Multi-tenant RLS (Supabase `nznwthlsiemerdrmwfxg`), auth + roles (cajero / dueño-admin), tema claro/oscuro por dispositivo, seed `familia=comercio` (pantalla principal = cobro de mostrador).
+- Usuarios: `dueno@ensoulve.local` / `cajero@ensoulve.local` · contraseña semilla: `BrasaPiloto#2026` (demo; cambiar en producción real).
 
-**Contexto previo que sigue vigente (sesiones 26-jun):**
+**Pulidos de UI aplicados en esta sesión (29-jun):**
+- **Touch targets ≥44px:** nav links `h-11`, ThemeToggle y logout `size-11` — cumple WCAG 2.5.5.
+- **Contraste:** "IVA incluido" cambió de `text-faint` (3.77:1 falla AA en texto chico) a `text-muted-foreground`.
+- **Layout:** contenedor `max-w-7xl mx-auto px-8` (header + main alineados) — da respiro sin estirar a pantalla completa.
+- **Header responsive (mobile < 640px):** patrón `<style>` + media query (Tailwind v4 no genera prefixes responsivos). En mobile: solo muestra ícono de tienda + íconos de nav + toggle + logout. Esconde nombre/rol, texto del logo y labels de nav.
+
+**Decisiones abiertas (de Jesús):**
+- **Precio final de Negocio y Completo** (rangos: ~$349 y ~$890–1,090). Afinar.
+- **Permanencia del plan Básico** (libre vs. anclado con descuento anual).
+- **Plan/precio para el piloto del papá** (cliente real + piloto): ¿precio fundador, gratis durante piloto, o estándar Comercio?
+
+**Contexto vigente:**
 - **Plataforma multi-giro:** marco en [02-producto/Plataforma_y_Verticales.md](../02-producto/Plataforma_y_Verticales.md) (núcleo común + 3 verticales). Casi toda la doc previa = vertical **Restaurante** (válida, pero ya no es lo que se construye primero).
-- **Investigación de Eleventa** (incumbente del vertical Comercio, el POS del papá): [04-investigacion/Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md) — ahora es **referencia central**, no opcional.
+- **Investigación de Eleventa** (incumbente del vertical Comercio, el POS del papá): [04-investigacion/Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md) — referencia central.
 - **Modelo de planes** (Básico $89 · Negocio · Completo): [01-negocio/Lista_de_Precios.md](../01-negocio/Lista_de_Precios.md) + economía en [01-negocio/Economia_Unitaria.md](../01-negocio/Economia_Unitaria.md) §8.
 - **Datos/arquitectura extensibles:** `tenant.tipo_negocio/familia/modulos_activos` + entidades de Comercio en [Modelo_de_Datos.md](../03-tecnico/Modelo_de_Datos.md) §12.
 
@@ -48,7 +59,7 @@ Detalle: [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
 - **Plan/precio para el piloto del papá** (cliente real + piloto): ¿precio fundador, gratis durante piloto, o estándar Comercio?
 
 **Siguientes tareas candidatas:**
-1. ✅ **Sprint 1 (Cimientos) — TERMINADO y en vivo.** App desplegada en `https://ensoulve-brasa.ensoulve.workers.dev` (Cloudflare Workers vía OpenNext, `git push` → deploy automático). Supabase del piloto provisionado (ref `nznwthlsiemerdrmwfxg`), migraciones aplicadas, **prueba de aislamiento RLS en verde**, usuarios sembrados (dueño-admin/cajero) y login + roles verificados end-to-end. **Sigue: arrancar el Sprint 2 (Catálogo).**
+1. ✅ **Sprint 1 (Cimientos) + pulidos UI — TERMINADO y en vivo.** App en `https://ensoulve-brasa.ensoulve.workers.dev`. Incluye RLS, auth/roles, tema claro/oscuro, seed Comercio, touch targets ≥44px, contraste AA y header responsive.
 2. **Conseguir el archivo de productos** que el papá exportó de Eleventa (**bloquea el Sprint 2 de catálogo**) y detectar su formato.
 3. **Confirmar la conexión de la impresora** (USB o red — foto de la etiqueta) para el Sprint 6.
 4. **Afinar precios** de Negocio/Completo y definir el **trato del piloto** del papá con Jesús.
@@ -108,6 +119,7 @@ Detalle: [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
 ---
 
 ## Bitácora de cambios (lo más reciente arriba)
+- **29 jun 2026:** **Pulidos de UI aplicados y en producción** (commits `3f8d40d`, `e8f9192`, `4ede32a`): (1) touch targets ≥44px en barra superior (`h-11`/`size-11`); (2) contraste `text-faint` → `text-muted-foreground` en "IVA incluido" (AA en texto chico); (3) layout `max-w-7xl mx-auto px-8` — header + main alineados con respiro; (4) header responsive mobile (< 640px) con `<style>` + media query: solo íconos en nav, sin nombre/rol ni texto de logo (patrón requerido porque Tailwind v4 no genera prefixes responsivos en este proyecto). También se configuró `.claude/launch.json` para arrancar el dev server desde Claude.
 - **29 jun 2026:** **Sprint 1 revisado por Cowork y probado por Jesús.** Revisión de código: fiel al plan (RLS, auth, tema, seed Comercio) y `tsc` limpio. Jesús lo probó en el deploy (login, cobro, tema claro/oscuro). **Sprint 1 aprobado**, con pulidos pasados a Code (no bloquean Sprint 2).
 - **29 jun 2026:** **regla de layout + accesibilidad** (Sistema_de_Diseno §10, usando skills de design-system y accessibility-review): pantallas operativas a **ancho casi completo con respiro** (formularios angostos); **touch targets ≥44px** (la barra superior estaba en ~28-32px); corregir contraste de "IVA incluido" (`--faint` 3.77:1 → `muted-foreground`). Instrucción de ajuste entregada a Code.
 - **29 jun 2026:** **Sprint 1 (Cimientos) — TERMINADO y EN VIVO.** App **Next.js 16 + TS** en repo propio (`github.com/ensoulve/brasa`, código en la raíz, docs en `docs/`), **desplegada en `https://ensoulve-brasa.ensoulve.workers.dev`** (Cloudflare Workers vía OpenNext; **`git push` a `main` → deploy automático**, probado en verde). Incluye: núcleo multi-tenant (`tenant`/`sucursal`/`rol`/`perfil`/`usuario_rol`), **RLS por tenant con prueba de aislamiento (en verde contra Supabase real)**, auth + roles (cajero/dueño-admin) con gating verificado (un cajero no puede escribir lo que es de admin), tema claro/oscuro por dispositivo (tokens brasa, WCAG AA), y seed `familia=comercio` (pantalla principal = cobro de mostrador). Supabase del piloto provisionado (ref `nznwthlsiemerdrmwfxg`, Free), migraciones aplicadas y usuarios sembrados (`dueno@ensoulve.local` / `cajero@ensoulve.local`). Cuenta Cloudflare: `ensoulve@gmail.com`. **Sigue: Sprint 2 (Catálogo)** — bloqueado por el archivo de productos de Eleventa.
