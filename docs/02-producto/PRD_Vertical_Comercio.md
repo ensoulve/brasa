@@ -1,0 +1,182 @@
+# PRD — Vertical Comercio (MVP del piloto) 🛒
+
+*Especificación del primer vertical que se construye. Fecha: 28 de junio de 2026.*
+**Para qué:** define el **alcance del MVP de mostrador** para el **piloto en la tienda del papá de Jesús** (abarrotes/forrajes, hoy en Eleventa). Es el primer producto que ENSOULVE Brasa construye, sobre el **núcleo común** + el vertical **Comercio**.
+
+> **Contexto de decisión (28-jun-2026):** el orden de construcción se invirtió — **Comercio primero**, con el papá como **cliente real + piloto de bajo riesgo**; Restaurante/Lalo's pasa a segundo (sigue siendo la meta comercial). Ver [../_meta/ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md) y [Plataforma_y_Verticales.md](Plataforma_y_Verticales.md) §8.
+>
+> **Base de familiaridad y huecos:** [../04-investigacion/Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md). **Entidades de datos:** [../03-tecnico/Modelo_de_Datos.md](../03-tecnico/Modelo_de_Datos.md) §12.
+
+---
+
+## 1. Problema
+
+La tienda del papá opera hoy en **Eleventa**: software de **escritorio para Windows**, con **datos locales** y **respaldo manual**. Si se daña la PC, hay riesgo real de perder la información del negocio; el dueño **no puede ver ni operar a distancia**, y no hay WhatsApp ni continuidad si falla el equipo. El costo de no resolverlo es doble: para la tienda (riesgo de datos, atado a una PC) y para ENSOULVE (sin un piloto real no podemos endurecer el producto antes de salir a vender al mundo de las tiendas).
+
+**A quién afecta:** el **cajero** (vende todo el día en el mostrador), el **dueño/papá** (quiere ver ventas y cortes sin estar parado en la caja) y **ENSOULVE** (necesita un entorno real para pulir cobro, inventario y offline).
+
+---
+
+## 2. Objetivos (medibles)
+
+1. **La tienda opera un día completo en ENSOULVE Brasa** sin volver a Eleventa para vender (sustitución real, no demo).
+2. **Cobro de mostrador igual o más rápido que Eleventa:** escanear → cobrar → ticket en **≤ 8 segundos** por venta típica.
+3. **Catálogo listo desde el arranque:** la tienda empieza a vender con un **catálogo precargado** (no captura miles de productos a mano).
+4. **Cero pérdida de datos:** respaldo continuo (RPO ≤ 5 min); ninguna venta se pierde aunque se caiga internet o la PC.
+5. **La venta nunca se detiene:** el cobro funciona **offline** y sincroniza solo al volver la conexión.
+6. **Aprendizajes capturados:** una lista priorizada de ajustes del producto antes de pasar al lanzamiento comercial.
+
+---
+
+## 3. No-objetivos (fuera del v1, a propósito)
+
+| No-objetivo en v1 | Por qué / cuándo |
+|---|---|
+| **Venta por peso/granel (báscula)** | Importante para forrajes; entra como **fast-follow (v1.1)**. Se diseña el dato (`unidad_venta`, `vender_por_peso`) desde ya, pero no se construye el flujo en v1. |
+| **Fiado / libreta** | Diferenciador clave (con recordatorio por WhatsApp); **fast-follow (v1.1)**. El modelo (`cuenta_credito`) se deja listo. |
+| **Facturación CFDI** | El dueño del piloto **casi no factura** y prefiere el **portal del SAT** (no quiere pagar timbres). Fuera del piloto; la capacidad sigue en la plataforma para clientes que sí la pidan. |
+| **Recargas y pago de servicios** | Da dinero al tendero, pero requiere **integrar un proveedor externo** (comercial + técnico). Va a **v2**. |
+| **Variantes (talla/color) y lotes/caducidad** | Para ropa/farmacia, no para esta tienda. **v2+**. |
+| **Multi-sucursal** | Una sola tienda en el piloto. El multi-tenant ya lo soporta; no se construye UI de varias sucursales aún. |
+| **Catálogo/pedidos en línea** | Fuera del mostrador; **futuro**. |
+| **Módulos de Restaurante** (mesas, KDS, comandero, IA de voz) | Apagados por `familia = comercio`. Pertenecen al vertical Restaurante. |
+
+> **Regla de scope:** cualquier cosa que se quiera agregar al v1 debe **quitar otra** o **mover la fecha**. Las buenas ideas que no entran van al "estacionamiento" (§8/§9), no al v1.
+
+---
+
+## 4. Usuarios e historias
+
+**Cajero (mostrador)**
+- Como **cajero**, quiero **escanear productos y cobrar** rápido para no hacer fila en hora pico.
+- Como **cajero**, quiero **cobrar aunque se caiga el internet** para que la venta nunca se detenga.
+- Como **cajero**, quiero **imprimir el ticket** (y poder mandarlo por WhatsApp) al terminar la venta.
+- Como **cajero**, quiero **hacer mi corte de caja** al cerrar turno para cuadrar el efectivo.
+
+**Dueño (papá)**
+- Como **dueño**, quiero **ver las ventas y el corte desde mi celular** para no estar parado en la caja.
+- Como **dueño**, quiero que **mi información esté respaldada** para no perder el negocio si se daña la PC.
+- Como **dueño**, quiero **saber qué se está acabando** (stock bajo) para resurtir a tiempo.
+
+**Administrador / alta (Jesús al instalar)**
+- Como quien instala, quiero **un catálogo precargado** para que la tienda venda desde el día 1.
+- Como quien instala, quiero **dar de alta un producto nuevo escaneando su código** para sumar lo que no venga precargado.
+
+---
+
+## 5. Requisitos
+
+### P0 — Must-have (sin esto el piloto no arranca)
+
+**5.1 Catálogo de arranque (importado del real)**
+- Para el piloto, en vez de un catálogo genérico, se **importa el catálogo real del papá** (1000+ productos ya exportados de Eleventa): código de barras, nombre, precio. *(Acción previa: conseguir el archivo y detectar su formato.)*
+- Dado el archivo exportado, Cuando se importa, Entonces los productos quedan cargados con su precio, pudiendo **marcar inactivos** los que ya no usa y **ajustar precios en lote**.
+- Criterio: la tienda vende desde el día 1 con sus propios productos, sin captura manual.
+
+**5.2 Alta/edición rápida de producto (con código de barras)**
+- Dado un producto que no está en el catálogo, Cuando el cajero lo **escanea**, Entonces el sistema ofrece **crearlo en el momento** (código, nombre, precio) sin salir del cobro.
+
+**5.3 Cobro de mostrador con escáner**
+- Dado un carrito de venta, Cuando el cajero **escanea** un artículo, Entonces se agrega al ticket con su precio y el **total se actualiza al instante**.
+- Soporta cantidad (varias piezas), borrar línea y cancelar venta.
+- Meta de desempeño: venta típica **≤ 8 s** de escaneo a ticket.
+
+**5.4 Formas de pago**
+- Efectivo (con **cálculo de cambio**), tarjeta y transferencia. Registro de **recibido** y **cambio**.
+- **IVA incluido:** los precios ya traen IVA (confirmado en el levantamiento); el ticket lo refleja así. Mantener **configurable por tenant** (otros giros podrían sumar IVA aparte).
+
+**5.5 Ticket impreso + WhatsApp**
+- Dado el cobro, Cuando se confirma, Entonces se **imprime el ticket** (impresora ESC-POS existente) y opcionalmente se **envía por WhatsApp**.
+- Ver [../03-tecnico/Hardware_Perifericos_e_Impresion.md](../03-tecnico/Hardware_Perifericos_e_Impresion.md).
+
+**5.6 Turnos y corte de caja**
+- Apertura/cierre de turno por cajero; **corte** con total de ventas, desglose por forma de pago y diferencias.
+
+**5.7 Inventario base**
+- Cada venta **descuenta existencias**; **alerta de stock bajo**; ajuste manual de inventario (entrada/merma).
+
+**5.8 Offline + sincronización**
+- Dado que no hay internet, Cuando el cajero cobra, Entonces la venta se **registra localmente** con un **indicador visible de "modo offline"** y se **sincroniza automáticamente** al reconectar, **sin duplicar** ni perder ventas.
+
+**5.9 Respaldo continuo**
+- Datos en la nube con **RPO ≤ 5 min, RTO ≤ 1 h**. Ver [../03-tecnico/Confiabilidad_y_Soporte.md](../03-tecnico/Confiabilidad_y_Soporte.md).
+
+**5.10 Usuarios y roles**
+- Al menos **cajero** (vende, corta su turno) y **dueño/admin** (ve todo, configura). Ver [Sitemap_y_Roles_Permisos.md](Sitemap_y_Roles_Permisos.md).
+
+**5.11 Dueño a distancia (consulta)**
+- El dueño ve, desde su **celular**, ventas del día y corte en tiempo casi real (PWA, sin instalar app de tienda).
+
+**5.12 Modo claro por defecto**
+- La caja arranca en **modo claro** (tienda con mucha luz); el tema es elegible **por dispositivo**. Ver [Sistema_de_Diseno.md](Sistema_de_Diseno.md) §8.
+
+### P1 — Nice-to-have (fast-follow, apenas estable el v1)
+
+- **Venta por peso/granel** con la **báscula existente** (`unidad_venta` = kg/gramo/bulto). *(Prioridad alta para forrajes.)*
+- **Fiado / libreta:** cuenta por cliente con saldo, cargos y abonos, y **recordatorio por WhatsApp**.
+- **Reportes**: más vendidos, ganancias, inventario valorizado.
+- **Proveedores y compras (entradas)**: registrar entradas que suman a inventario.
+
+### P2 — Futuro (no se construye, pero se diseña sin cerrarle la puerta)
+
+- **Recargas electrónicas y pago de servicios** (integración con proveedor externo).
+- **Variantes** (talla/color) y **lotes/caducidad** (otros giros de Comercio).
+- **Multi-sucursal** por internet en un solo panel.
+- **Catálogo/pedidos en línea** y **autofactura** del cliente.
+- **Auto-onboarding "elige tu giro"** para que cualquier tienda se dé de alta sola.
+
+---
+
+## 6. Métricas de éxito
+
+**Indicadores tempranos (días–semanas):**
+- **Tiempo de cobro** por venta típica: meta **≤ 8 s** (stretch ≤ 6 s).
+- **% de ventas offline que sincronizan sin error:** meta **100%** (cero pérdidas/duplicados).
+- **Días seguidos operando** sin volver a Eleventa: meta **≥ 5** en la primera semana.
+- **Adopción del cajero:** ventas hechas en ENSOULVE vs. total, meta **≥ 95%** tras la primera semana.
+
+**Indicadores tardíos (semanas–meses):**
+- **El papá apaga Eleventa** (sustitución completa).
+- **Reducción de incidencias** de "se trabó/cerró la caja" vs. la operación previa.
+- **Primeros referidos de tenderos** (la mina de oro del vertical Comercio).
+- **Lista de aprendizajes** convertida en mejoras de producto antes del lanzamiento comercial.
+
+*Medición: telemetría de producto (ver [../03-tecnico/Telemetria_y_DevOps.md](../03-tecnico/Telemetria_y_DevOps.md)) + observación en sitio de Jesús.*
+
+---
+
+## 7. Preguntas abiertas
+
+**Respuestas del levantamiento (28-jun-2026, vía Jesús → su papá):**
+- ✅ **IVA:** los precios de la tienda **ya incluyen IVA**. → El cobro y el ticket trabajan en modo **IVA incluido** (configurable por tenant para otros giros).
+- ✅ **Catálogo:** maneja **1000+ productos** (registrados con el tiempo, no todos en uso). **Ya tiene un archivo exportado** de Eleventa, pero **no sabe el formato** → nosotros lo ayudamos a importar (detectar formato, mapear columnas, marcar inactivos los que no use). Cargamos **su catálogo real**, no uno genérico. *(1000+ productos caben de sobra en Supabase Free.)*
+- ✅ **Impresora de tickets:** **sí tiene, conectada por cable** → falta confirmar si es **USB o red (Ethernet)** (pedir foto de la etiqueta). No bloquea Sprints 1–3.
+- ✅ **CFDI / factura:** **se la piden muy rara vez** y cuando pasa la hace **directo en el portal del SAT**; **no quiere pagar timbres**. → **CFDI queda FUERA del piloto** (ni v1 ni fast-follow para esta tienda). La capacidad sigue en la plataforma para otros clientes que sí la quieran.
+- ✅ **Internet:** **estable**. → El modo offline se construye igual (es barato y diferenciador), pero la criticidad inmediata es menor.
+
+**Sigue pendiente:**
+
+| Pregunta | Quién responde | ¿Bloquea? |
+|---|---|---|
+| Confirmar conexión de la impresora: **USB o red** | Jesús (foto de la etiqueta) | No (para Sprint 6) |
+| Modelo/protocolo de la **báscula** (para el fast-follow de peso) | Jesús + Ingeniería | No (es P1) |
+| **Proveedor de recargas/servicios** para v2 (cuál, condiciones) | Jesús (comercial) | No |
+| **Precio/trato del piloto** (fundador, gratis durante piloto, o estándar Comercio) | Jesús | No |
+| Conseguir el **archivo de productos** exportado del papá (para ver formato e importar) | Jesús | Sí — para Sprint 2 |
+
+---
+
+## 8. Tiempos y fases
+
+- **v1 (este PRD):** núcleo + cobro con escáner + catálogo precargado + offline + respaldo. Salida: **piloto operando** en la tienda.
+- **v1.1 (fast-follow):** **peso/granel** (forrajes) → **fiado con WhatsApp** → CFDI completo. En cuanto el v1 esté estable.
+- **v2:** recargas/pago de servicios; reportes avanzados; bases para multi-sucursal.
+
+**Dependencias previas:** cerrar la **decisión técnica** (Supabase vs. Postgres propio) y configurar **respaldo continuo** antes de codear (Etapa 4 de la [Hoja de Ruta](../00-equipo/Hoja_de_Ruta.md)).
+
+**Estacionamiento (buenas ideas, no en v1):** auto-onboarding "elige tu giro", catálogo online, variantes/lotes, multi-sucursal.
+
+---
+
+## Documentos relacionados
+[Plataforma_y_Verticales.md](Plataforma_y_Verticales.md) · [../04-investigacion/Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md) · [../03-tecnico/Modelo_de_Datos.md](../03-tecnico/Modelo_de_Datos.md) §12 · [PRD_ENSOULVE_Brasa.md](PRD_ENSOULVE_Brasa.md) · [Sistema_de_Diseno.md](Sistema_de_Diseno.md) · [../00-equipo/Hoja_de_Ruta.md](../00-equipo/Hoja_de_Ruta.md) · [../_meta/ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md)

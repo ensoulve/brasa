@@ -1,0 +1,116 @@
+import { requireRol } from "@/lib/auth/dal";
+import { createClient } from "@/lib/supabase/server";
+
+// Solo dueño-admin (un cajero es redirigido a /cobro). Lee datos del tenant
+// bajo RLS: lo que se ve aquí ya viene filtrado al tenant del usuario.
+export default async function ConfiguracionPage() {
+  const sesion = await requireRol("dueno_admin");
+  const supabase = await createClient();
+
+  const { data: sucursales } = await supabase
+    .from("sucursal")
+    .select("nombre, zona_horaria")
+    .order("nombre");
+
+  const { data: personas } = await supabase
+    .from("perfil")
+    .select("nombre, usuario_rol ( rol:rol_id ( nombre ) )")
+    .order("nombre");
+
+  const modulos = Object.entries(sesion.tenant.modulos_activos);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <p className="mono text-[11px] text-muted-foreground">Administración</p>
+        <h1 className="font-heading text-2xl font-semibold tracking-tight">
+          Configuración
+        </h1>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {/* Negocio */}
+        <section className="rounded-xl border border-border bg-card p-4">
+          <h2 className="mono mb-3 text-[11px] text-muted-foreground">Negocio</h2>
+          <dl className="flex flex-col gap-2 text-sm">
+            <Row k="Nombre" v={sesion.tenant.nombre} />
+            <Row k="Giro" v={sesion.tenant.tipo_negocio} />
+            <Row k="Familia" v={sesion.tenant.familia} />
+          </dl>
+        </section>
+
+        {/* Sucursales */}
+        <section className="rounded-xl border border-border bg-card p-4">
+          <h2 className="mono mb-3 text-[11px] text-muted-foreground">Sucursales</h2>
+          <ul className="flex flex-col gap-2 text-sm">
+            {(sucursales ?? []).map((s, i) => (
+              <li key={i} className="flex items-center justify-between">
+                <span>{s.nombre}</span>
+                <span className="mono text-[11px] text-muted-foreground">
+                  {s.zona_horaria}
+                </span>
+              </li>
+            ))}
+            {(!sucursales || sucursales.length === 0) && (
+              <li className="text-muted-foreground">Sin sucursales.</li>
+            )}
+          </ul>
+        </section>
+
+        {/* Equipo */}
+        <section className="rounded-xl border border-border bg-card p-4">
+          <h2 className="mono mb-3 text-[11px] text-muted-foreground">Equipo</h2>
+          <ul className="flex flex-col gap-2 text-sm">
+            {(personas ?? []).map((p, i) => {
+              const roles = (
+                (p as { usuario_rol: { rol: { nombre: string } | { nombre: string }[] | null }[] }).usuario_rol ?? []
+              )
+                .map((ur) => (Array.isArray(ur.rol) ? ur.rol[0]?.nombre : ur.rol?.nombre))
+                .filter(Boolean)
+                .join(", ");
+              return (
+                <li key={i} className="flex items-center justify-between">
+                  <span>{(p as { nombre: string }).nombre}</span>
+                  <span className="mono text-[11px] text-muted-foreground">
+                    {roles || "—"}
+                  </span>
+                </li>
+              );
+            })}
+            {(!personas || personas.length === 0) && (
+              <li className="text-muted-foreground">Sin usuarios.</li>
+            )}
+          </ul>
+        </section>
+
+        {/* Módulos activos */}
+        <section className="rounded-xl border border-border bg-card p-4">
+          <h2 className="mono mb-3 text-[11px] text-muted-foreground">Módulos activos</h2>
+          <ul className="flex flex-wrap gap-1.5">
+            {modulos.map(([clave, activo]) => (
+              <li
+                key={clave}
+                className={
+                  activo
+                    ? "rounded-md border border-success/40 px-2 py-1 text-xs text-success"
+                    : "rounded-md border border-border px-2 py-1 text-xs text-faint"
+                }
+              >
+                {clave}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex items-center justify-between">
+      <dt className="text-muted-foreground">{k}</dt>
+      <dd className="font-medium">{v}</dd>
+    </div>
+  );
+}

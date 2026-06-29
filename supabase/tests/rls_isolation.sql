@@ -1,0 +1,76 @@
+-- ============================================================================
+-- Prueba de aislamiento multi-tenant (RLS) — Sprint 1, DoD de E0.
+-- Verifica que un usuario de un tenant NO puede leer datos de otro tenant.
+-- Corre con:  npm run db:test   (scripts/run-rls-test.mjs, contra SUPABASE_DB_URL)
+-- Lanza EXCEPTION si el aislamiento se rompe; hace ROLLBACK siempre (no deja basura).
+-- ============================================================================
+begin;
+
+-- Datos de prueba (insertados como owner: a este rol no le aplica RLS) --------
+insert into public.tenant (id, nombre, tipo_negocio, familia) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Tienda A', 'abarrotes', 'comercio'),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Tienda B', 'abarrotes', 'comercio');
+
+insert into public.sucursal (tenant_id, nombre) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Matriz A'),
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Bodega A'),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Matriz B');
+
+-- ---- Como usuario del TENANT A ---------------------------------------------
+-- Se fija el claim como owner y luego se cambia al rol authenticated (RLS aplica).
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+do $$
+declare v_propias int; v_de_b int; v_tenants int;
+begin
+  select count(*) into v_propias from public.sucursal;
+  assert v_propias = 2, format('Tenant A debería ver 2 sucursales propias, vio %s', v_propias);
+
+  select count(*) into v_de_b from public.sucursal
+   where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  assert v_de_b = 0, format('FUGA: Tenant A vio %s sucursal(es) del Tenant B', v_de_b);
+
+  select count(*) into v_tenants from public.tenant;
+  assert v_tenants = 1, format('Tenant A debería ver solo su tenant, vio %s', v_tenants);
+end $$;
+
+-- ---- Como usuario del TENANT B ---------------------------------------------
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000b","app_metadata":{"tenant_id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}}',
+  true
+);
+set local role authenticated;
+
+do $$
+declare v_propias int; v_de_a int;
+begin
+  select count(*) into v_propias from public.sucursal;
+  assert v_propias = 1, format('Tenant B debería ver 1 sucursal propia, vio %s', v_propias);
+
+  select count(*) into v_de_a from public.sucursal
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  assert v_de_a = 0, format('FUGA: Tenant B vio %s sucursal(es) del Tenant A', v_de_a);
+end $$;
+
+-- ---- Sin tenant (sesión sin claim): no debe ver nada -----------------------
+reset role;
+select set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+set local role authenticated;
+
+do $$
+declare v_n int;
+begin
+  select count(*) into v_n from public.sucursal;
+  assert v_n = 0, format('Sin tenant no se debe ver ninguna sucursal, vio %s', v_n);
+end $$;
+
+reset role;
+rollback;
+-- Si llegó aquí sin EXCEPTION, el aislamiento RLS multi-tenant funciona.

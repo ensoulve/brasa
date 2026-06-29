@@ -1,0 +1,57 @@
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+
+// Rutas públicas (no requieren sesión).
+const PUBLIC_PATHS = ["/login", "/auth"];
+
+function isPublic(path: string) {
+  return PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + "/"));
+}
+
+// Refresca la sesión de Supabase en cada request y aplica el guardia de rutas.
+// Se invoca desde src/middleware.ts (Edge runtime, compatible con Cloudflare).
+export async function updateSession(request: NextRequest) {
+  let response = NextResponse.next({ request });
+
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+          response = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value, options }) =>
+            response.cookies.set(name, value, options),
+          );
+        },
+      },
+    },
+  );
+
+  // IMPORTANTE: no metas lógica entre createServerClient y getUser().
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const path = request.nextUrl.pathname;
+
+  // Sin sesión en ruta protegida -> login.
+  if (!user && !isPublic(path)) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    return NextResponse.redirect(url);
+  }
+
+  // Con sesión en /login -> a la pantalla principal (cobro de mostrador).
+  if (user && path === "/login") {
+    const url = request.nextUrl.clone();
+    url.pathname = "/cobro";
+    return NextResponse.redirect(url);
+  }
+
+  return response;
+}
