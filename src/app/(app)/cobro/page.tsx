@@ -50,7 +50,7 @@ export default async function CobroPage() {
               $0.00
             </span>
           </div>
-          <p className="text-xs text-faint">IVA incluido</p>
+          <p className="text-xs text-muted-foreground">IVA incluido</p>
           <Button disabled className="h-12 w-full text-base">
             Cobrar
           </Button>

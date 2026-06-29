@@ -37,7 +37,7 @@ export function AppShell({
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-40 border-b border-border bg-background">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4">
+        <div className="flex h-14 w-full items-center gap-3 px-6">
           <div className="flex items-center gap-2">
             <Store className="size-5 text-primary" />
             <span className="font-heading text-sm font-semibold tracking-tight">
@@ -56,7 +56,7 @@ export function AppShell({
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     buttonVariants({ variant: active ? "secondary" : "ghost", size: "sm" }),
-                    "gap-1.5",
+                    "h-11 gap-1.5",
                   )}
                 >
                   <Icon className="size-4" />
@@ -67,7 +67,7 @@ export function AppShell({
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
-            <div className="hidden text-right sm:block">
+            <div className="text-right">
               <div className="text-sm leading-tight">{sesion.nombre}</div>
               <div className="mono text-[10px] leading-tight text-muted-foreground">
                 {rolPrincipal}
@@ -79,7 +79,7 @@ export function AppShell({
                 type="submit"
                 aria-label="Cerrar sesión"
                 title="Cerrar sesión"
-                className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
+                className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-11")}
               >
                 <LogOut className="size-5" />
               </button>
@@ -88,7 +88,7 @@ export function AppShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+      <main className="w-full flex-1 px-6 py-6">{children}</main>
     </div>
   );
 }

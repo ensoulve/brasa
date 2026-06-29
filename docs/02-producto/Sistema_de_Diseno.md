@@ -153,5 +153,25 @@ Medido (no a ojo) con la fórmula de luminancia relativa WCAG, en **ambos temas*
 
 ---
 
+## 10. Layout y densidad (ancho por tipo de pantalla)  *(decisión 28-jun-2026)*
+
+**Problema que resuelve:** un POS se usa en monitores anchos; un contenedor centrado angosto (estilo página web) desperdicia la pantalla y aprieta el trabajo. Pero estirar formularios a todo lo ancho cansa la lectura. Por eso el ancho **depende del tipo de pantalla**.
+
+| Tipo de pantalla | Ancho | Por qué |
+|---|---|---|
+| **Operativa** (cobro/mostrador, inventario, listas densas, futuros KDS) | **Casi completo, con respiro**: ancho completo + padding lateral cómodo (`px-4` móvil → `px-6`/`px-8` en grande), con un tope generoso solo en monitores enormes (≈`max-w-[1800px]` centrado en `2xl`). | La caja necesita el espacio: ticket grande + matriz de productos + teclado de cobro (Sprint 2-3). No pegado al borde. |
+| **Formulario / lectura** (login, configuración) | **Centrado y angosto** (login ≈`max-w-sm`; configuración ≈`max-w-2xl/3xl`). | Líneas cortas se leen y se llenan mejor. |
+
+> **Regla:** la **barra superior** usa el **mismo ancho** que el contenido operativo, para que logo, navegación y controles **se alineen** con lo de abajo (hoy ambos comparten `max-w-6xl`; al ampliar el contenido, ampliar también el header).
+
+### Objetivos táctiles (refuerza §7 — WCAG 2.5.5)
+- **Controles operativos ≥ 44×44px.** Es un POS táctil (tablet/celular en mostrador). Los controles compactos de shadcn (`size="sm"` ≈28px, `size="icon"` ≈32px) **se quedan cortos** para dedos en hora pica → en barra superior y pantallas operativas usar **≥44px** (alto `h-11`, íconos `size-11`).
+- Reservar los tamaños chicos para densidad no táctil (tablas de escritorio, metadatos).
+
+### Densidad y legibilidad "a distancia" (§1.3)
+- El texto operativo (montos, nombres de producto, totales) debe leerse **de lejos**: cuerpo ≥14px; evitar 11px para datos que el cajero necesita ver rápido (ese tamaño solo para metadatos secundarios).
+
+---
+
 ## Documentos relacionados
 [Pantallas_Clave_Mockups.html](Pantallas_Clave_Mockups.html) · [Sitemap_y_Roles_Permisos.md](Sitemap_y_Roles_Permisos.md) · [../03-tecnico/Arquitectura_Tecnica.md](../03-tecnico/Arquitectura_Tecnica.md)
