@@ -34,7 +34,8 @@ Este repositorio (`github.com/ensoulve/brasa`) **es la app** (POS). El código v
 > Para retomar el hilo exacto de la última sesión, la sección "📍 Dónde retomamos" del ESTADO tiene lo hecho, las decisiones abiertas y las tareas candidatas.
 
 ## Stack técnico (la app)
-- **Next.js 16 (App Router) + React 19 + TypeScript.** Ojo: Next 16 trae cambios — el middleware ahora es **`proxy.ts`**, y `cookies()`/`params` son **async**. Ver `AGENTS.md`.
+- **Next.js 16 (App Router) + React 19 + TypeScript.** Ojo: Next 16 trae cambios — `cookies()`/`params` son **async**. Ver `AGENTS.md`.
+  - **Middleware (decisión 28-jun-2026):** aunque Next 16 introduce `proxy.ts` (corre en Node), **OpenNext/Cloudflare solo soporta middleware en Edge**, así que usamos **`middleware.ts` (runtime Edge)**. Las **rutas de la app sí corren en Node** (vía `nodejs_compat`). **No migrar a `proxy.ts`** o se rompe el deploy en Cloudflare. `@opennextjs/cloudflare` soporta Next 16.2.9.
 - **UI:** Tailwind v4 + shadcn/ui sobre los **tokens "brasa"** (claro/oscuro). Sin emojis (íconos **Lucide**). Anti-look-IA: color plano, hairlines, sin glow/gradientes. WCAG AA en ambos temas.
 - **Datos:** Supabase (Postgres + Auth + RLS). Multi-tenant: **todo lleva `tenant_id`** y RLS lo aísla (`current_tenant_id()` lee `app_metadata.tenant_id` del JWT). Migraciones en `supabase/migrations/`, prueba de aislamiento en `supabase/tests/`.
 - **Deploy:** Cloudflare Workers vía **OpenNext** (`@opennextjs/cloudflare`). `npm run deploy`. CI en `.github/workflows/`.

@@ -40,5 +40,5 @@ npm run dev                  # http://localhost:3000
 ## Despliegue (CI/CD)
 Un push a `main` dispara [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml),
 que construye con OpenNext y despliega a Cloudflare. Requiere estos **secrets** en
-GitHub: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+GitHub: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.

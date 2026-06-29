@@ -6,15 +6,16 @@
 import { createClient } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+// Clave secreta (sb_secret_...). Acepta el nombre legacy service_role.
+const secretKey = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
 const TENANT_ID = "11111111-1111-1111-1111-111111111111"; // tenant piloto (ver migración seed)
 
-if (!url || !serviceKey) {
-  console.error("Faltan NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY.");
+if (!url || !secretKey) {
+  console.error("Faltan NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SECRET_KEY.");
   process.exit(2);
 }
 
-const admin = createClient(url, serviceKey, {
+const admin = createClient(url, secretKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
