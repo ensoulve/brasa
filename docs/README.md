@@ -64,6 +64,7 @@ Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Traba
 - [Pantallas_Clave_Mockups.html](02-producto/Pantallas_Clave_Mockups.html) — mockups visuales (abrir en navegador).
 
 ### `03-tecnico/` — Arquitectura e ingeniería
+- [Setup_y_Despliegue.md](03-tecnico/Setup_y_Despliegue.md) — **runbook de la app construida** (Sprint 1): estructura, env, base de datos (migrar/probar/seed), deploy a Cloudflare, decisiones y seguridad. **En vivo.**
 - [Arquitectura_Tecnica.md](03-tecnico/Arquitectura_Tecnica.md) — stack, multi-tenant, tiempo real, offline (PWA), impresión.
 - [Decision_Tecnica_Base_de_Datos.md](03-tecnico/Decision_Tecnica_Base_de_Datos.md) — **decisión: Supabase Pro + PITR** (vs. Postgres propio): comparativa, costos, riesgos.
 - [Modelo_de_Datos.md](03-tecnico/Modelo_de_Datos.md) — entidades y relaciones.

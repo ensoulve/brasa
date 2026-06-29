@@ -24,15 +24,16 @@
 
 ---
 
-## Sprint 1 — Cimientos (E0)
+## Sprint 1 — Cimientos (E0) ✅ TERMINADO (29-jun-2026)
 **Meta:** proyecto desplegado, datos multi-tenant y login funcionando.
+**En vivo:** `https://ensoulve-brasa.ensoulve.workers.dev` · Cómo se construyó y opera: [../03-tecnico/Setup_y_Despliegue.md](../03-tecnico/Setup_y_Despliegue.md).
 
-- [ ] **Repo + CI/CD a Cloudflare** (OpenNext): app Next.js que despliega sola desde Git. *(DoD: un push publica en Cloudflare.)*
-- [ ] **Proyecto Supabase (Free)** + esquema base del **núcleo** con `tenant.tipo_negocio/familia/modulos_activos` (ver [../03-tecnico/Modelo_de_Datos.md](../03-tecnico/Modelo_de_Datos.md) §0–1 y §12).
-- [ ] **RLS multi-tenant**: cada fila lleva `tenant_id`; un usuario solo ve su tienda. *(DoD: prueba que un tenant no puede leer datos de otro.)*
-- [ ] **Auth + roles** (cajero / dueño-admin) con sesión segura.
-- [ ] **Tema claro/oscuro** por dispositivo (default claro) — shadcn + tokens brasa. Ver [../02-producto/Sistema_de_Diseno.md](../02-producto/Sistema_de_Diseno.md) §8.
-- [ ] **Seed `familia = comercio`**: pantalla principal = cobro de mostrador; módulos de restaurante apagados.
+- [x] **Repo + CI/CD a Cloudflare** (OpenNext): app Next.js que despliega sola desde Git. *(DoD: un push publica en Cloudflare.)* → repo `ensoulve/brasa`; `git push` a `main` → deploy automático (probado en verde).
+- [x] **Proyecto Supabase (Free)** + esquema base del **núcleo** con `tenant.tipo_negocio/familia/modulos_activos` (ver [../03-tecnico/Modelo_de_Datos.md](../03-tecnico/Modelo_de_Datos.md) §0–1 y §12). → migraciones en `supabase/migrations/`.
+- [x] **RLS multi-tenant**: cada fila lleva `tenant_id`; un usuario solo ve su tienda. *(DoD: prueba que un tenant no puede leer datos de otro.)* → `supabase/tests/rls_isolation.sql`, `npm run db:test` en verde.
+- [x] **Auth + roles** (cajero / dueño-admin) con sesión segura. → gating verificado (cajero no escribe lo de admin).
+- [x] **Tema claro/oscuro** por dispositivo (default claro) — shadcn + tokens brasa. Ver [../02-producto/Sistema_de_Diseno.md](../02-producto/Sistema_de_Diseno.md) §8.
+- [x] **Seed `familia = comercio`**: pantalla principal = cobro de mostrador; módulos de restaurante apagados.
 
 ## Sprint 2 — Catálogo (E1)  → *PRD 5.1, 5.2*
 **Meta:** la tienda tiene **sus productos reales** listos para vender.
