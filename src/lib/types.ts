@@ -21,6 +21,24 @@ export interface Sesion {
   roles: RolClave[];
 }
 
+// ---- Vertical Comercio (Modelo_de_Datos §12) --------------------------------
+
+export interface Producto {
+  id: string;
+  tenant_id: string;
+  codigo_barras: string | null;
+  nombre: string;
+  marca: string | null;
+  presentacion: string | null;
+  categoria: string | null;
+  unidad_venta: string;
+  precio: number | null; // centavos (entero exacto)
+  costo: number | null;  // centavos
+  activo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 // Pantalla principal según la familia del tenant (Plataforma_y_Verticales).
 export function pantallaPrincipal(familia: Familia): string {
   switch (familia) {

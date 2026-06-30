@@ -16,6 +16,11 @@ insert into public.sucursal (tenant_id, nombre) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Bodega A'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Matriz B');
 
+insert into public.producto (tenant_id, codigo_barras, nombre, precio) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7501055300114', 'Coca-Cola 600 ml', 1800),
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7501031310051', 'Sabritas 45 g',    1500),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '7501055300114', 'Coca-Cola 600 ml', 2000);
+
 -- ---- Como usuario del TENANT A ---------------------------------------------
 -- Se fija el claim como owner y luego se cambia al rol authenticated (RLS aplica).
 select set_config(
@@ -26,7 +31,7 @@ select set_config(
 set local role authenticated;
 
 do $$
-declare v_propias int; v_de_b int; v_tenants int;
+declare v_propias int; v_de_b int; v_tenants int; v_prods int; v_prods_b int;
 begin
   select count(*) into v_propias from public.sucursal;
   assert v_propias = 2, format('Tenant A debería ver 2 sucursales propias, vio %s', v_propias);
@@ -37,6 +42,14 @@ begin
 
   select count(*) into v_tenants from public.tenant;
   assert v_tenants = 1, format('Tenant A debería ver solo su tenant, vio %s', v_tenants);
+
+  -- producto: Tenant A ve 2 propios, cero del B.
+  select count(*) into v_prods from public.producto;
+  assert v_prods = 2, format('Tenant A debería ver 2 productos propios, vio %s', v_prods);
+
+  select count(*) into v_prods_b from public.producto
+   where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  assert v_prods_b = 0, format('FUGA: Tenant A vio %s producto(s) del Tenant B', v_prods_b);
 end $$;
 
 -- ---- Como usuario del TENANT B ---------------------------------------------
@@ -49,7 +62,7 @@ select set_config(
 set local role authenticated;
 
 do $$
-declare v_propias int; v_de_a int;
+declare v_propias int; v_de_a int; v_prods int; v_prods_a int;
 begin
   select count(*) into v_propias from public.sucursal;
   assert v_propias = 1, format('Tenant B debería ver 1 sucursal propia, vio %s', v_propias);
@@ -57,6 +70,14 @@ begin
   select count(*) into v_de_a from public.sucursal
    where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   assert v_de_a = 0, format('FUGA: Tenant B vio %s sucursal(es) del Tenant A', v_de_a);
+
+  -- producto: Tenant B ve 1 propio, cero del A.
+  select count(*) into v_prods from public.producto;
+  assert v_prods = 1, format('Tenant B debería ver 1 producto propio, vio %s', v_prods);
+
+  select count(*) into v_prods_a from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  assert v_prods_a = 0, format('FUGA: Tenant B vio %s producto(s) del Tenant A', v_prods_a);
 end $$;
 
 -- ---- Sin tenant (sesión sin claim): no debe ver nada -----------------------

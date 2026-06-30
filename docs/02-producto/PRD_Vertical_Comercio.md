@@ -68,13 +68,18 @@ La tienda del papá opera hoy en **Eleventa**: software de **escritorio para Win
 
 ### P0 — Must-have (sin esto el piloto no arranca)
 
-**5.1 Catálogo de arranque (importado del real)**
-- Para el piloto, en vez de un catálogo genérico, se **importa el catálogo real del papá** (1000+ productos ya exportados de Eleventa): código de barras, nombre, precio. *(Acción previa: conseguir el archivo y detectar su formato.)*
-- Dado el archivo exportado, Cuando se importa, Entonces los productos quedan cargados con su precio, pudiendo **marcar inactivos** los que ya no usa y **ajustar precios en lote**.
-- Criterio: la tienda vende desde el día 1 con sus propios productos, sin captura manual.
+**5.1 Catálogo de arranque (semilla real desde Open Food Facts)**
+- El sistema arranca con un **catálogo semilla de ~200 productos reales** comunes en México (Coca, Sabritas, Bimbo, Maseca…), con **código de barras, nombre, marca y presentación reales**, tomados de **Open Food Facts** (base abierta ODbL, gratuita, mantenida por la comunidad). Generado por `scripts/build-catalog-seed.mjs` → `supabase/seeds/catalogo_comercio.csv`.
+- **Sin precio en la semilla** (el precio NO vive en el código de barras; lo fija la tienda). Se ajusta en el alta o se fija al vender.
+- **El catálogo se construye solo al vender (clave):** al escanear un código que no está, el sistema **autocompleta nombre/marca desde Open Food Facts** y el cajero solo pone el precio **una vez** → queda guardado. Así el catálogo real de la tienda se arma con lo que de verdad vende, siempre exacto. (Ver 5.2.)
+- **Importar el catálogo del papá: después.** Cuando esté a bordo, se importa su export de Eleventa (1000+ productos) para cobertura instantánea. No bloquea el piloto/demo.
+- Criterio: el demo **funciona escaneando productos reales de un estante** sin pedirle nada al papá.
 
-**5.2 Alta/edición rápida de producto (con código de barras)**
-- Dado un producto que no está en el catálogo, Cuando el cajero lo **escanea**, Entonces el sistema ofrece **crearlo en el momento** (código, nombre, precio) sin salir del cobro.
+> **Por qué así (estrategia + ventaja vs. Eleventa):** Eleventa **vende el catálogo como extra de paga** y los tenderos dudan ("¿estará actualizado?"). Nosotros lo damos **gratis** y, sobre todo, el catálogo de cada tienda **se autoconstruye al escanear** (siempre exacto porque el dueño confirma el precio). El catálogo deja de ser una promesa dudosa y pasa a ser un subproducto de vender. Ver [../04-investigacion/Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md) §6.
+
+**5.2 Alta/edición rápida de producto (con autocompletar desde Open Food Facts)**
+- Dado un producto que no está en el catálogo, Cuando el cajero lo **escanea**, Entonces el sistema **busca el código en Open Food Facts** y **autocompleta nombre/marca/presentación**; el cajero solo **confirma el precio** y queda guardado — sin salir del cobro.
+- Si el código no está en Open Food Facts, se crea a mano (código + nombre + precio). *(Funciona offline: si no hay internet, se captura el nombre y se completa al reconectar.)*
 
 **5.3 Cobro de mostrador con escáner**
 - Dado un carrito de venta, Cuando el cajero **escanea** un artículo, Entonces se agrega al ticket con su precio y el **total se actualiza al instante**.
@@ -162,7 +167,7 @@ La tienda del papá opera hoy en **Eleventa**: software de **escritorio para Win
 | Modelo/protocolo de la **báscula** (para el fast-follow de peso) | Jesús + Ingeniería | No (es P1) |
 | **Proveedor de recargas/servicios** para v2 (cuál, condiciones) | Jesús (comercial) | No |
 | **Precio/trato del piloto** (fundador, gratis durante piloto, o estándar Comercio) | Jesús | No |
-| Conseguir el **archivo de productos** exportado del papá (para ver formato e importar) | Jesús | Sí — para Sprint 2 |
+| Conseguir el **archivo de productos** del papá (para importarlo) | Jesús — *cuando esté a bordo* | **Ya NO bloquea**: el piloto arranca con la semilla de Open Food Facts (5.1); el import del papá es posterior |
 
 ---
 

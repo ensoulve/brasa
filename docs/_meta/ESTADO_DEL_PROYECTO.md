@@ -3,7 +3,7 @@
 > **Empieza aquí siempre.** Este archivo es el **estado vivo** del proyecto: dónde vamos, qué está decidido y qué sigue. El **índice completo de documentos** está en **[../README.md](../README.md)**.
 >
 > **Para retomar (cualquier integrante):** conecta la carpeta `ENSOULVE`, abre `proyectos/ensoulve-brasa/` y lee primero **[README.md](../README.md)** → luego este archivo → luego [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
-> *Última actualización: 29 de junio de 2026 — **Sprint 1 en vivo + pulidos de accesibilidad/responsive aplicados.** Sigue: Sprint 2 (Catálogo) — bloqueado por el archivo de Eleventa.*
+> *Última actualización: 29 de junio de 2026 — **Sprint 1 + Sprint 2 terminados.** Sprint 2 (Catálogo): tabla `producto` + RLS + 200 productos reales OFF en la base + UI de catálogo con alta/escanear/autocompletar/búsqueda/precio/lote. Sigue: Sprint 3 (Cobro con escáner).*
 
 ---
 
@@ -28,7 +28,7 @@ Detalle: [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
 
 ## 📍 Dónde retomamos (para un chat nuevo de Cowork o Code)
 
-> **Última sesión (29-jun-2026):** **Sprint 1 ya en producción** (`https://ensoulve-brasa.ensoulve.workers.dev`). Se aplicaron pulidos de accesibilidad/responsive sobre el Sprint 1 (touch targets, contraste, header mobile). **Sigue: Sprint 2 (Catálogo)** — bloqueado por el archivo de productos de Eleventa. Para continuar, lee este archivo + [README](../README.md) + [06-entrega/Backlog_Piloto_Comercio.md](../06-entrega/Backlog_Piloto_Comercio.md).
+> **Última sesión (29-jun-2026):** **Sprint 2 (Catálogo) TERMINADO.** Construido sobre el Sprint 1 (ya en producción). Incluye: tabla `producto` con RLS multi-tenant (mismo patrón), 200 productos reales MX cargados desde Open Food Facts (`npm run db:catalog`), ruta `/catalogo` con búsqueda/edición de precio/lote/inactivos, formulario de alta con autocompletar OFF (proxy `/api/off`), `db:test` en verde con aislamiento de `producto`. Para continuar, lee este archivo + [README](../README.md) + [06-entrega/Backlog_Piloto_Comercio.md](../06-entrega/Backlog_Piloto_Comercio.md).
 
 **Lo que hay en producción (Sprint 1):**
 - App Next.js 16 + TS en `github.com/ensoulve/brasa` (código en raíz, docs en `docs/`), deploy automático con `git push` a `main`.
@@ -60,7 +60,8 @@ Detalle: [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
 
 **Siguientes tareas candidatas:**
 1. ✅ **Sprint 1 (Cimientos) + pulidos UI — TERMINADO y en vivo.** App en `https://ensoulve-brasa.ensoulve.workers.dev`. Incluye RLS, auth/roles, tema claro/oscuro, seed Comercio, touch targets ≥44px, contraste AA y header responsive.
-2. **Conseguir el archivo de productos** que el papá exportó de Eleventa (**bloquea el Sprint 2 de catálogo**) y detectar su formato.
+2. ✅ **Sprint 2 (Catálogo) — TERMINADO (29-jun-2026).** Tabla `producto` + RLS + 200 productos reales OFF + `/catalogo` (búsqueda, alta con autocompletar OFF, edición de precio inline + lote, toggle activo). `db:test` verde.
+3. **Sprint 3 (Cobro de mostrador con escáner):** carrito, totales, formas de pago, cambio, folio. Reutiliza `buscarPorBarcode` y el form de alta del Sprint 2.
 3. **Confirmar la conexión de la impresora** (USB o red — foto de la etiqueta) para el Sprint 6.
 4. **Afinar precios** de Negocio/Completo y definir el **trato del piloto** del papá con Jesús.
 
@@ -119,7 +120,9 @@ Detalle: [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
 ---
 
 ## Bitácora de cambios (lo más reciente arriba)
+- **29 jun 2026:** **Sprint 2 (Catálogo) — TERMINADO.** Migración `20260629000001_catalogo_comercio.sql` (tabla `producto`, constraint `uc_producto_tenant_barcode`, RLS policies, índices FTS). Script `build-catalog-seed.mjs 200` → CSV con 200 productos reales MX. Imortador `import-catalog-seed.mjs` (`npm run db:catalog`) → cargado en el tenant piloto. Ruta `/api/off` (proxy servidor a Open Food Facts, User-Agent, cache 24 h). Pantalla `/catalogo`: búsqueda client-side, alta con autocompletar OFF, edición de precio inline, ajuste en lote, toggle activo (dueño-admin). Nav actualizado (icono BookOpen "Catálogo"). `tsc` + `next build` limpios. `db:test` verde con aislamiento de `producto` verificado.
 - **29 jun 2026:** **Pulidos de UI aplicados y en producción** (commits `3f8d40d`, `e8f9192`, `4ede32a`): (1) touch targets ≥44px en barra superior (`h-11`/`size-11`); (2) contraste `text-faint` → `text-muted-foreground` en "IVA incluido" (AA en texto chico); (3) layout `max-w-7xl mx-auto px-8` — header + main alineados con respiro; (4) header responsive mobile (< 640px) con `<style>` + media query: solo íconos en nav, sin nombre/rol ni texto de logo (patrón requerido porque Tailwind v4 no genera prefixes responsivos en este proyecto). También se configuró `.claude/launch.json` para arrancar el dev server desde Claude.
+- **29 jun 2026:** **estrategia de catálogo definida + Sprint 2 desbloqueado.** Arranca con **semilla real de Open Food Facts** (~200 productos MX, script `scripts/build-catalog-seed.mjs`); el catálogo **se autoconstruye al escanear** (autocompletar desde OFF, el dueño solo fija el precio). Ventaja vs. Eleventa: catálogo **gratis** y siempre exacto, no un extra de paga dudoso. Import del archivo del papá = después (no le hemos dicho que es para él; mostrarle algo tangible primero). Reflejado en PRD §5.1/5.2/§7 y backlog Sprint 2.
 - **29 jun 2026:** **Sprint 1 revisado por Cowork y probado por Jesús.** Revisión de código: fiel al plan (RLS, auth, tema, seed Comercio) y `tsc` limpio. Jesús lo probó en el deploy (login, cobro, tema claro/oscuro). **Sprint 1 aprobado**, con pulidos pasados a Code (no bloquean Sprint 2).
 - **29 jun 2026:** **regla de layout + accesibilidad** (Sistema_de_Diseno §10, usando skills de design-system y accessibility-review): pantallas operativas a **ancho casi completo con respiro** (formularios angostos); **touch targets ≥44px** (la barra superior estaba en ~28-32px); corregir contraste de "IVA incluido" (`--faint` 3.77:1 → `muted-foreground`). Instrucción de ajuste entregada a Code.
 - **29 jun 2026:** **Sprint 1 (Cimientos) — TERMINADO y EN VIVO.** App **Next.js 16 + TS** en repo propio (`github.com/ensoulve/brasa`, código en la raíz, docs en `docs/`), **desplegada en `https://ensoulve-brasa.ensoulve.workers.dev`** (Cloudflare Workers vía OpenNext; **`git push` a `main` → deploy automático**, probado en verde). Incluye: núcleo multi-tenant (`tenant`/`sucursal`/`rol`/`perfil`/`usuario_rol`), **RLS por tenant con prueba de aislamiento (en verde contra Supabase real)**, auth + roles (cajero/dueño-admin) con gating verificado (un cajero no puede escribir lo que es de admin), tema claro/oscuro por dispositivo (tokens brasa, WCAG AA), y seed `familia=comercio` (pantalla principal = cobro de mostrador). Supabase del piloto provisionado (ref `nznwthlsiemerdrmwfxg`, Free), migraciones aplicadas y usuarios sembrados (`dueno@ensoulve.local` / `cajero@ensoulve.local`). Cuenta Cloudflare: `ensoulve@gmail.com`. **Sigue: Sprint 2 (Catálogo)** — bloqueado por el archivo de productos de Eleventa.

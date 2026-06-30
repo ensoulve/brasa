@@ -40,15 +40,16 @@
   - Layout operativo: `max-w-7xl mx-auto px-8` — header + main alineados con respiro lateral.
   - Header responsive mobile (< 640px): solo íconos — patrón `<style>` + media query (Tailwind v4 no genera responsive prefixes; ver `AGENTS.md` y `Sistema_de_Diseno.md §10`).
 
-## Sprint 2 — Catálogo (E1)  → *PRD 5.1, 5.2*
-**Meta:** la tienda tiene **sus productos reales** listos para vender.
+## Sprint 2 — Catálogo (E1)  → *PRD 5.1, 5.2* ✅ TERMINADO (29-jun-2026)
+**Meta:** el sistema tiene **~200 productos reales** y el catálogo **se autoconstruye al escanear**. *(Ya NO depende del archivo del papá — arranca con la semilla de Open Food Facts.)*
 
-- [ ] **Conseguir el archivo** de productos que el papá ya exportó de Eleventa (**bloquea este sprint**) y **detectar su formato** (probable CSV/Excel).
-- [ ] **Producto (extensión Comercio):** `codigo_barras`, `unidad_venta`, `precio`, `costo` (ver Modelo §12).
-- [ ] **Importador del catálogo real** (1000+ productos): mapear columnas del archivo, **marcar inactivos** los que no usa. *(DoD: importar el archivo del papá y ver sus productos con precio.)*
-- [ ] **Alta rápida al escanear** un código desconocido: crear producto sin salir del cobro.
-- [ ] **Búsqueda** por nombre/código y edición de precio (incl. ajuste en lote).
-- [ ] Dado un `codigo_barras` repetido, Cuando se da de alta, Entonces el sistema **avisa** y no duplica.
+- [x] **Tabla `producto` (extensión Comercio):** migración `20260629000001_catalogo_comercio.sql` — campos: `tenant_id`, `codigo_barras`, `nombre`, `marca`, `presentacion`, `categoria`, `unidad_venta` (default `pieza`), `precio`/`costo` (centavos, nullable), `activo`. RLS mismo patrón que el núcleo (`current_tenant_id()`). Constraint nombrado `uc_producto_tenant_barcode` para upserts desde PostgREST.
+- [x] **Semilla real:** `scripts/build-catalog-seed.mjs 200` → `supabase/seeds/catalogo_comercio.csv` + importada al tenant piloto con `scripts/import-catalog-seed.mjs` (`npm run db:catalog`). **200 productos reales MX de Open Food Facts en la base.**
+- [x] **Alta al escanear con autocompletar:** `GET /api/off?barcode=xxx` (proxy servidor a OFF, User-Agent identificable, cache 24 h) → autocompletado de nombre/marca/presentación en el formulario; cajero solo confirma precio. Si OFF no responde (offline): alta manual directa sin interrumpir flujo.
+- [x] **Búsqueda** por nombre, marca o código (filtrado client-side); edición de precio inline (clic en la celda) + ajuste en lote (select múltiple → precio nuevo → aplicar). **Marcar inactivos** (toggle por fila, solo dueño-admin).
+- [x] Dado un `codigo_barras` repetido, Cuando se da de alta, Entonces el sistema **avisa** ("El código XXX ya existe") y no duplica.
+- [x] **Prueba RLS extendida:** `producto` añadido a `supabase/tests/rls_isolation.sql` — `npm run db:test` en verde.
+- [ ] **(Después, no bloquea)** Importador del export de Eleventa del papá (1000+) cuando esté a bordo — mapear columnas, marcar inactivos.
 
 ## Sprint 3 — Cobro de mostrador (E2)  → *PRD 5.3, 5.4*
 **Meta:** vender escaneando, cobrar y cerrar la venta. **Meta ≤ 8 s.**
