@@ -37,7 +37,7 @@ export const getSesion = cache(async (): Promise<Sesion | null> => {
   if (!userId) return null;
 
   const supabase = await createClient();
-  const { data: perfil } = await supabase
+  const { data: perfil, error } = await supabase
     .from("perfil")
     .select(
       "nombre, tenant:tenant_id ( id, nombre, tipo_negocio, familia, modulos_activos ), usuario_rol ( rol:rol_id ( clave ) )",
@@ -45,6 +45,12 @@ export const getSesion = cache(async (): Promise<Sesion | null> => {
     .eq("id", userId)
     .single();
 
+  // "No rows" (PGRST116) es un perfil legítimamente inexistente -> sin sesión.
+  // Cualquier otro error es un fallo real de Supabase, no "no tiene perfil";
+  // no lo tragamos en silencio como si el usuario no existiera.
+  if (error && error.code !== "PGRST116") {
+    throw new Error(`getSesion: error al leer perfil — ${error.message}`);
+  }
   if (!perfil) return null;
 
   const p = perfil as unknown as PerfilConRoles;

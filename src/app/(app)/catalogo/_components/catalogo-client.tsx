@@ -2,7 +2,7 @@
 // Vista cliente del catálogo: búsqueda, tabla, edición inline de precio,
 // selección múltiple para ajuste en lote y toggle activo/inactivo.
 // Pantalla operativa (Sistema_de_Diseno §10): ancho casi completo, sin centrar angosto.
-import { useCallback, useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import {
   Package, Plus, Search, Check, X, ChevronDown, ToggleLeft, ToggleRight,
 } from "lucide-react";
@@ -79,13 +79,6 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
       setSeleccionados(new Set(filtrados.map((p) => p.id)));
     }
   }
-
-  // ---- refresco local tras mutaciones ----------------------------------------
-  const recargar = useCallback(() => {
-    // Provoca re-render desde el servidor — la página padre tiene noStore.
-    // Por ahora actualizamos el estado local directo desde las respuestas de acción.
-    window.location.reload();
-  }, []);
 
   function actualizarLocal(actualizado: Producto) {
     setProductos((prev) => prev.map((p) => (p.id === actualizado.id ? actualizado : p)));
@@ -173,7 +166,10 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
         <div className="mb-4">
           <AgregarForm
             onClose={() => setMostrarForm(false)}
-            onCreado={() => recargar()}
+            onCreado={(producto) => {
+              setProductos((prev) => [...prev, producto]);
+              setMostrarForm(false);
+            }}
           />
         </div>
       )}

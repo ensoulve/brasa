@@ -84,6 +84,43 @@ begin
   assert v_pagos_b = 0, format('FUGA: Tenant A vio %s pago(s) del Tenant B', v_pagos_b);
 end $$;
 
+-- ---- venta solo se escribe vía crear_venta() (SECURITY DEFINER) -----------
+-- Un usuario autenticado normal NO debe poder insertar/actualizar venta
+-- directo por PostgREST — si esto vuelve a fallar, el candado se rompió.
+do $$
+begin
+  begin
+    insert into public.venta (tenant_id, folio, subtotal, total)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'C1-999999', 100, 100);
+    raise exception 'FUGA: un usuario autenticado pudo insertar en venta directo (sin pasar por crear_venta())';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    update public.venta set total = 1 where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: un usuario autenticado pudo actualizar venta directo (sin pasar por crear_venta())';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    insert into public.venta_linea (venta_id, tenant_id, nombre, precio_unitario, cantidad, importe)
+    values ('cccccccc-cccc-cccc-cccc-ccccccccccc1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'x', 100, 1, 100);
+    raise exception 'FUGA: un usuario autenticado pudo insertar en venta_linea directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    insert into public.pago (venta_id, tenant_id, forma, monto)
+    values ('cccccccc-cccc-cccc-cccc-ccccccccccc1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'efectivo', 100);
+    raise exception 'FUGA: un usuario autenticado pudo insertar en pago directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+end $$;
+
 -- ---- Como usuario del TENANT B ---------------------------------------------
 reset role;
 select set_config(

@@ -4,12 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 // Solo dueño-admin (un cajero es redirigido a /cobro). Lee datos del tenant
 // bajo RLS: lo que se ve aquí ya viene filtrado al tenant del usuario.
 export default async function ConfiguracionPage() {
+  // requireRol es un candado de permisos, no una fuente de datos — corre
+  // primero (ya es 1 sola consulta) para no disparar trabajo de base si un
+  // cajero no autorizado cae aquí. Las 2 consultas de datos sí son
+  // independientes entre sí y van en paralelo.
+  const sesion = await requireRol("dueno_admin");
   const supabase = await createClient();
 
-  // Las 3 consultas son independientes entre sí (RLS ya filtra por tenant
-  // vía el JWT de la cookie) — van en paralelo en vez de una tras otra.
-  const [sesion, { data: sucursales }, { data: personas }] = await Promise.all([
-    requireRol("dueno_admin"),
+  const [{ data: sucursales }, { data: personas }] = await Promise.all([
     supabase.from("sucursal").select("nombre, zona_horaria").order("nombre"),
     supabase
       .from("perfil")

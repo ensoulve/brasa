@@ -146,7 +146,7 @@ export function CobroClient({ productosIniciales }: Props) {
       // El catálogo en memoria pudo quedar desactualizado (alta desde otro
       // dispositivo) — confirmamos contra el servidor antes de ofrecer alta.
       setBuscandoCodigo(true);
-      const enServidor = await buscarPorBarcode(code).catch(() => null);
+      const enServidor = await buscarPorBarcode(code, { soloActivos: true }).catch(() => null);
       setBuscandoCodigo(false);
       if (enServidor) {
         setProductos((prev) => [...prev, enServidor]);
@@ -492,7 +492,7 @@ export function CobroClient({ productosIniciales }: Props) {
                         key={b}
                         type="button"
                         onClick={() => setRecibidoStr((b / 100).toFixed(2))}
-                        className="h-9 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent"
+                        className="h-11 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent"
                       >
                         {formatPeso(b)}
                       </button>
@@ -500,7 +500,7 @@ export function CobroClient({ productosIniciales }: Props) {
                     <button
                       type="button"
                       onClick={() => setRecibidoStr((totalCentavos / 100).toFixed(2))}
-                      className="h-9 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent"
+                      className="h-11 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent"
                     >
                       Exacto
                     </button>
