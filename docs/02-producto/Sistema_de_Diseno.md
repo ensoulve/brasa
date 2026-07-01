@@ -159,10 +159,25 @@ Medido (no a ojo) con la fórmula de luminancia relativa WCAG, en **ambos temas*
 
 | Tipo de pantalla | Ancho | Por qué |
 |---|---|---|
-| **Operativa** (cobro/mostrador, inventario, listas densas, futuros KDS) | **Casi completo, con respiro**: ancho completo + padding lateral cómodo (`px-4` móvil → `px-6`/`px-8` en grande), con un tope generoso solo en monitores enormes (≈`max-w-[1800px]` centrado en `2xl`). | La caja necesita el espacio: ticket grande + matriz de productos + teclado de cobro (Sprint 2-3). No pegado al borde. |
+| **Operativa** (cobro/mostrador, inventario, listas densas, futuros KDS) | **`max-w-7xl mx-auto px-8`** (header y main) — 1280px máximo centrado con 32px de respiro lateral. | La caja necesita espacio: ticket grande + matriz de productos + teclado de cobro. No pegado al borde, pero tampoco sin tope. |
 | **Formulario / lectura** (login, configuración) | **Centrado y angosto** (login ≈`max-w-sm`; configuración ≈`max-w-2xl/3xl`). | Líneas cortas se leen y se llenan mejor. |
 
-> **Regla:** la **barra superior** usa el **mismo ancho** que el contenido operativo, para que logo, navegación y controles **se alineen** con lo de abajo (hoy ambos comparten `max-w-6xl`; al ampliar el contenido, ampliar también el header).
+> **Regla:** la **barra superior** usa el **mismo ancho y padding** que el contenido operativo (`max-w-7xl mx-auto px-8`), para que logo, navegación y controles queden alineados con lo de abajo. Si se cambia el ancho del main, cambiar también el header.
+
+### Header responsive (mobile < 640px) — patrón obligatorio
+**Tailwind v4 no genera responsive prefixes en este proyecto** (`lg:flex`, `sm:block`, etc. nunca llegan al bundle). El patrón correcto para comportamiento responsive es un `<style>` tag con media queries directas + clases nominadas:
+
+```tsx
+<style>{`
+  @media (max-width: 639px) {
+    .shell-user-info { display: none !important; }
+    .shell-nav-label { display: none !important; }
+    .shell-logo-text { display: none !important; }
+  }
+`}</style>
+```
+
+En mobile el header queda: **ícono de tienda · íconos de nav · toggle de tema · logout** — limpio, sin texto que desborde. El nombre/rol y los labels de nav se muestran solo en ≥ 640px. Aplicar este mismo patrón en cualquier componente que necesite comportamiento responsive.
 
 ### Objetivos táctiles (refuerza §7 — WCAG 2.5.5)
 - **Controles operativos ≥ 44×44px.** Es un POS táctil (tablet/celular en mostrador). Los controles compactos de shadcn (`size="sm"` ≈28px, `size="icon"` ≈32px) **se quedan cortos** para dedos en hora pica → en barra superior y pantallas operativas usar **≥44px** (alto `h-11`, íconos `size-11`).

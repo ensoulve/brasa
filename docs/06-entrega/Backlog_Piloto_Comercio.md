@@ -34,25 +34,32 @@
 - [x] **Auth + roles** (cajero / dueño-admin) con sesión segura. → gating verificado (cajero no escribe lo de admin).
 - [x] **Tema claro/oscuro** por dispositivo (default claro) — shadcn + tokens brasa. Ver [../02-producto/Sistema_de_Diseno.md](../02-producto/Sistema_de_Diseno.md) §8.
 - [x] **Seed `familia = comercio`**: pantalla principal = cobro de mostrador; módulos de restaurante apagados.
+- [x] **Pulidos de accesibilidad y responsive (29-jun-2026, aprobados por Cowork + Jesús):**
+  - Touch targets ≥ 44px en barra superior (`h-11`/`size-11` en nav, theme toggle y logout) — WCAG 2.5.5.
+  - Contraste "IVA incluido": `text-faint` (3.77:1, falla AA en texto chico) → `text-muted-foreground`.
+  - Layout operativo: `max-w-7xl mx-auto px-8` — header + main alineados con respiro lateral.
+  - Header responsive mobile (< 640px): solo íconos — patrón `<style>` + media query (Tailwind v4 no genera responsive prefixes; ver `AGENTS.md` y `Sistema_de_Diseno.md §10`).
 
-## Sprint 2 — Catálogo (E1)  → *PRD 5.1, 5.2*
-**Meta:** la tienda tiene **sus productos reales** listos para vender.
+## Sprint 2 — Catálogo (E1)  → *PRD 5.1, 5.2* ✅ TERMINADO (29-jun-2026)
+**Meta:** el sistema tiene **~200 productos reales** y el catálogo **se autoconstruye al escanear**. *(Ya NO depende del archivo del papá — arranca con la semilla de Open Food Facts.)*
 
-- [ ] **Conseguir el archivo** de productos que el papá ya exportó de Eleventa (**bloquea este sprint**) y **detectar su formato** (probable CSV/Excel).
-- [ ] **Producto (extensión Comercio):** `codigo_barras`, `unidad_venta`, `precio`, `costo` (ver Modelo §12).
-- [ ] **Importador del catálogo real** (1000+ productos): mapear columnas del archivo, **marcar inactivos** los que no usa. *(DoD: importar el archivo del papá y ver sus productos con precio.)*
-- [ ] **Alta rápida al escanear** un código desconocido: crear producto sin salir del cobro.
-- [ ] **Búsqueda** por nombre/código y edición de precio (incl. ajuste en lote).
-- [ ] Dado un `codigo_barras` repetido, Cuando se da de alta, Entonces el sistema **avisa** y no duplica.
+- [x] **Tabla `producto` (extensión Comercio):** migración `20260629000001_catalogo_comercio.sql` — campos: `tenant_id`, `codigo_barras`, `nombre`, `marca`, `presentacion`, `categoria`, `unidad_venta` (default `pieza`), `precio`/`costo` (centavos, nullable), `activo`. RLS mismo patrón que el núcleo (`current_tenant_id()`). Constraint nombrado `uc_producto_tenant_barcode` para upserts desde PostgREST.
+- [x] **Semilla real:** `scripts/build-catalog-seed.mjs 200` → `supabase/seeds/catalogo_comercio.csv` + importada al tenant piloto con `scripts/import-catalog-seed.mjs` (`npm run db:catalog`). **200 productos reales MX de Open Food Facts en la base.**
+- [x] **Alta al escanear con autocompletar:** `GET /api/off?barcode=xxx` (proxy servidor a OFF, User-Agent identificable, cache 24 h) → autocompletado de nombre/marca/presentación en el formulario; cajero solo confirma precio. Si OFF no responde (offline): alta manual directa sin interrumpir flujo.
+- [x] **Búsqueda** por nombre, marca o código (filtrado client-side); edición de precio inline (clic en la celda) + ajuste en lote (select múltiple → precio nuevo → aplicar). **Marcar inactivos** (toggle por fila, solo dueño-admin).
+- [x] Dado un `codigo_barras` repetido, Cuando se da de alta, Entonces el sistema **avisa** ("El código XXX ya existe") y no duplica.
+- [x] **Prueba RLS extendida:** `producto` añadido a `supabase/tests/rls_isolation.sql` — `npm run db:test` en verde.
+- [ ] **(Después, no bloquea)** Importador del export de Eleventa del papá (1000+) cuando esté a bordo — mapear columnas, marcar inactivos.
 
-## Sprint 3 — Cobro de mostrador (E2)  → *PRD 5.3, 5.4*
+## Sprint 3 — Cobro de mostrador (E2)  → *PRD 5.3, 5.4* ✅ TERMINADO (30-jun-2026)
 **Meta:** vender escaneando, cobrar y cerrar la venta. **Meta ≤ 8 s.**
 
-- [ ] **Carrito por escaneo:** escanear agrega línea, suma total al instante; cantidad, borrar línea, cancelar venta.
-- [ ] **Formas de pago:** efectivo (con **cálculo de cambio**), tarjeta, transferencia; registro de recibido/cambio.
-- [ ] **IVA incluido** (confirmado): precios con IVA; el ticket lo refleja así. Dejar **configurable por tenant** para otros giros.
-- [ ] **Folio de venta** (con prefijo de estación, compatible con offline — ver E3).
-- [ ] Dado un carrito, Cuando se cobra en efectivo con monto recibido, Entonces se muestra el **cambio correcto** y se cierra la venta.
+- [x] **Carrito por escaneo:** escanear agrega línea, suma total al instante; cantidad (stepper +/-), borrar línea, cancelar venta (con confirmación de un toque).
+- [x] **Formas de pago:** efectivo (con **cálculo de cambio**, teclado rápido de billetes $50/$100/$200/$500/Exacto), tarjeta, transferencia; registro de recibido/cambio.
+- [x] **IVA incluido** (confirmado): precios con IVA; el ticket lo refleja así. El cálculo vive en `crear_venta()`, listo para volverse configurable por tenant cuando haya más de un giro.
+- [x] **Folio de venta**: consecutivo atómico por tenant (`C1-000001`), tabla `folio_contador` con upsert; prefijo de estación fijo por ahora (una sola caja en el piloto), listo para compatibilizarse con offline en el Sprint 4.
+- [x] Dado un carrito, Cuando se cobra en efectivo con monto recibido, Entonces se muestra el **cambio correcto** y se cierra la venta. *(Verificado en navegador: $50 recibido sobre $37 → cambio $13.00.)*
+- [x] **Seguridad de dinero:** `crear_venta()` recalcula precios desde `producto` en el servidor (no confía en el total del cliente), valida pago == total y recibido ≥ monto en efectivo, todo en una transacción atómica.
 
 ## Sprint 4 — Offline + sincronización (E3)  → *PRD 5.8*
 **Meta:** la caja vende sin internet y sincroniza sola al volver.
