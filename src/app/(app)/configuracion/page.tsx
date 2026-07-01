@@ -23,6 +23,14 @@ export default async function ConfiguracionPage() {
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Tailwind v4 no genera prefixes responsivos en este proyecto (ver
+          AGENTS.md) — el grid de 2 columnas va por media query nominada. */}
+      <style>{`
+        @media (min-width: 768px) {
+          .config-grid { grid-template-columns: 1fr 1fr; }
+        }
+      `}</style>
+
       <div>
         <p className="mono text-[11px] text-muted-foreground">Administración</p>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">
@@ -30,7 +38,7 @@ export default async function ConfiguracionPage() {
         </h1>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="config-grid grid gap-4">
         {/* Negocio */}
         <section className="rounded-xl border border-border bg-card p-4">
           <h2 className="mono mb-3 text-[11px] text-muted-foreground">Negocio</h2>
