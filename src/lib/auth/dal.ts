@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Sesion, RolClave, Familia } from "@/lib/types";
@@ -12,40 +13,52 @@ type TenantRow = {
   modulos_activos: Record<string, boolean> | null;
 };
 
+type RolClaveEmbed = { clave: string } | { clave: string }[] | null;
+type PerfilConRoles = {
+  nombre: string;
+  tenant: TenantRow | TenantRow[] | null;
+  usuario_rol: { rol: RolClaveEmbed }[] | null;
+};
+
 // Capa de acceso a datos (DAL). Centraliza la verificación de sesión + el
 // tenant y los roles del usuario. `cache` evita repetir la consulta por render.
+//
+// El id del usuario se lee del header `x-user-id`, que pone el middleware
+// (src/middleware.ts) tras validar la sesión con auth.getUser() (esa sí pega
+// a la red, contra Supabase Auth). El middleware corre SIEMPRE antes de
+// cualquier Server Component o Server Action (su matcher cubre todas las
+// rutas no estáticas) y es la única fuente de verdad de la sesión — volver a
+// llamar auth.getUser() aquí repetiría ese mismo viaje de red en cada
+// navegación sin verificar nada nuevo. perfil + tenant + roles van en UNA
+// sola consulta (antes eran dos, en serie) para ahorrar otro viaje de red.
 export const getSesion = cache(async (): Promise<Sesion | null> => {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+  const h = await headers();
+  const userId = h.get("x-user-id");
+  if (!userId) return null;
 
+  const supabase = await createClient();
   const { data: perfil } = await supabase
     .from("perfil")
-    .select("nombre, tenant:tenant_id ( id, nombre, tipo_negocio, familia, modulos_activos )")
-    .eq("id", user.id)
+    .select(
+      "nombre, tenant:tenant_id ( id, nombre, tipo_negocio, familia, modulos_activos ), usuario_rol ( rol:rol_id ( clave ) )",
+    )
+    .eq("id", userId)
     .single();
 
   if (!perfil) return null;
 
-  const raw = (perfil as { tenant: TenantRow | TenantRow[] | null }).tenant;
-  const tenant = Array.isArray(raw) ? raw[0] : raw;
+  const p = perfil as unknown as PerfilConRoles;
+  const tenant = Array.isArray(p.tenant) ? p.tenant[0] : p.tenant;
   if (!tenant) return null;
 
-  const { data: rolesRows } = await supabase
-    .from("usuario_rol")
-    .select("rol:rol_id ( clave )")
-    .eq("perfil_id", user.id);
-
-  const roles = ((rolesRows ?? []) as { rol: { clave: string } | { clave: string }[] | null }[])
+  const roles = (p.usuario_rol ?? [])
     .map((r) => (Array.isArray(r.rol) ? r.rol[0]?.clave : r.rol?.clave))
     .filter((c): c is RolClave => c === "cajero" || c === "dueno_admin");
 
   return {
-    id: user.id,
-    email: user.email ?? null,
-    nombre: (perfil as { nombre: string }).nombre,
+    id: userId,
+    email: h.get("x-user-email"),
+    nombre: p.nombre,
     tenant: {
       id: tenant.id,
       nombre: tenant.nombre,
