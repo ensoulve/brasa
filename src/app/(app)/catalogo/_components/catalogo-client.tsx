@@ -18,6 +18,8 @@ interface Props {
   esDueno: boolean;
 }
 
+const PAGINA = 50;
+
 export function CatalogoClient({ productosIniciales, esDueno }: Props) {
   const [productos, setProductos]         = useState(productosIniciales);
   const [query, setQuery]                 = useState("");
@@ -29,6 +31,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
   const [editPrecioStr, setEditPrecioStr] = useState("");
   const [pending, startTransition]        = useTransition();
   const [errorGlobal, setErrorGlobal]     = useState<string | null>(null);
+  const [visibles, setVisibles]           = useState(PAGINA);
 
   // ---- filtro client-side (hasta ~1000 productos en el piloto) ---------------
   const filtrados = useMemo(() => {
@@ -43,6 +46,22 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
         (p.codigo_barras ?? "").includes(q),
     );
   }, [productos, query, mostrarInactivos]);
+
+  // Solo se renderiza esta tajada: con 200+ productos, pintar la tabla
+  // completa en cada navegación (el servidor no la cachea, ver noStore() en
+  // page.tsx) es el costo real — no la consulta. Reinicia al cambiar el
+  // filtro para no mostrar una tabla larga "de golpe" tras una búsqueda.
+  const mostrados = useMemo(() => filtrados.slice(0, visibles), [filtrados, visibles]);
+
+  function actualizarQuery(v: string) {
+    setQuery(v);
+    setVisibles(PAGINA);
+  }
+
+  function actualizarMostrarInactivos(v: boolean) {
+    setMostrarInactivos(v);
+    setVisibles(PAGINA);
+  }
 
   // ---- helpers de selección --------------------------------------------------
   function toggleSeleccion(id: string) {
@@ -154,7 +173,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
         <div className="mb-4">
           <AgregarForm
             onClose={() => setMostrarForm(false)}
-            onCreado={recargar}
+            onCreado={() => recargar()}
           />
         </div>
       )}
@@ -167,7 +186,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
             type="search"
             placeholder="Buscar por nombre, marca o código…"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => actualizarQuery(e.target.value)}
             className="h-11 pl-9"
           />
         </div>
@@ -177,7 +196,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
             <input
               type="checkbox"
               checked={mostrarInactivos}
-              onChange={(e) => setMostrarInactivos(e.target.checked)}
+              onChange={(e) => actualizarMostrarInactivos(e.target.checked)}
               className="size-4 accent-primary"
             />
             Mostrar inactivos
@@ -299,7 +318,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
               </tr>
             </thead>
             <tbody>
-              {filtrados.map((p, i) => {
+              {mostrados.map((p, i) => {
                 const editando = editandoId === p.id;
                 return (
                   <tr
@@ -418,10 +437,25 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
         )}
       </div>
 
+      {/* Mostrar más */}
+      {filtrados.length > mostrados.length && (
+        <div className="mt-3 flex justify-center">
+          <Button
+            variant="outline"
+            onClick={() => setVisibles((v) => v + PAGINA)}
+            className="h-10"
+          >
+            Mostrar más ({filtrados.length - mostrados.length} restantes)
+          </Button>
+        </div>
+      )}
+
       {/* Conteo */}
       <div className="mt-2 text-right">
         <span className="mono text-[11px] text-muted-foreground">
-          {filtrados.length} producto{filtrados.length !== 1 ? "s" : ""}
+          {mostrados.length === filtrados.length
+            ? `${filtrados.length} producto${filtrados.length !== 1 ? "s" : ""}`
+            : `${mostrados.length} de ${filtrados.length} productos`}
           {query ? ` — resultado${filtrados.length !== 1 ? "s" : ""} para "${query}"` : ""}
         </span>
       </div>

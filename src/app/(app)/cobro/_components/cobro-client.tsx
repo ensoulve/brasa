@@ -1,0 +1,577 @@
+"use client";
+// Cobro de mostrador (Sprint 3 · E2): el carrito vive en este componente —
+// solo el cobro final toca la base (server action crearVenta -> RPC atómico).
+// Escaneo = el cajero teclea/lee el código y presiona Enter (lector = teclado).
+// Búsqueda por nombre/marca/código sobre el catálogo ya cargado (sin red por
+// artículo, igual patrón que /catalogo) para cumplir la meta de ≤ 8 s.
+
+import { useMemo, useRef, useState, useTransition } from "react";
+import {
+  ScanLine, Search, Plus, Minus, X, Banknote, CreditCard,
+  ArrowLeftRight, Check, ArrowLeft,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
+import { buscarPorBarcode } from "@/lib/catalogo/actions";
+import { crearVenta, type LineaCarritoInput, type PagoInput } from "@/lib/cobro/actions";
+import { AgregarForm } from "../../catalogo/_components/agregar-form";
+import type { FormaPago, Producto, Venta } from "@/lib/types";
+
+interface CarritoLinea {
+  producto: Producto;
+  cantidad: number;
+}
+
+type Step = "carrito" | "pago" | "ticket";
+
+const FORMAS: { value: FormaPago; label: string; icon: typeof Banknote }[] = [
+  { value: "efectivo", label: "Efectivo", icon: Banknote },
+  { value: "tarjeta", label: "Tarjeta", icon: CreditCard },
+  { value: "transferencia", label: "Transferencia", icon: ArrowLeftRight },
+];
+
+// Billetes comunes en México para el teclado rápido de "recibido".
+const BILLETES = [5000, 10000, 20000, 50000]; // centavos: $50, $100, $200, $500
+
+interface Props {
+  productosIniciales: Producto[];
+}
+
+export function CobroClient({ productosIniciales }: Props) {
+  const [productos, setProductos]   = useState(productosIniciales);
+  const [carrito, setCarrito]       = useState<CarritoLinea[]>([]);
+  const [query, setQuery]           = useState("");
+  const [buscandoCodigo, setBuscandoCodigo] = useState(false);
+  const [altaBarcode, setAltaBarcode]       = useState<string | null>(null);
+  const [confirmarCancelar, setConfirmarCancelar] = useState(false);
+
+  const [step, setStep]             = useState<Step>("carrito");
+  const [pagoForma, setPagoForma]   = useState<FormaPago | null>(null);
+  const [recibidoStr, setRecibidoStr] = useState("");
+  const [pending, startTransition]  = useTransition();
+  const [error, setError]           = useState<string | null>(null);
+  // El detalle de líneas para el ticket sale del propio `carrito` (no se
+  // limpia hasta "Nueva venta"), así que aquí solo guardamos lo que cambia.
+  const [ticket, setTicket] = useState<{
+    venta: Venta;
+    pago: PagoInput & { cambio: number | null };
+  } | null>(null);
+
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // ---- búsqueda en memoria (catálogo ya cargado) -----------------------------
+  const resultados = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return productos
+      .filter(
+        (p) =>
+          p.nombre.toLowerCase().includes(q) ||
+          (p.marca ?? "").toLowerCase().includes(q) ||
+          (p.codigo_barras ?? "").includes(q),
+      )
+      .slice(0, 8);
+  }, [productos, query]);
+
+  const totalCentavos = useMemo(
+    () => carrito.reduce((acc, l) => acc + (l.producto.precio ?? 0) * l.cantidad, 0),
+    [carrito],
+  );
+  const totalArticulos = useMemo(
+    () => carrito.reduce((acc, l) => acc + l.cantidad, 0),
+    [carrito],
+  );
+
+  // ---- carrito ----------------------------------------------------------------
+  function agregarProducto(p: Producto) {
+    if (p.precio == null) {
+      setError(`"${p.nombre}" no tiene precio fijado — edítalo en Catálogo antes de venderlo.`);
+      return;
+    }
+    setError(null);
+    setCarrito((prev) => {
+      const existe = prev.find((l) => l.producto.id === p.id);
+      if (existe) {
+        return prev.map((l) =>
+          l.producto.id === p.id ? { ...l, cantidad: l.cantidad + 1 } : l,
+        );
+      }
+      return [...prev, { producto: p, cantidad: 1 }];
+    });
+    setQuery("");
+    inputRef.current?.focus();
+  }
+
+  function cambiarCantidad(productoId: string, delta: number) {
+    setCarrito((prev) =>
+      prev
+        .map((l) =>
+          l.producto.id === productoId ? { ...l, cantidad: l.cantidad + delta } : l,
+        )
+        .filter((l) => l.cantidad > 0),
+    );
+  }
+
+  function eliminarLinea(productoId: string) {
+    setCarrito((prev) => prev.filter((l) => l.producto.id !== productoId));
+  }
+
+  function cancelarVenta() {
+    if (!confirmarCancelar) {
+      setConfirmarCancelar(true);
+      return;
+    }
+    setCarrito([]);
+    setConfirmarCancelar(false);
+    setError(null);
+    setQuery("");
+    inputRef.current?.focus();
+  }
+
+  // ---- escaneo / búsqueda -------------------------------------------------------
+  async function handleSubmitScan() {
+    const code = query.trim();
+    if (!code) return;
+    setError(null);
+
+    const exacto = productos.find((p) => p.codigo_barras === code);
+    if (exacto) { agregarProducto(exacto); return; }
+
+    const esBarcode = /^\d{8,14}$/.test(code);
+    if (!esBarcode && resultados.length > 0) { agregarProducto(resultados[0]); return; }
+
+    if (esBarcode) {
+      // El catálogo en memoria pudo quedar desactualizado (alta desde otro
+      // dispositivo) — confirmamos contra el servidor antes de ofrecer alta.
+      setBuscandoCodigo(true);
+      const enServidor = await buscarPorBarcode(code).catch(() => null);
+      setBuscandoCodigo(false);
+      if (enServidor) {
+        setProductos((prev) => [...prev, enServidor]);
+        agregarProducto(enServidor);
+        return;
+      }
+      setAltaBarcode(code);
+      return;
+    }
+
+    setError(`No se encontró "${code}" en el catálogo.`);
+  }
+
+  function handleScanKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleSubmitScan();
+    }
+  }
+
+  // ---- pago -------------------------------------------------------------------
+  const montoRecibido = recibidoStr ? parsePeso(recibidoStr) : null;
+  const cambio = montoRecibido != null ? montoRecibido - totalCentavos : null;
+  const puedeConfirmar =
+    pagoForma != null &&
+    (pagoForma !== "efectivo" || (montoRecibido != null && montoRecibido >= totalCentavos));
+
+  function irACobrar() {
+    setError(null);
+    setPagoForma(null);
+    setRecibidoStr("");
+    setStep("pago");
+  }
+
+  function confirmarCobro() {
+    if (!pagoForma || !puedeConfirmar) return;
+    setError(null);
+
+    const lineas: LineaCarritoInput[] = carrito.map((l) => ({
+      producto_id: l.producto.id,
+      cantidad: l.cantidad,
+    }));
+    const pago: PagoInput = {
+      forma: pagoForma,
+      monto: totalCentavos,
+      recibido: pagoForma === "efectivo" ? (montoRecibido ?? undefined) : undefined,
+    };
+
+    startTransition(async () => {
+      try {
+        const venta = await crearVenta(lineas, pago);
+        setTicket({
+          venta,
+          pago: { ...pago, cambio: pagoForma === "efectivo" ? cambio : null },
+        });
+        setStep("ticket");
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Error al cobrar la venta.");
+      }
+    });
+  }
+
+  function nuevaVenta() {
+    setCarrito([]);
+    setTicket(null);
+    setPagoForma(null);
+    setRecibidoStr("");
+    setError(null);
+    setConfirmarCancelar(false);
+    setStep("carrito");
+    inputRef.current?.focus();
+  }
+
+  return (
+    <>
+      <style>{`
+        @media (min-width: 1024px) {
+          .cobro-grid { display: grid; grid-template-columns: 1fr 22rem; align-items: start; gap: 1rem; }
+        }
+      `}</style>
+
+      <div className="cobro-grid flex flex-col gap-4">
+        {/* ---- Ticket / carrito ---- */}
+        <section className="flex min-h-[26rem] flex-col rounded-xl border border-border bg-card">
+          <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+            <span className="mono text-[11px] text-muted-foreground">Ticket</span>
+            <span className="mono text-[11px] text-muted-foreground">
+              {totalArticulos} artículo{totalArticulos !== 1 ? "s" : ""}
+            </span>
+          </div>
+
+          {step === "carrito" && (
+            <div className="relative border-b border-border p-3">
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <ScanLine className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    ref={inputRef}
+                    type="text"
+                    inputMode="search"
+                    autoFocus
+                    placeholder="Escanea o busca por nombre, marca o código…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={handleScanKeyDown}
+                    className="h-11 pl-9 font-mono"
+                    autoComplete="off"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  size="icon"
+                  className="size-11 shrink-0"
+                  onClick={handleSubmitScan}
+                  disabled={!query.trim() || buscandoCodigo}
+                  aria-label="Agregar producto"
+                  title="Agregar al ticket"
+                >
+                  <Search className="size-4" />
+                </Button>
+              </div>
+
+              {buscandoCodigo && (
+                <p className="mono mt-1.5 text-[11px] text-muted-foreground">Buscando…</p>
+              )}
+
+              {query.trim() && resultados.length > 0 && (
+                <div className="absolute inset-x-3 top-[3.25rem] z-10 max-h-64 overflow-y-auto rounded-lg border border-border bg-popover shadow-md">
+                  {resultados.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => agregarProducto(p)}
+                      className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent"
+                    >
+                      <span className="flex flex-col">
+                        <span className="font-medium">{p.nombre}</span>
+                        <span className="mono text-[11px] text-muted-foreground">
+                          {p.marca ? `${p.marca} · ` : ""}
+                          {p.codigo_barras ?? "sin código"}
+                        </span>
+                      </span>
+                      <span className="mono shrink-0 text-sm tabular-nums">
+                        {p.precio != null ? formatPeso(p.precio) : "Sin precio"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {altaBarcode && step === "carrito" && (
+            <div className="p-3">
+              <AgregarForm
+                barcodeInicial={altaBarcode}
+                onClose={() => setAltaBarcode(null)}
+                onCreado={(producto) => {
+                  setProductos((prev) => [...prev, producto]);
+                  setAltaBarcode(null);
+                  agregarProducto(producto);
+                }}
+              />
+            </div>
+          )}
+
+          {/* Líneas del carrito */}
+          {carrito.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+              <div className="flex size-12 items-center justify-center rounded-full border border-border text-muted-foreground">
+                <ScanLine className="size-6" />
+              </div>
+              <p className="max-w-xs text-sm text-muted-foreground">
+                Escanea un producto para empezar la venta.
+              </p>
+            </div>
+          ) : (
+            <ul className="flex-1 divide-y divide-border overflow-y-auto">
+              {carrito.map((l) => (
+                <li key={l.producto.id} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{l.producto.nombre}</p>
+                    <p className="mono text-[11px] text-muted-foreground">
+                      {formatPeso(l.producto.precio)} c/u
+                    </p>
+                  </div>
+
+                  {step === "carrito" ? (
+                    <>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => cambiarCantidad(l.producto.id, -1)}
+                          aria-label="Quitar una pieza"
+                          className="flex size-11 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-accent"
+                        >
+                          <Minus className="size-4" />
+                        </button>
+                        <span className="mono w-7 text-center text-sm tabular-nums">
+                          {l.cantidad}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => cambiarCantidad(l.producto.id, 1)}
+                          aria-label="Agregar una pieza"
+                          className="flex size-11 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-accent"
+                        >
+                          <Plus className="size-4" />
+                        </button>
+                      </div>
+                      <span className="mono w-20 shrink-0 text-right text-sm font-medium tabular-nums">
+                        {formatPeso(l.producto.precio! * l.cantidad)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => eliminarLinea(l.producto.id)}
+                        aria-label={`Quitar ${l.producto.nombre} del ticket`}
+                        className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <X className="size-4" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="mono w-10 shrink-0 text-center text-sm tabular-nums text-muted-foreground">
+                        × {l.cantidad}
+                      </span>
+                      <span className="mono w-20 shrink-0 text-right text-sm font-medium tabular-nums">
+                        {formatPeso(l.producto.precio! * l.cantidad)}
+                      </span>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* ---- Panel lateral: totales / pago / ticket confirmado ---- */}
+        <aside className="flex h-fit flex-col gap-4 rounded-xl border border-border bg-card p-4">
+          {step === "carrito" && (
+            <>
+              <div className="flex items-baseline justify-between">
+                <span className="mono text-[11px] text-muted-foreground">Total</span>
+                <span className="font-heading text-3xl font-semibold tabular-nums">
+                  {formatPeso(totalCentavos)}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">IVA incluido</p>
+
+              {error && (
+                <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                  {error}
+                </p>
+              )}
+
+              <Button
+                onClick={irACobrar}
+                disabled={carrito.length === 0}
+                className="h-12 w-full text-base"
+              >
+                Cobrar
+              </Button>
+
+              {carrito.length > 0 && (
+                <button
+                  type="button"
+                  onClick={cancelarVenta}
+                  className={cn(
+                    "h-11 rounded-md border text-sm transition-colors",
+                    confirmarCancelar
+                      ? "border-destructive/40 bg-destructive/10 text-destructive"
+                      : "border-border text-muted-foreground hover:bg-accent",
+                  )}
+                >
+                  {confirmarCancelar ? "¿Seguro? Toca de nuevo para cancelar" : "Cancelar venta"}
+                </button>
+              )}
+            </>
+          )}
+
+          {step === "pago" && (
+            <>
+              <button
+                type="button"
+                onClick={() => setStep("carrito")}
+                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <ArrowLeft className="size-4" />
+                Volver al ticket
+              </button>
+
+              <div className="flex items-baseline justify-between">
+                <span className="mono text-[11px] text-muted-foreground">Total a cobrar</span>
+                <span className="font-heading text-3xl font-semibold tabular-nums">
+                  {formatPeso(totalCentavos)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {FORMAS.map(({ value, label, icon: Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setPagoForma(value)}
+                    className={cn(
+                      "flex h-16 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors",
+                      pagoForma === value
+                        ? "border-primary bg-accent text-foreground"
+                        : "border-border text-muted-foreground hover:bg-accent",
+                    )}
+                  >
+                    <Icon className="size-5" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {pagoForma === "efectivo" && (
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="recibido" className="text-xs text-muted-foreground">
+                    Recibido
+                  </label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+                    <Input
+                      id="recibido"
+                      type="text"
+                      inputMode="decimal"
+                      autoFocus
+                      placeholder="0.00"
+                      value={recibidoStr}
+                      onChange={(e) => setRecibidoStr(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && puedeConfirmar) confirmarCobro();
+                      }}
+                      className="h-12 pl-7 font-mono text-base"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {BILLETES.map((b) => (
+                      <button
+                        key={b}
+                        type="button"
+                        onClick={() => setRecibidoStr((b / 100).toFixed(2))}
+                        className="h-9 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent"
+                      >
+                        {formatPeso(b)}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setRecibidoStr((totalCentavos / 100).toFixed(2))}
+                      className="h-9 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent"
+                    >
+                      Exacto
+                    </button>
+                  </div>
+                  <div className="flex items-baseline justify-between rounded-md bg-muted/50 px-3 py-2">
+                    <span className="text-sm text-muted-foreground">Cambio</span>
+                    <span
+                      className={cn(
+                        "font-heading text-xl font-semibold tabular-nums",
+                        cambio != null && cambio < 0 && "text-destructive",
+                      )}
+                    >
+                      {cambio != null ? formatPeso(Math.max(cambio, 0)) : "—"}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {error && (
+                <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                  {error}
+                </p>
+              )}
+
+              <Button
+                onClick={confirmarCobro}
+                disabled={!puedeConfirmar || pending}
+                className="h-12 w-full gap-2 text-base"
+              >
+                {pending ? "Cobrando…" : "Confirmar cobro"}
+              </Button>
+            </>
+          )}
+
+          {step === "ticket" && ticket && (
+            <div className="flex flex-col items-center gap-3 text-center">
+              <div className="flex size-12 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary">
+                <Check className="size-6" />
+              </div>
+              <div>
+                <p className="mono text-[11px] text-muted-foreground">Folio</p>
+                <p className="font-heading text-xl font-semibold">{ticket.venta.folio}</p>
+              </div>
+
+              <div className="flex w-full items-baseline justify-between border-t border-border pt-3">
+                <span className="text-sm text-muted-foreground">Total</span>
+                <span className="font-heading text-2xl font-semibold tabular-nums">
+                  {formatPeso(ticket.venta.total)}
+                </span>
+              </div>
+
+              {ticket.pago.forma === "efectivo" && (
+                <div className="flex w-full justify-between text-sm text-muted-foreground">
+                  <span>Recibido / Cambio</span>
+                  <span className="mono tabular-nums">
+                    {formatPeso(ticket.pago.recibido ?? 0)} / {formatPeso(ticket.pago.cambio ?? 0)}
+                  </span>
+                </div>
+              )}
+
+              <p className="text-xs text-muted-foreground">
+                {FORMAS.find((f) => f.value === ticket.pago.forma)?.label} · IVA incluido
+              </p>
+
+              <Button onClick={nuevaVenta} className="h-12 w-full text-base">
+                Nueva venta
+              </Button>
+            </div>
+          )}
+        </aside>
+      </div>
+    </>
+  );
+}

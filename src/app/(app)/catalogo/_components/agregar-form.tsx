@@ -4,13 +4,14 @@
 // Si el código de barras ya existe → avisa sin duplicar.
 // Si OFF no está disponible (offline) → entrada manual sin interrumpir el flujo.
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Search, X, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { crearProducto } from "@/lib/catalogo/actions";
 import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
+import type { Producto } from "@/lib/types";
 
 type OFFResult = { found: boolean; nombre?: string; marca?: string; presentacion?: string };
 
@@ -27,11 +28,12 @@ const UNIDADES = ["pieza", "kg", "gramo", "metro", "caja", "saco", "bulto"];
 
 interface Props {
   onClose: () => void;
-  onCreado: () => void;
+  onCreado: (producto: Producto) => void;
+  barcodeInicial?: string;
 }
 
-export function AgregarForm({ onClose, onCreado }: Props) {
-  const [barcode, setBarcode]         = useState("");
+export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
+  const [barcode, setBarcode]         = useState(barcodeInicial ?? "");
   const [nombre, setNombre]           = useState("");
   const [marca, setMarca]             = useState("");
   const [presentacion, setPresentacion] = useState("");
@@ -67,6 +69,14 @@ export function AgregarForm({ onClose, onCreado }: Props) {
     }
   }
 
+  // Si llega un código ya escaneado (alta rápida desde el cobro), lo busca solo.
+  useEffect(() => {
+    if (barcodeInicial && /^\d{8,14}$/.test(barcodeInicial)) {
+      buscarEnOFF(barcodeInicial);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function handleBarcodeBlur() {
     buscarEnOFF(barcode.trim());
   }
@@ -87,7 +97,7 @@ export function AgregarForm({ onClose, onCreado }: Props) {
 
     startTransition(async () => {
       try {
-        await crearProducto({
+        const creado: Producto = await crearProducto({
           codigo_barras: barcode.trim() || undefined,
           nombre:        nombre.trim(),
           marca:         marca.trim() || undefined,
@@ -96,7 +106,7 @@ export function AgregarForm({ onClose, onCreado }: Props) {
           unidad_venta:  unidad,
           precio,
         });
-        onCreado();
+        onCreado(creado);
         onClose();
       } catch (err) {
         setError(err instanceof Error ? err.message : "Error al guardar el producto.");

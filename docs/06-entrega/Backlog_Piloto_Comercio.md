@@ -51,14 +51,15 @@
 - [x] **Prueba RLS extendida:** `producto` añadido a `supabase/tests/rls_isolation.sql` — `npm run db:test` en verde.
 - [ ] **(Después, no bloquea)** Importador del export de Eleventa del papá (1000+) cuando esté a bordo — mapear columnas, marcar inactivos.
 
-## Sprint 3 — Cobro de mostrador (E2)  → *PRD 5.3, 5.4*
+## Sprint 3 — Cobro de mostrador (E2)  → *PRD 5.3, 5.4* ✅ TERMINADO (30-jun-2026)
 **Meta:** vender escaneando, cobrar y cerrar la venta. **Meta ≤ 8 s.**
 
-- [ ] **Carrito por escaneo:** escanear agrega línea, suma total al instante; cantidad, borrar línea, cancelar venta.
-- [ ] **Formas de pago:** efectivo (con **cálculo de cambio**), tarjeta, transferencia; registro de recibido/cambio.
-- [ ] **IVA incluido** (confirmado): precios con IVA; el ticket lo refleja así. Dejar **configurable por tenant** para otros giros.
-- [ ] **Folio de venta** (con prefijo de estación, compatible con offline — ver E3).
-- [ ] Dado un carrito, Cuando se cobra en efectivo con monto recibido, Entonces se muestra el **cambio correcto** y se cierra la venta.
+- [x] **Carrito por escaneo:** escanear agrega línea, suma total al instante; cantidad (stepper +/-), borrar línea, cancelar venta (con confirmación de un toque).
+- [x] **Formas de pago:** efectivo (con **cálculo de cambio**, teclado rápido de billetes $50/$100/$200/$500/Exacto), tarjeta, transferencia; registro de recibido/cambio.
+- [x] **IVA incluido** (confirmado): precios con IVA; el ticket lo refleja así. El cálculo vive en `crear_venta()`, listo para volverse configurable por tenant cuando haya más de un giro.
+- [x] **Folio de venta**: consecutivo atómico por tenant (`C1-000001`), tabla `folio_contador` con upsert; prefijo de estación fijo por ahora (una sola caja en el piloto), listo para compatibilizarse con offline en el Sprint 4.
+- [x] Dado un carrito, Cuando se cobra en efectivo con monto recibido, Entonces se muestra el **cambio correcto** y se cierra la venta. *(Verificado en navegador: $50 recibido sobre $37 → cambio $13.00.)*
+- [x] **Seguridad de dinero:** `crear_venta()` recalcula precios desde `producto` en el servidor (no confía en el total del cliente), valida pago == total y recibido ≥ monto en efectivo, todo en una transacción atómica.
 
 ## Sprint 4 — Offline + sincronización (E3)  → *PRD 5.8*
 **Meta:** la caja vende sin internet y sincroniza sola al volver.

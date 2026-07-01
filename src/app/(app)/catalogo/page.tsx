@@ -8,10 +8,14 @@ import { CatalogoClient } from "./_components/catalogo-client";
 // Accesible para cajero (lectura + alta al escanear) y dueño-admin (todo).
 export default async function CatalogoPage() {
   noStore(); // siempre datos frescos (evita caché stale tras mutaciones)
-  const sesion  = await requireSesion();
+  // En paralelo: listarProductos no depende de la sesión (RLS ya filtra por
+  // el tenant vía el JWT de la cookie), así que no hay razón para esperar a
+  // requireSesion() antes de pedirlo.
+  const [sesion, productos] = await Promise.all([
+    requireSesion(),
+    listarProductos({ soloActivos: false }),
+  ]);
   const esDueno = tieneRol(sesion, "dueno_admin");
-
-  const productos = await listarProductos({ soloActivos: false });
 
   return (
     <div className="flex flex-col gap-5">

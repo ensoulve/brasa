@@ -21,6 +21,20 @@ insert into public.producto (tenant_id, codigo_barras, nombre, precio) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7501031310051', 'Sabritas 45 g',    1500),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '7501055300114', 'Coca-Cola 600 ml', 2000);
 
+-- venta de prueba por tenant (cajero_id NULL: no hay un perfil real en este
+-- fixture). Inserción directa como owner, sin pasar por crear_venta().
+insert into public.venta (id, tenant_id, folio, subtotal, total) values
+  ('cccccccc-cccc-cccc-cccc-ccccccccccc1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'C1-000001', 1800, 1800),
+  ('cccccccc-cccc-cccc-cccc-ccccccccccc2', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'C1-000001', 2000, 2000);
+
+insert into public.venta_linea (venta_id, tenant_id, nombre, precio_unitario, cantidad, importe) values
+  ('cccccccc-cccc-cccc-cccc-ccccccccccc1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Coca-Cola 600 ml', 1800, 1, 1800),
+  ('cccccccc-cccc-cccc-cccc-ccccccccccc2', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Coca-Cola 600 ml', 2000, 1, 2000);
+
+insert into public.pago (venta_id, tenant_id, forma, monto, recibido, cambio) values
+  ('cccccccc-cccc-cccc-cccc-ccccccccccc1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'efectivo', 1800, 2000, 200),
+  ('cccccccc-cccc-cccc-cccc-ccccccccccc2', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'efectivo', 2000, 2000, 0);
+
 -- ---- Como usuario del TENANT A ---------------------------------------------
 -- Se fija el claim como owner y luego se cambia al rol authenticated (RLS aplica).
 select set_config(
@@ -31,7 +45,9 @@ select set_config(
 set local role authenticated;
 
 do $$
-declare v_propias int; v_de_b int; v_tenants int; v_prods int; v_prods_b int;
+declare
+  v_propias int; v_de_b int; v_tenants int; v_prods int; v_prods_b int;
+  v_ventas int; v_ventas_b int; v_lineas int; v_lineas_b int; v_pagos int; v_pagos_b int;
 begin
   select count(*) into v_propias from public.sucursal;
   assert v_propias = 2, format('Tenant A debería ver 2 sucursales propias, vio %s', v_propias);
@@ -50,6 +66,22 @@ begin
   select count(*) into v_prods_b from public.producto
    where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
   assert v_prods_b = 0, format('FUGA: Tenant A vio %s producto(s) del Tenant B', v_prods_b);
+
+  -- venta / venta_linea / pago: Tenant A ve 1 propia, cero del B.
+  select count(*) into v_ventas from public.venta;
+  assert v_ventas = 1, format('Tenant A debería ver 1 venta propia, vio %s', v_ventas);
+  select count(*) into v_ventas_b from public.venta where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  assert v_ventas_b = 0, format('FUGA: Tenant A vio %s venta(s) del Tenant B', v_ventas_b);
+
+  select count(*) into v_lineas from public.venta_linea;
+  assert v_lineas = 1, format('Tenant A debería ver 1 línea de venta propia, vio %s', v_lineas);
+  select count(*) into v_lineas_b from public.venta_linea where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  assert v_lineas_b = 0, format('FUGA: Tenant A vio %s línea(s) de venta del Tenant B', v_lineas_b);
+
+  select count(*) into v_pagos from public.pago;
+  assert v_pagos = 1, format('Tenant A debería ver 1 pago propio, vio %s', v_pagos);
+  select count(*) into v_pagos_b from public.pago where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  assert v_pagos_b = 0, format('FUGA: Tenant A vio %s pago(s) del Tenant B', v_pagos_b);
 end $$;
 
 -- ---- Como usuario del TENANT B ---------------------------------------------
@@ -62,7 +94,9 @@ select set_config(
 set local role authenticated;
 
 do $$
-declare v_propias int; v_de_a int; v_prods int; v_prods_a int;
+declare
+  v_propias int; v_de_a int; v_prods int; v_prods_a int;
+  v_ventas int; v_ventas_a int; v_lineas int; v_lineas_a int; v_pagos int; v_pagos_a int;
 begin
   select count(*) into v_propias from public.sucursal;
   assert v_propias = 1, format('Tenant B debería ver 1 sucursal propia, vio %s', v_propias);
@@ -78,6 +112,22 @@ begin
   select count(*) into v_prods_a from public.producto
    where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   assert v_prods_a = 0, format('FUGA: Tenant B vio %s producto(s) del Tenant A', v_prods_a);
+
+  -- venta / venta_linea / pago: Tenant B ve 1 propia, cero del A.
+  select count(*) into v_ventas from public.venta;
+  assert v_ventas = 1, format('Tenant B debería ver 1 venta propia, vio %s', v_ventas);
+  select count(*) into v_ventas_a from public.venta where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  assert v_ventas_a = 0, format('FUGA: Tenant B vio %s venta(s) del Tenant A', v_ventas_a);
+
+  select count(*) into v_lineas from public.venta_linea;
+  assert v_lineas = 1, format('Tenant B debería ver 1 línea de venta propia, vio %s', v_lineas);
+  select count(*) into v_lineas_a from public.venta_linea where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  assert v_lineas_a = 0, format('FUGA: Tenant B vio %s línea(s) de venta del Tenant A', v_lineas_a);
+
+  select count(*) into v_pagos from public.pago;
+  assert v_pagos = 1, format('Tenant B debería ver 1 pago propio, vio %s', v_pagos);
+  select count(*) into v_pagos_a from public.pago where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  assert v_pagos_a = 0, format('FUGA: Tenant B vio %s pago(s) del Tenant A', v_pagos_a);
 end $$;
 
 -- ---- Sin tenant (sesión sin claim): no debe ver nada -----------------------

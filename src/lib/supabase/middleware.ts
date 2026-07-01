@@ -53,5 +53,21 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Propaga el usuario ya validado (auth.getUser() arriba ya pegó a Supabase)
+  // a Server Components y Server Actions vía headers, para que el DAL
+  // (src/lib/auth/dal.ts) no repita esa misma llamada de red en cada
+  // navegación — el middleware corre siempre antes (matcher cubre todas las
+  // rutas no estáticas) y es la única fuente de verdad de la sesión.
+  // Reconstruimos la respuesta para que capture el header recién puesto en
+  // `request` (NextResponse.next() solo "fotografía" el request en el
+  // momento en que se llama), preservando las cookies que ya se hayan fijado.
+  if (user) {
+    request.headers.set("x-user-id", user.id);
+    if (user.email) request.headers.set("x-user-email", user.email);
+    const withHeaders = NextResponse.next({ request });
+    response.cookies.getAll().forEach((cookie) => withHeaders.cookies.set(cookie));
+    response = withHeaders;
+  }
+
   return response;
 }
