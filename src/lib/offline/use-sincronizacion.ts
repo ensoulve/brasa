@@ -13,8 +13,14 @@ const BACKOFF_INICIAL_MS = 5_000;
 const BACKOFF_TOPE_MS = 30_000;
 
 export function useSincronizacion() {
+  // OJO: comprobar `window`, no `navigator` — Node 24+ ya trae un `navigator`
+  // global parcial (solo para cosas como `navigator.userAgent`), así que
+  // `typeof navigator === "undefined"` da `false` en el servidor y cae a
+  // `navigator.onLine`, que ahí no existe (undefined/falsy). Eso hacía que
+  // el render del servidor asumiera "sin conexión" mientras el navegador
+  // real asumía "en línea" — un hydration mismatch real, detectado en vivo.
   const [online, setOnline] = useState(() =>
-    typeof navigator === "undefined" ? true : navigator.onLine,
+    typeof window === "undefined" ? true : navigator.onLine,
   );
   const [pendientes, setPendientes] = useState<VentaPendiente[]>([]);
   const [sincronizando, setSincronizando] = useState(false);
