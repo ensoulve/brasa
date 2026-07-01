@@ -33,13 +33,14 @@ export async function listarProductos(opts: {
   return (data ?? []) as Producto[];
 }
 
-export async function buscarPorBarcode(barcode: string): Promise<Producto | null> {
+export async function buscarPorBarcode(
+  barcode: string,
+  opts: { soloActivos?: boolean } = {},
+): Promise<Producto | null> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("producto")
-    .select("*")
-    .eq("codigo_barras", barcode)
-    .maybeSingle();
+  let q = supabase.from("producto").select("*").eq("codigo_barras", barcode);
+  if (opts.soloActivos) q = q.eq("activo", true);
+  const { data } = await q.maybeSingle();
   return (data as Producto | null);
 }
 
