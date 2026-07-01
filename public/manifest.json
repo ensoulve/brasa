@@ -1,0 +1,18 @@
+{
+  "name": "ENSOULVE Brasa",
+  "short_name": "Brasa POS",
+  "description": "Punto de venta en la nube — vertical Comercio.",
+  "start_url": "/cobro",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#efe8da",
+  "theme_color": "#94591a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
