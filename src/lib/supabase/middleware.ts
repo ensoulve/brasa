@@ -11,6 +11,14 @@ function isPublic(path: string) {
 // Refresca la sesión de Supabase en cada request y aplica el guardia de rutas.
 // Se invoca desde src/middleware.ts (Edge runtime, compatible con Cloudflare).
 export async function updateSession(request: NextRequest) {
+  // Nunca confiar en estos headers si ya venían en la petición cruda del
+  // cliente — se vuelven a fijar más abajo SOLO si auth.getUser() valida una
+  // sesión real. Sin este borrado, un x-user-id falsificado sobreviviría
+  // intacto en cualquier ruta pública (donde nunca se llega a la rama
+  // `if (user)` que lo sobrescribe).
+  request.headers.delete("x-user-id");
+  request.headers.delete("x-user-email");
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(

@@ -4,12 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 // Solo dueño-admin (un cajero es redirigido a /cobro). Lee datos del tenant
 // bajo RLS: lo que se ve aquí ya viene filtrado al tenant del usuario.
 export default async function ConfiguracionPage() {
+  // requireRol es un candado de permisos, no una fuente de datos — corre
+  // primero (ya es 1 sola consulta) para no disparar trabajo de base si un
+  // cajero no autorizado cae aquí. Las 2 consultas de datos sí son
+  // independientes entre sí y van en paralelo.
+  const sesion = await requireRol("dueno_admin");
   const supabase = await createClient();
 
-  // Las 3 consultas son independientes entre sí (RLS ya filtra por tenant
-  // vía el JWT de la cookie) — van en paralelo en vez de una tras otra.
-  const [sesion, { data: sucursales }, { data: personas }] = await Promise.all([
-    requireRol("dueno_admin"),
+  const [{ data: sucursales }, { data: personas }] = await Promise.all([
     supabase.from("sucursal").select("nombre, zona_horaria").order("nombre"),
     supabase
       .from("perfil")
@@ -21,6 +23,14 @@ export default async function ConfiguracionPage() {
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Tailwind v4 no genera prefixes responsivos en este proyecto (ver
+          AGENTS.md) — el grid de 2 columnas va por media query nominada. */}
+      <style>{`
+        @media (min-width: 768px) {
+          .config-grid { grid-template-columns: 1fr 1fr; }
+        }
+      `}</style>
+
       <div>
         <p className="mono text-[11px] text-muted-foreground">Administración</p>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">
@@ -28,7 +38,7 @@ export default async function ConfiguracionPage() {
         </h1>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="config-grid grid gap-4">
         {/* Negocio */}
         <section className="rounded-xl border border-border bg-card p-4">
           <h2 className="mono mb-3 text-[11px] text-muted-foreground">Negocio</h2>

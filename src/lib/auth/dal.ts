@@ -37,14 +37,22 @@ export const getSesion = cache(async (): Promise<Sesion | null> => {
   if (!userId) return null;
 
   const supabase = await createClient();
-  const { data: perfil } = await supabase
+  // maybeSingle() (no single()): "sin filas" es un perfil legítimamente
+  // inexistente -> sin sesión (data null, error null). Cualquier otro
+  // resultado con error es un fallo real de Supabase, no "no tiene perfil";
+  // no lo tragamos en silencio como si el usuario no existiera. A diferencia
+  // de single(), esto no depende de un código de error concreto de PostgREST.
+  const { data: perfil, error } = await supabase
     .from("perfil")
     .select(
       "nombre, tenant:tenant_id ( id, nombre, tipo_negocio, familia, modulos_activos ), usuario_rol ( rol:rol_id ( clave ) )",
     )
     .eq("id", userId)
-    .single();
+    .maybeSingle();
 
+  if (error) {
+    throw new Error(`getSesion: error al leer perfil — ${error.message}`);
+  }
   if (!perfil) return null;
 
   const p = perfil as unknown as PerfilConRoles;

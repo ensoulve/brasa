@@ -129,7 +129,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
           type="button"
           onClick={onClose}
           aria-label="Cerrar formulario"
-          className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <X className="size-4" />
         </button>

@@ -79,8 +79,11 @@ create index if not exists idx_pago_venta on public.pago (venta_id);
 -- --------------------------------------------------------------------------
 -- RLS — mismo patrón que el resto: aislamiento por tenant_id.
 -- Sin DELETE ni UPDATE en venta_linea/pago (historial operativo inmutable,
--- Modelo_de_Datos §0). venta sí permite UPDATE (lo usa crear_venta() para
--- cerrar el total; deja la puerta a "cancelar venta" más adelante).
+-- Modelo_de_Datos §0). venta permite UPDATE aquí para que crear_venta()
+-- cierre el total — pero ver 20260630000002_venta_solo_por_rpc.sql: ese
+-- permiso de UPDATE se le RETIRA a `authenticated` (solo crear_venta(),
+-- ahora SECURITY DEFINER, puede escribir). Un futuro "cancelar venta" deberá
+-- ser otra función SECURITY DEFINER, NO un update directo desde el cliente.
 -- --------------------------------------------------------------------------
 alter table public.venta        enable row level security;
 alter table public.venta_linea  enable row level security;
@@ -127,10 +130,14 @@ create policy pago_insert on public.pago
   with check (tenant_id = public.current_tenant_id());
 
 -- --------------------------------------------------------------------------
--- crear_venta() — única puerta de escritura del cobro. SECURITY INVOKER
--- (default): corre con el rol del cajero autenticado, así que sigue
--- respetando RLS en cada INSERT/UPDATE de adentro (igual que el resto del
--- proyecto — nada de SECURITY DEFINER que se salte el aislamiento).
+-- crear_venta() — única puerta de escritura del cobro. Aquí nace como
+-- SECURITY INVOKER (corre con el rol del cajero, respeta RLS). *** SUPERADO
+-- por 20260630000002_venta_solo_por_rpc.sql: pasó a SECURITY DEFINER porque
+-- las políticas de abajo (venta_insert/venta_update/venta_linea_insert/
+-- pago_insert) permitían que CUALQUIER autenticado escribiera estas tablas
+-- directo por PostgREST, sin pasar por esta función — ver esa migración
+-- para el razonamiento completo. La versión vigente de la función vive ahí,
+-- no aquí (CREATE OR REPLACE la reemplaza por completo). ***
 --
 -- _lineas: jsonb [{ "producto_id": uuid, "cantidad": numeric }, ...]
 -- _pagos:  jsonb [{ "forma": "efectivo"|"tarjeta"|"transferencia",

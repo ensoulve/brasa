@@ -159,14 +159,17 @@ La tienda del papá opera hoy en **Eleventa**: software de **escritorio para Win
 - ✅ **CFDI / factura:** **se la piden muy rara vez** y cuando pasa la hace **directo en el portal del SAT**; **no quiere pagar timbres**. → **CFDI queda FUERA del piloto** (ni v1 ni fast-follow para esta tienda). La capacidad sigue en la plataforma para otros clientes que sí la quieran.
 - ✅ **Internet:** **estable**. → El modo offline se construye igual (es barato y diferenciador), pero la criticidad inmediata es menor.
 
+**Respuestas del 30-jun-2026 (vía Jesús):**
+- ✅ **Precio/trato del piloto:** **gratis mientras dure el periodo de pruebas** con la tienda del papá. El precio (fundador vs. estándar Comercio) se retoma cuando el piloto pase a operación real / cliente de paga.
+- 🟡 **Impresora:** Jesús **cree que es USB**, sin confirmar al 100% (sigue faltando la foto de la etiqueta). Como no se descarta que sea de red, el Sprint 6 **debe soportar ambos casos** — el diseño del puente de impresión ya lo contempla (habla ESC-POS por USB o por IP según la impresora), no es trabajo adicional. Ver [Hardware_Perifericos_e_Impresion.md](../03-tecnico/Hardware_Perifericos_e_Impresion.md) §3.
+
 **Sigue pendiente:**
 
 | Pregunta | Quién responde | ¿Bloquea? |
 |---|---|---|
-| Confirmar conexión de la impresora: **USB o red** | Jesús (foto de la etiqueta) | No (para Sprint 6) |
+| Confirmar al 100% si la impresora es **USB o red** (foto de la etiqueta) | Jesús | No (Sprint 6 ya diseña para ambos) |
 | Modelo/protocolo de la **báscula** (para el fast-follow de peso) | Jesús + Ingeniería | No (es P1) |
 | **Proveedor de recargas/servicios** para v2 (cuál, condiciones) | Jesús (comercial) | No |
-| **Precio/trato del piloto** (fundador, gratis durante piloto, o estándar Comercio) | Jesús | No |
 | Conseguir el **archivo de productos** del papá (para importarlo) | Jesús — *cuando esté a bordo* | **Ya NO bloquea**: el piloto arranca con la semilla de Open Food Facts (5.1); el import del papá es posterior |
 
 ---

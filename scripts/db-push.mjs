@@ -22,18 +22,31 @@ if (files.length === 0) {
   process.exit(2);
 }
 
+// Todas las migraciones se aplican dentro de UNA sola transacción: si alguna
+// falla, se revierte TODO y la base queda como estaba. Sin esto, un push
+// interrumpido a media lista puede dejar un estado a medias — p. ej. entre la
+// migración que otorga permisos de escritura y la que los revoca, dejando las
+// tablas de venta abiertas. (Todas las migraciones son compatibles con
+// transacción — no hay CREATE INDEX CONCURRENTLY ni similares.)
 const client = new pg.Client({ connectionString: url });
 try {
   await client.connect();
-  for (const file of files) {
-    const sql = readFileSync(join(migrationsDir, file), "utf8");
-    process.stdout.write(`→ ${file} ... `);
-    await client.query(sql);
-    console.log("ok");
+  await client.query("begin");
+  try {
+    for (const file of files) {
+      const sql = readFileSync(join(migrationsDir, file), "utf8");
+      process.stdout.write(`→ ${file} ... `);
+      await client.query(sql);
+      console.log("ok");
+    }
+    await client.query("commit");
+    console.log(`\n✓ ${files.length} migración(es) aplicada(s).`);
+  } catch (e) {
+    await client.query("rollback").catch(() => {});
+    throw e;
   }
-  console.log(`\n✓ ${files.length} migración(es) aplicada(s).`);
 } catch (e) {
-  console.error(`\n✗ Falló la migración: ${e.message}`);
+  console.error(`\n✗ Falló la migración (se revirtió todo): ${e.message}`);
   process.exit(1);
 } finally {
   await client.end().catch(() => {});

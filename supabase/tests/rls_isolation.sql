@@ -84,6 +84,92 @@ begin
   assert v_pagos_b = 0, format('FUGA: Tenant A vio %s pago(s) del Tenant B', v_pagos_b);
 end $$;
 
+-- ---- venta solo se escribe vía crear_venta() (SECURITY DEFINER) -----------
+-- Un usuario autenticado normal NO debe poder insertar/actualizar venta
+-- directo por PostgREST — si esto vuelve a fallar, el candado se rompió.
+do $$
+begin
+  begin
+    insert into public.venta (tenant_id, folio, subtotal, total)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'C1-999999', 100, 100);
+    raise exception 'FUGA: un usuario autenticado pudo insertar en venta directo (sin pasar por crear_venta())';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    update public.venta set total = 1 where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: un usuario autenticado pudo actualizar venta directo (sin pasar por crear_venta())';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    insert into public.venta_linea (venta_id, tenant_id, nombre, precio_unitario, cantidad, importe)
+    values ('cccccccc-cccc-cccc-cccc-ccccccccccc1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'x', 100, 1, 100);
+    raise exception 'FUGA: un usuario autenticado pudo insertar en venta_linea directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    insert into public.pago (venta_id, tenant_id, forma, monto)
+    values ('cccccccc-cccc-cccc-cccc-ccccccccccc1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'efectivo', 100);
+    raise exception 'FUGA: un usuario autenticado pudo insertar en pago directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    perform siguiente from public.folio_contador where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: un usuario autenticado pudo leer folio_contador directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    insert into public.folio_contador (tenant_id, siguiente)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 999);
+    raise exception 'FUGA: un usuario autenticado pudo insertar en folio_contador directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+end $$;
+
+-- ---- crear_venta() sigue pudiendo escribir pese al candado de arriba ------
+-- (SECURITY DEFINER corre con privilegios del dueño, no de `authenticated`).
+-- Este usuario de prueba es un fixture (no un usuario real de Supabase Auth,
+-- sin fila en perfil; y el fixture de arriba ya usó el folio C1-000001 a
+-- mano), así que aceptamos varios desenlaces como buenos: la venta se crea
+-- completa, truena con foreign_key_violation al fijar cajero_id, o truena
+-- con unique_violation porque el folio que computa el contador choca con el
+-- que insertó el fixture — cualquiera de los tres prueba que la función SÍ
+-- llegó a escribir en folio_contador/venta (privilegios no fueron el
+-- problema). El único desenlace que reprueba la prueba es
+-- insufficient_privilege: eso significaría que el candado quedó mal
+-- (revocó de más, o la función perdió SECURITY DEFINER).
+do $$
+declare
+  v_producto_id uuid;
+  v_venta       public.venta;
+begin
+  select id into v_producto_id from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7501055300114';
+
+  begin
+    select public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_producto_id, 'cantidad', 1)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 1800, 'recibido', 1800))
+    ) into v_venta;
+    -- éxito total también es una prueba válida de que el candado no rompió la función.
+  exception
+    when foreign_key_violation or unique_violation then null; -- esperado: crear_venta() sí escribió, solo chocó el fixture
+    when insufficient_privilege then
+      raise exception 'FUGA INVERSA: crear_venta() ya no puede escribir ni como SECURITY DEFINER — revisar 20260630000002_venta_solo_por_rpc.sql';
+  end;
+end $$;
+
 -- ---- Como usuario del TENANT B ---------------------------------------------
 reset role;
 select set_config(
