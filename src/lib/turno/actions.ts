@@ -61,10 +61,15 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
   await requireSesion();
   const supabase = await createClient();
 
+  // Solo ventas cobradas (espejo del filtro de cerrar_turno() — ver
+  // migración 20260703000002_corte_solo_cobradas.sql). Hoy no hay ventas
+  // canceladas, pero el resumen en vivo debe cuadrar con el corte congelado
+  // el día que las haya.
   const { data: ventas, error } = await supabase
     .from("venta")
     .select("id, total, pago ( forma, monto )")
-    .eq("turno_id", turno.id);
+    .eq("turno_id", turno.id)
+    .eq("estado", "cobrada");
 
   if (error) throw new Error(error.message);
 

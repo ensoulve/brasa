@@ -294,6 +294,33 @@ begin
   end;
 end $$;
 
+-- ---- Sprint 5 (revisión): producto.existencia tampoco por INSERT directo ---
+-- El candado de UPDATE por columna no basta si INSERT sigue abierto: sin el
+-- refuerzo de 20260703000001_producto_insert_lock.sql, un autenticado podía
+-- crear un producto con existencia arbitraria saltándose ajustar_inventario()/
+-- crear_venta() y su bitácora. El INSERT que fija existencia debe fallar; el
+-- alta normal (sin existencia, solo columnas permitidas) debe seguir
+-- funcionando y nacer con existencia 0.
+do $$
+declare
+  v_id uuid;
+begin
+  begin
+    insert into public.producto (tenant_id, nombre, codigo_barras, existencia)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Hack existencia', '7500000000998', 999999);
+    raise exception 'FUGA: un usuario autenticado pudo fijar producto.existencia vía INSERT directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  insert into public.producto (tenant_id, nombre, codigo_barras)
+  values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Alta válida', '7500000000997')
+  returning id into v_id;
+
+  assert (select existencia from public.producto where id = v_id) = 0,
+    'un producto recién creado por el alta debe nacer con existencia 0';
+end $$;
+
 -- ---- abrir_turno(): funciona, y bloquea un segundo turno concurrente -------
 -- (Sprint 5). Sigue en el contexto "sin sub" de la prueba de _creado_en de
 -- arriba (auth.uid() null, current_tenant_id() no depende de "sub").

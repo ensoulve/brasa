@@ -10,29 +10,42 @@ export function formatPeso(centavos: number | null | undefined): string {
   }).format(centavos / 100);
 }
 
-// Convierte lo que escribe el usuario ("25.50", "25,50", "25") a centavos.
-// Acepta coma como separador decimal (25,50 -> 25.50). Valida que el
-// resultado sea UN número positivo bien formado en vez de dejárselo a
-// parseFloat, que trunca en silencio en vez de fallar y devolvería un valor
-// equivocado en estos casos reales:
-//   "10-20" (rango/typo)  -> parseFloat daría 10  -> aquí: null
-//   "-5"    (negativo)    -> parseFloat daría -5  -> aquí: null
-//   "1.234.56" (miles)    -> parseFloat daría 1.234 ($1.23) -> aquí: null
-// Rechazar entradas ambiguas es más seguro que guardar un precio incorrecto;
-// el usuario reescribe "1234.56" sin separador de miles.
-export function parsePeso(s: string): number | null {
+// Núcleo de validación compartido: acepta coma como separador decimal
+// (25,50 -> 25.50) y exige UN número bien formado, sin dejárselo a parseFloat,
+// que trunca en silencio en vez de fallar y devolvería un valor equivocado en
+// estos casos reales:
+//   "10-20" (rango/typo)  -> parseFloat daría 10    -> aquí: null
+//   "-5"    (negativo)    -> parseFloat daría -5    -> aquí: null
+//   "1.234.56" (miles)    -> parseFloat daría 1.234 -> aquí: null
+// Rechazar entradas ambiguas es más seguro que guardar un número incorrecto.
+// Los tres parsers de abajo comparten esta validación y solo difieren en la
+// transformación final y en si aceptan 0 — así un endurecimiento futuro (p. ej.
+// otro separador) se hace en un solo lugar, no en tres.
+function numeroLimpio(s: string): number | null {
   const limpio = s.trim().replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(limpio)) return null;
-  return Math.round(parseFloat(limpio) * 100);
+  return parseFloat(limpio);
 }
 
-// Convierte lo que escribe el usuario ("5", "2.5") a una cantidad cruda de
-// producto (piezas, kg, litros...) — NO reusar parsePeso aquí: esa multiplica
-// por 100 para centavos, y una cantidad de inventario no es dinero. Mismo
-// criterio de validación que parsePeso (número limpio, sin ambigüedad).
+// Dinero -> centavos. Acepta 0 (un fondo/conteo/precio de $0.00 es válido).
+export function parsePeso(s: string): number | null {
+  const n = numeroLimpio(s);
+  return n == null ? null : Math.round(n * 100);
+}
+
+// Cantidad de un MOVIMIENTO de inventario (entrada/merma/ajuste): cuánto entró
+// o se perdió. Un movimiento de 0 no tiene sentido -> se rechaza (igual que
+// ajustar_inventario() rechaza _cantidad <= 0 del lado servidor).
 export function parseCantidad(s: string): number | null {
-  const limpio = s.trim().replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(limpio)) return null;
-  const n = parseFloat(limpio);
-  return n > 0 ? n : null;
+  const n = numeroLimpio(s);
+  return n != null && n > 0 ? n : null;
+}
+
+// Umbral de stock mínimo: cuántas unidades disparan la alerta de stock bajo.
+// A diferencia de una cantidad de movimiento, 0 SÍ es un valor válido aquí
+// ("avisa solo cuando se quede en 0 o negativo") — por eso NO reusa
+// parseCantidad, que rechaza el 0.
+export function parseUmbral(s: string): number | null {
+  const n = numeroLimpio(s);
+  return n != null && n >= 0 ? n : null;
 }

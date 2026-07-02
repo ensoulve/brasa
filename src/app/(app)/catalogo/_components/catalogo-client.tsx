@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { actualizarPrecioLote, toggleActivo, actualizarProducto } from "@/lib/catalogo/actions";
 import { ajustarInventario, type TipoAjusteInventario } from "@/lib/inventario/actions";
-import { formatPeso, parseCantidad, parsePeso } from "@/lib/catalogo/formato";
+import { formatPeso, parseCantidad, parsePeso, parseUmbral } from "@/lib/catalogo/formato";
 import { AgregarForm } from "./agregar-form";
 import type { Producto } from "@/lib/types";
 
@@ -176,8 +176,15 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
   }
 
   function guardarStockMinimo(id: string) {
-    const valor = stockMinimoStr.trim() ? parseCantidad(stockMinimoStr) : null;
-    if (stockMinimoStr.trim() && valor == null) return; // entrada inválida, no guarda en silencio
+    // Vacío = quitar el umbral (null). Con texto: parseUmbral acepta 0 (umbral
+    // válido: "avisa solo al quedar en 0"); si no parsea, avisamos en vez de
+    // tragarnos la entrada en silencio.
+    const tieneTexto = stockMinimoStr.trim().length > 0;
+    const valor = tieneTexto ? parseUmbral(stockMinimoStr) : null;
+    if (tieneTexto && valor == null) {
+      setErrorGlobal("Escribe un stock mínimo válido (0 o más), o déjalo vacío para quitarlo.");
+      return;
+    }
     setErrorGlobal(null);
     startTransition(async () => {
       try {
@@ -214,6 +221,13 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
         .cat-table-wrap { overflow-x: auto; }
         .cat-th, .cat-td { white-space: nowrap; }
         .cat-col-nombre { white-space: normal; min-width: 180px; }
+        /* Fila de ajuste de inventario: apilada en móvil, en hilera desde 640px.
+           Va por media query nominada porque Tailwind v4 no genera prefixes
+           responsivos (sm:/md:/lg:) en este proyecto — ver AGENTS.md. */
+        .cat-ajuste-row { display: flex; flex-direction: column; gap: 0.75rem; }
+        @media (min-width: 640px) {
+          .cat-ajuste-row { flex-direction: row; align-items: flex-end; gap: 1rem; }
+        }
         @media (max-width: 639px) {
           .cat-col-marca      { display: none !important; }
           .cat-col-present    { display: none !important; }
@@ -487,7 +501,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                             onClick={() => (editandoInv ? cancelarEditInventario() : abrirEditInventario(p))}
                             aria-label={`Ajustar inventario de ${p.nombre}`}
                             title="Ajustar inventario"
-                            className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent"
+                            className="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent"
                           >
                             <Boxes className="size-3.5" />
                           </button>
@@ -515,8 +529,10 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                   </tr>
                   {esDueno && editandoInv && (
                     <tr className="border-b border-border bg-accent/20">
-                      <td colSpan={esDueno ? 9 : 7} className="px-3 py-3">
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
+                      {/* colSpan=9: esta fila solo se renderiza en vista dueño
+                          (8 columnas base + Estado), donde todas están. */}
+                      <td colSpan={9} className="px-3 py-3">
+                        <div className="cat-ajuste-row">
                           <div className="flex flex-col gap-1">
                             <label className="text-xs text-muted-foreground">Stock mínimo</label>
                             <div className="flex items-center gap-1.5">
@@ -526,13 +542,13 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                                 placeholder="Sin definir"
                                 value={stockMinimoStr}
                                 onChange={(e) => setStockMinimoStr(e.target.value)}
-                                className="h-9 w-28 font-mono text-sm"
+                                className="h-11 w-28 font-mono text-sm"
                               />
                               <button
                                 onClick={() => guardarStockMinimo(p.id)}
                                 disabled={pending}
                                 aria-label="Guardar stock mínimo"
-                                className="flex size-9 items-center justify-center rounded-md border border-border text-primary hover:bg-accent"
+                                className="flex size-11 items-center justify-center rounded-md border border-border text-primary hover:bg-accent"
                               >
                                 <Check className="size-3.5" />
                               </button>
@@ -545,7 +561,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                               <select
                                 value={ajusteTipo}
                                 onChange={(e) => setAjusteTipo(e.target.value as TipoAjusteInventario)}
-                                className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                                className="h-11 rounded-md border border-input bg-background px-2 text-sm text-foreground"
                               >
                                 {TIPOS_AJUSTE.map((t) => (
                                   <option key={t.value} value={t.value}>{t.label}</option>
@@ -560,7 +576,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                                 placeholder="0"
                                 value={ajusteCantidadStr}
                                 onChange={(e) => setAjusteCantidadStr(e.target.value)}
-                                className="h-9 w-24 font-mono text-sm"
+                                className="h-11 w-24 font-mono text-sm"
                               />
                             </div>
                             <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -570,14 +586,13 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                                 placeholder="Ej. conteo físico, mercancía dañada…"
                                 value={ajusteMotivo}
                                 onChange={(e) => setAjusteMotivo(e.target.value)}
-                                className="h-9 text-sm"
+                                className="h-11 text-sm"
                               />
                             </div>
                             <Button
-                              size="sm"
                               onClick={() => aplicarAjuste(p)}
                               disabled={pending || !ajusteCantidadStr}
-                              className="h-9"
+                              className="h-11"
                             >
                               Aplicar
                             </Button>
@@ -586,7 +601,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                           <button
                             onClick={cancelarEditInventario}
                             aria-label="Cerrar ajuste de inventario"
-                            className="flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent"
+                            className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent"
                           >
                             <X className="size-3.5" />
                           </button>
