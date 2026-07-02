@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { crearProducto } from "@/lib/catalogo/actions";
-import { parseCantidad, parsePeso } from "@/lib/catalogo/formato";
+import { parsePeso, parseUmbral } from "@/lib/catalogo/formato";
 import type { Producto } from "@/lib/types";
 
 type OFFResult = { found: boolean; nombre?: string; marca?: string; presentacion?: string };
@@ -95,7 +95,13 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
     if (!nombre.trim()) { setError("El nombre es obligatorio."); return; }
 
     const precio = precioStr ? parsePeso(precioStr) : null;
-    const stockMinimo = stockMinimoStr ? parseCantidad(stockMinimoStr) : null;
+    // parseUmbral acepta 0 ("avisa solo al quedar en 0"); si hay texto y no
+    // parsea, avisamos en vez de guardar null en silencio.
+    const stockMinimo = stockMinimoStr.trim() ? parseUmbral(stockMinimoStr) : null;
+    if (stockMinimoStr.trim() && stockMinimo == null) {
+      setError("Escribe un stock mínimo válido (0 o más), o déjalo vacío.");
+      return;
+    }
 
     startTransition(async () => {
       try {
