@@ -16,8 +16,23 @@ import { cn } from "@/lib/utils";
 import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
 import { buscarPorBarcode } from "@/lib/catalogo/actions";
 import { crearVenta, type LineaCarritoInput, type PagoInput } from "@/lib/cobro/actions";
+import { encolarVenta, esErrorDeRed } from "@/lib/offline/cola";
 import { AgregarForm } from "../../catalogo/_components/agregar-form";
-import type { FormaPago, Producto, Venta } from "@/lib/types";
+import type { FormaPago, Producto } from "@/lib/types";
+
+// Da por caída la conexión si el servidor no responde en este tiempo — cubre
+// el caso "wifi conectado pero sin internet real", donde navigator.onLine
+// sigue en true pero cualquier petición se queda colgada.
+const TIMEOUT_RED_MS = 8_000;
+
+function conTimeout<T>(promesa: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    promesa,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new DOMException("Tiempo de espera agotado.", "AbortError")), ms),
+    ),
+  ]);
+}
 
 interface CarritoLinea {
   producto: Producto;
@@ -54,9 +69,14 @@ export function CobroClient({ productosIniciales }: Props) {
   const [error, setError]           = useState<string | null>(null);
   // El detalle de líneas para el ticket sale del propio `carrito` (no se
   // limpia hasta "Nueva venta"), así que aquí solo guardamos lo que cambia.
+  // `folio` es el de crear_venta() en el camino en línea, o un folio LOCAL-
+  // provisional (Sprint 4 · offline) cuando no hubo conexión — en ese caso
+  // `pendienteSync` avisa al cajero que falta subirla (se reconcilia sola).
   const [ticket, setTicket] = useState<{
-    venta: Venta;
+    folio: string;
+    total: number;
     pago: PagoInput & { cambio: number | null };
+    pendienteSync: boolean;
   } | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -194,16 +214,38 @@ export function CobroClient({ productosIniciales }: Props) {
       monto: totalCentavos,
       recibido: pagoForma === "efectivo" ? (montoRecibido ?? undefined) : undefined,
     };
+    const pagoTicket = { ...pago, cambio: pagoForma === "efectivo" ? cambio : null };
+
+    async function guardarLocalYMostrar() {
+      const pendiente = await encolarVenta(lineas, pago);
+      setTicket({ folio: pendiente.folioLocal, total: totalCentavos, pago: pagoTicket, pendienteSync: true });
+      setStep("ticket");
+    }
 
     startTransition(async () => {
+      // Sin conexión de entrada: ni intentamos el viaje al servidor.
+      if (!navigator.onLine) {
+        try {
+          await guardarLocalYMostrar();
+        } catch {
+          setError("No se pudo guardar la venta localmente. Intenta de nuevo.");
+        }
+        return;
+      }
+
       try {
-        const venta = await crearVenta(lineas, pago);
-        setTicket({
-          venta,
-          pago: { ...pago, cambio: pagoForma === "efectivo" ? cambio : null },
-        });
+        const venta = await conTimeout(crearVenta(lineas, pago), TIMEOUT_RED_MS);
+        setTicket({ folio: venta.folio, total: venta.total, pago: pagoTicket, pendienteSync: false });
         setStep("ticket");
       } catch (e) {
+        if (esErrorDeRed(e)) {
+          try {
+            await guardarLocalYMostrar();
+          } catch {
+            setError("No se pudo guardar la venta localmente. Intenta de nuevo.");
+          }
+          return;
+        }
         setError(e instanceof Error ? e.message : "Error al cobrar la venta.");
       }
     });
@@ -540,15 +582,22 @@ export function CobroClient({ productosIniciales }: Props) {
               <div className="flex size-12 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary">
                 <Check className="size-6" />
               </div>
+
+              {ticket.pendienteSync && (
+                <span className="mono rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] text-primary">
+                  Pendiente de sincronizar
+                </span>
+              )}
+
               <div>
                 <p className="mono text-[11px] text-muted-foreground">Folio</p>
-                <p className="font-heading text-xl font-semibold">{ticket.venta.folio}</p>
+                <p className="font-heading text-xl font-semibold">{ticket.folio}</p>
               </div>
 
               <div className="flex w-full items-baseline justify-between border-t border-border pt-3">
                 <span className="text-sm text-muted-foreground">Total</span>
                 <span className="font-heading text-2xl font-semibold tabular-nums">
-                  {formatPeso(ticket.venta.total)}
+                  {formatPeso(ticket.total)}
                 </span>
               </div>
 

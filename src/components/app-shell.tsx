@@ -8,6 +8,7 @@ import type { ComponentType } from "react";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { SyncIndicator } from "@/components/sync-indicator";
 import { cerrarSesion } from "@/lib/auth/actions";
 import type { RolClave, Sesion } from "@/lib/types";
 
@@ -83,6 +84,7 @@ export function AppShell({
                 {rolPrincipal}
               </div>
             </div>
+            <SyncIndicator />
             <ThemeToggle />
             <form action={cerrarSesion}>
               <button

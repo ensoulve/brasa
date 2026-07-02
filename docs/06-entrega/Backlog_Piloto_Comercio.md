@@ -61,14 +61,14 @@
 - [x] Dado un carrito, Cuando se cobra en efectivo con monto recibido, Entonces se muestra el **cambio correcto** y se cierra la venta. *(Verificado en navegador: $50 recibido sobre $37 → cambio $13.00.)*
 - [x] **Seguridad de dinero:** `crear_venta()` recalcula precios desde `producto` en el servidor (no confía en el total del cliente), valida pago == total y recibido ≥ monto en efectivo, todo en una transacción atómica.
 
-## Sprint 4 — Offline + sincronización (E3)  → *PRD 5.8*
+## Sprint 4 — Offline + sincronización (E3)  → *PRD 5.8* ✅ TERMINADO (1-jul-2026)
 **Meta:** la caja vende sin internet y sincroniza sola al volver.
 
-- [ ] **PWA + IndexedDB:** catálogo y venta en curso cacheados; **service worker**.
-- [ ] **Cola de sincronización** con **folios locales** que no chocan al subir.
-- [ ] **Indicador visible de "modo offline".**
-- [ ] **Resolución de conflictos** básica por marca de tiempo.
-- [ ] Dado que no hay internet, Cuando el cajero cobra 3 ventas, Entonces al reconectar **suben las 3 sin duplicar ni perder**.
+- [x] **PWA + IndexedDB:** `public/manifest.json` + `public/icon.svg` + `public/sw.js` (cache-first para `_next/static`, network-first-con-respaldo-en-caché para navegaciones, nunca cachea POST) registrado desde `src/components/sw-register.tsx`. Cola de ventas pendientes en IndexedDB (`src/lib/offline/db.ts`).
+- [x] **Cola de sincronización** (`src/lib/offline/cola.ts`) con **folios locales** `LOCAL-000001…` (contador atómico en IndexedDB, nunca choca con el `C1-000001…` del servidor) y reintento por `idempotencia` (UUID) — `crear_venta()` detecta un reintento y regresa la venta ya creada sin duplicarla (migración `20260701000001_venta_idempotencia.sql`).
+- [x] **Indicador visible de "modo offline"** (`src/components/sync-indicator.tsx`, montado en `app-shell.tsx`): pastilla "Sin conexión" / "N pendientes" con lista expandible y reintento manual.
+- [x] **Resolución de conflictos básica por marca de tiempo:** `crear_venta()` acepta `_creado_en` y lo usa como `created_at` real de venta/línea/pago — una venta offline conserva la hora en que el cajero cobró, no la hora en que sincronizó. (No hay fusión de conflictos: cada venta offline es una fila nueva independiente.)
+- [x] Dado que no hay internet, Cuando el cajero cobra 3 ventas, Entonces al reconectar **suben las 3 sin duplicar ni perder**. *(Verificado en navegador contra la base real del piloto: 3 ventas offline con folios locales `LOCAL-000001/2/3` sincronizaron a `C1-000006/007/008`, cada una con su `created_at` original preservado — no el de la reconexión.)*
 
 ## Sprint 5 — Turnos, corte e inventario (E4 + E5)  → *PRD 5.6, 5.7*
 **Meta:** cuadrar caja al cierre y controlar existencias.
