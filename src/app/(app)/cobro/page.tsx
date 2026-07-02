@@ -1,18 +1,27 @@
 import { unstable_noStore as noStore } from "next/cache";
+import Link from "next/link";
+import { Clock } from "lucide-react";
 import { requireSesion } from "@/lib/auth/dal";
 import { listarProductos } from "@/lib/catalogo/actions";
+import { turnoAbierto } from "@/lib/turno/actions";
+import { buttonVariants } from "@/components/ui/button";
 import { CobroClient } from "./_components/cobro-client";
 
 // Pantalla principal del vertical Comercio: cobro de mostrador (Sprint 3 · E2).
 // El carrito vive en el cliente; el catálogo se carga una vez (igual patrón
 // que /catalogo) para que escanear sea instantáneo, sin red por artículo.
+// Sprint 5: no deja cobrar sin turno abierto — el bloqueo real vive en
+// crear_venta() del lado servidor (mejor esfuerzo, nunca truena, ver la
+// migración 20260702000001_turnos_inventario.sql); esto es solo la puerta
+// de entrada amigable para el camino en línea normal.
 export default async function CobroPage() {
   noStore();
-  // En paralelo: listarProductos no depende de la sesión (RLS ya filtra por
-  // el tenant vía el JWT de la cookie).
-  const [sesion, productos] = await Promise.all([
+  // En paralelo: ninguna de las tres depende de las otras (RLS ya filtra
+  // por el tenant vía el JWT de la cookie).
+  const [sesion, productos, turno] = await Promise.all([
     requireSesion(),
     listarProductos({ soloActivos: true }),
+    turnoAbierto(),
   ]);
 
   return (
@@ -31,7 +40,21 @@ export default async function CobroPage() {
         </span>
       </div>
 
-      <CobroClient productosIniciales={productos} />
+      {turno ? (
+        <CobroClient productosIniciales={productos} />
+      ) : (
+        <div className="flex min-h-[26rem] flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card p-8 text-center">
+          <div className="flex size-12 items-center justify-center rounded-full border border-border text-muted-foreground">
+            <Clock className="size-6" />
+          </div>
+          <p className="max-w-xs text-sm text-muted-foreground">
+            No tienes un turno abierto. Ábrelo para empezar a cobrar.
+          </p>
+          <Link href="/turno" className={buttonVariants({ className: "h-11" })}>
+            Abrir turno
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

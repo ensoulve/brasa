@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, LogOut, ScanLine, Settings, Store } from "lucide-react";
+import { BookOpen, Clock, LogOut, ScanLine, Settings, Store } from "lucide-react";
 import type { ComponentType } from "react";
 
 import { cn } from "@/lib/utils";
@@ -21,6 +21,7 @@ type NavItem = {
 
 const NAV: NavItem[] = [
   { href: "/cobro",         label: "Cobro",         icon: ScanLine },
+  { href: "/turno",         label: "Turno",         icon: Clock },
   { href: "/catalogo",      label: "Catálogo",      icon: BookOpen },
   { href: "/configuracion", label: "Configuración", icon: Settings, rol: "dueno_admin" },
 ];
