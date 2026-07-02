@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { crearProducto } from "@/lib/catalogo/actions";
-import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
+import { parseCantidad, parsePeso } from "@/lib/catalogo/formato";
 import type { Producto } from "@/lib/types";
 
 type OFFResult = { found: boolean; nombre?: string; marca?: string; presentacion?: string };
@@ -40,6 +40,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
   const [categoria, setCategoria]     = useState("abarrote");
   const [unidad, setUnidad]           = useState("pieza");
   const [precioStr, setPrecioStr]     = useState("");
+  const [stockMinimoStr, setStockMinimoStr] = useState("");
   const [cargandoOFF, setCargandoOFF] = useState(false);
   const [offMensaje, setOffMensaje]   = useState<string | null>(null);
   const [error, setError]             = useState<string | null>(null);
@@ -94,6 +95,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
     if (!nombre.trim()) { setError("El nombre es obligatorio."); return; }
 
     const precio = precioStr ? parsePeso(precioStr) : null;
+    const stockMinimo = stockMinimoStr ? parseCantidad(stockMinimoStr) : null;
 
     startTransition(async () => {
       try {
@@ -105,6 +107,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
           categoria,
           unidad_venta:  unidad,
           precio,
+          stock_minimo:  stockMinimo,
         });
         onCreado(creado);
         onClose();
@@ -239,24 +242,41 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
           </div>
         </div>
 
-        {/* Precio */}
-        <div className="flex flex-col gap-1.5" style={{ maxWidth: "14rem" }}>
-          <Label htmlFor="precio">Precio de venta (MXN)</Label>
-          <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+        {/* Precio + Stock mínimo */}
+        <div className="grid gap-4 agregar-grid">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="precio">Precio de venta (MXN)</Label>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
+              <Input
+                id="precio"
+                type="text"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={precioStr}
+                onChange={(e) => setPrecioStr(e.target.value)}
+                className="h-11 pl-7 font-mono"
+              />
+            </div>
+            <p className="mono text-[11px] text-muted-foreground">
+              Puedes dejarlo vacío y fijarlo después.
+            </p>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="stock-minimo">Stock mínimo (opcional)</Label>
             <Input
-              id="precio"
+              id="stock-minimo"
               type="text"
               inputMode="decimal"
-              placeholder="0.00"
-              value={precioStr}
-              onChange={(e) => setPrecioStr(e.target.value)}
-              className="h-11 pl-7 font-mono"
+              placeholder={`Ej. 10 ${unidad}`}
+              value={stockMinimoStr}
+              onChange={(e) => setStockMinimoStr(e.target.value)}
+              className="h-11 font-mono"
             />
+            <p className="mono text-[11px] text-muted-foreground">
+              Avisa cuando la existencia baje de este número.
+            </p>
           </div>
-          <p className="mono text-[11px] text-muted-foreground">
-            Puedes dejarlo vacío y fijarlo después.
-          </p>
         </div>
 
         {error && (

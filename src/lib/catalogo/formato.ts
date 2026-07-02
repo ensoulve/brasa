@@ -25,3 +25,14 @@ export function parsePeso(s: string): number | null {
   if (!/^\d+(\.\d+)?$/.test(limpio)) return null;
   return Math.round(parseFloat(limpio) * 100);
 }
+
+// Convierte lo que escribe el usuario ("5", "2.5") a una cantidad cruda de
+// producto (piezas, kg, litros...) — NO reusar parsePeso aquí: esa multiplica
+// por 100 para centavos, y una cantidad de inventario no es dinero. Mismo
+// criterio de validación que parsePeso (número limpio, sin ambigüedad).
+export function parseCantidad(s: string): number | null {
+  const limpio = s.trim().replace(",", ".");
+  if (!/^\d+(\.\d+)?$/.test(limpio)) return null;
+  const n = parseFloat(limpio);
+  return n > 0 ? n : null;
+}

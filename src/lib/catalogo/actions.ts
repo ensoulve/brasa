@@ -57,6 +57,7 @@ export type NuevoProductoInput = {
   unidad_venta?: string;
   precio?: number | null;   // centavos
   costo?: number | null;
+  stock_minimo?: number | null; // Sprint 5 — umbral de alerta, no es inventario de verdad
 };
 
 export async function crearProducto(input: NuevoProductoInput): Promise<Producto> {
@@ -81,6 +82,7 @@ export async function crearProducto(input: NuevoProductoInput): Promise<Producto
       unidad_venta:  input.unidad_venta ?? "pieza",
       precio:        input.precio ?? null,
       costo:         input.costo ?? null,
+      stock_minimo:  input.stock_minimo ?? null,
       activo:        true,
     })
     .select()
@@ -95,8 +97,12 @@ export async function crearProducto(input: NuevoProductoInput): Promise<Producto
 // Edición
 // ---------------------------------------------------------------------------
 
+// "existencia" nunca se agrega aquí a propósito — inalcanzable tanto por el
+// candado de la base (revoke update en la migración de Sprint 5) como por
+// omisión en el código, a propósito (dos capas). Solo crear_venta()/
+// ajustar_inventario() (SECURITY DEFINER) la tocan.
 export type ActualizarProductoInput = Partial<
-  Pick<Producto, "nombre" | "marca" | "presentacion" | "categoria" | "unidad_venta" | "precio" | "costo" | "activo">
+  Pick<Producto, "nombre" | "marca" | "presentacion" | "categoria" | "unidad_venta" | "precio" | "costo" | "activo" | "stock_minimo">
 >;
 
 export async function actualizarProducto(
@@ -115,6 +121,7 @@ export async function actualizarProducto(
   if (input.precio !== undefined)       patch.precio       = input.precio;
   if (input.costo !== undefined)        patch.costo        = input.costo;
   if (input.activo !== undefined)       patch.activo       = input.activo;
+  if (input.stock_minimo !== undefined) patch.stock_minimo = input.stock_minimo;
 
   const { data, error } = await supabase
     .from("producto")

@@ -32,9 +32,11 @@ export interface Producto {
   presentacion: string | null;
   categoria: string | null;
   unidad_venta: string;
-  precio: number | null; // centavos (entero exacto)
-  costo: number | null;  // centavos
+  precio: number | null;       // centavos (entero exacto)
+  costo: number | null;        // centavos
   activo: boolean;
+  existencia: number;          // Sprint 5 — solo se toca vía crear_venta()/ajustar_inventario()
+  stock_minimo: number | null; // Sprint 5 — umbral de alerta, editable directo
   created_at: string;
   updated_at: string;
 }
@@ -53,6 +55,7 @@ export interface Venta {
   estado: EstadoVenta;
   subtotal: number; // centavos
   total: number;    // centavos
+  turno_id: string | null; // Sprint 5 — null si no había turno abierto al momento del cobro
   created_at: string;
 }
 
@@ -76,6 +79,42 @@ export interface Pago {
   monto: number;            // centavos
   recibido: number | null;  // centavos
   cambio: number | null;    // centavos
+  created_at: string;
+}
+
+// ---- Turnos y corte de caja (Sprint 5 · E4) ---------------------------------
+
+export type EstadoTurno = "abierto" | "cerrado";
+
+export interface Turno {
+  id: string;
+  tenant_id: string;
+  sucursal_id: string | null;
+  cajero_id: string | null;
+  fondo_inicial: number;              // centavos
+  apertura: string;
+  cierre: string | null;
+  estado: EstadoTurno;
+  conteo_efectivo: number | null;     // centavos; solo al cerrar
+  efectivo_esperado: number | null;   // centavos; solo al cerrar
+  diferencia: number | null;          // centavos; solo al cerrar
+  totales_forma_pago: Partial<Record<FormaPago, number>> | null; // centavos; solo al cerrar
+  created_at: string;
+}
+
+// ---- Inventario (Sprint 5 · E5) ---------------------------------------------
+
+export type TipoMovimientoInventario = "venta" | "entrada" | "merma" | "ajuste";
+
+export interface MovimientoInventario {
+  id: string;
+  tenant_id: string;
+  producto_id: string;
+  venta_id: string | null;
+  tipo: TipoMovimientoInventario;
+  cantidad: number; // firmado: negativo en venta/merma
+  motivo: string | null;
+  usuario_id: string | null;
   created_at: string;
 }
 
