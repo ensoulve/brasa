@@ -482,6 +482,38 @@ begin
   assert v_n = 0, format('Sin tenant no se debe ver ninguna sucursal, vio %s', v_n);
 end $$;
 
+-- ---- Default ACL endurecido: tabla nueva nace SIN escritura para ----------
+-- authenticated/anon (arreglo de raíz, 20260703000003_default_acl_lock.sql).
+-- Se crea una tabla nueva COMO postgres (el rol de la conexión de prueba, el
+-- mismo que aplica las migraciones): hereda el default ACL ya endurecido. Sin
+-- RLS de por medio — el bloqueo es a nivel de privilegio de tabla (GRANT), no
+-- de política. ANTES del ALTER estos INSERT pasaban en silencio.
+reset role;
+create table public._zz_default_acl_test (id int);
+
+set local role authenticated;
+do $$
+begin
+  begin
+    insert into public._zz_default_acl_test (id) values (1);
+    raise exception 'FUGA: authenticated pudo insertar en una tabla nueva de public (el default ACL no cerró la escritura)';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+end $$;
+
+reset role;
+set local role anon;
+do $$
+begin
+  begin
+    insert into public._zz_default_acl_test (id) values (1);
+    raise exception 'FUGA: anon pudo insertar en una tabla nueva de public (el default ACL no cerró la escritura)';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+end $$;
+
 reset role;
 rollback;
 -- Si llegó aquí sin EXCEPTION, el aislamiento RLS multi-tenant funciona.
