@@ -11,8 +11,11 @@ import {
   ArrowLeftRight, Check, ArrowLeft,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { cn } from "@/lib/utils";
+import { esCodigoBarras } from "@/lib/barcode";
 import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
 import { buscarPorBarcode } from "@/lib/catalogo/actions";
 import { crearVenta, type LineaCarritoInput, type PagoInput } from "@/lib/cobro/actions";
@@ -159,7 +162,7 @@ export function CobroClient({ productosIniciales }: Props) {
     const exacto = productos.find((p) => p.codigo_barras === code);
     if (exacto) { agregarProducto(exacto); return; }
 
-    const esBarcode = /^\d{8,14}$/.test(code);
+    const esBarcode = esCodigoBarras(code);
     if (!esBarcode && resultados.length > 0) { agregarProducto(resultados[0]); return; }
 
     if (esBarcode) {
@@ -439,11 +442,7 @@ export function CobroClient({ productosIniciales }: Props) {
               </div>
               <p className="text-xs text-muted-foreground">IVA incluido</p>
 
-              {error && (
-                <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                  {error}
-                </p>
-              )}
+              {error && <ErrorBanner>{error}</ErrorBanner>}
 
               <Button
                 onClick={irACobrar}
@@ -512,22 +511,12 @@ export function CobroClient({ productosIniciales }: Props) {
                   <label htmlFor="recibido" className="text-xs text-muted-foreground">
                     Recibido
                   </label>
-                  <div className="relative">
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-                    <Input
-                      id="recibido"
-                      type="text"
-                      inputMode="decimal"
-                      autoFocus
-                      placeholder="0.00"
-                      value={recibidoStr}
-                      onChange={(e) => setRecibidoStr(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && puedeConfirmar) confirmarCobro();
-                      }}
-                      className="h-12 pl-7 font-mono text-base"
-                    />
-                  </div>
+                  <MoneyInput
+                    id="recibido"
+                    value={recibidoStr}
+                    onChange={setRecibidoStr}
+                    onEnter={() => { if (puedeConfirmar) confirmarCobro(); }}
+                  />
                   <div className="flex flex-wrap gap-1.5">
                     {BILLETES.map((b) => (
                       <button
@@ -561,11 +550,7 @@ export function CobroClient({ productosIniciales }: Props) {
                 </div>
               )}
 
-              {error && (
-                <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                  {error}
-                </p>
-              )}
+              {error && <ErrorBanner>{error}</ErrorBanner>}
 
               <Button
                 onClick={confirmarCobro}

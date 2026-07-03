@@ -7,8 +7,10 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Search, X, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { esCodigoBarras } from "@/lib/barcode";
 import { crearProducto } from "@/lib/catalogo/actions";
 import { parsePeso, parseUmbral } from "@/lib/catalogo/formato";
 import type { Producto } from "@/lib/types";
@@ -48,7 +50,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
   const nombreRef = useRef<HTMLInputElement>(null);
 
   async function buscarEnOFF(code: string) {
-    if (!/^\d{8,14}$/.test(code)) return;
+    if (!esCodigoBarras(code)) return;
     setCargandoOFF(true);
     setOffMensaje(null);
     try {
@@ -72,7 +74,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
 
   // Si llega un código ya escaneado (alta rápida desde el cobro), lo busca solo.
   useEffect(() => {
-    if (barcodeInicial && /^\d{8,14}$/.test(barcodeInicial)) {
+    if (barcodeInicial && esCodigoBarras(barcodeInicial)) {
       buscarEnOFF(barcodeInicial);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -167,7 +169,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
               size="icon"
               className="size-11 shrink-0"
               onClick={() => buscarEnOFF(barcode.trim())}
-              disabled={cargandoOFF || !/^\d{8,14}$/.test(barcode)}
+              disabled={cargandoOFF || !esCodigoBarras(barcode)}
               aria-label="Buscar en Open Food Facts"
               title="Buscar en Open Food Facts"
             >
@@ -285,11 +287,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
           </div>
         </div>
 
-        {error && (
-          <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-            {error}
-          </p>
-        )}
+        {error && <ErrorBanner>{error}</ErrorBanner>}
 
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose} className="h-11">
