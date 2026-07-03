@@ -3,13 +3,14 @@
 // Responde { found: false } si el producto no existe; nunca lanza 5xx al cliente.
 // Cache 24 h en el edge (producto rara vez cambia de nombre/marca).
 import { NextRequest, NextResponse } from "next/server";
+import { esCodigoBarras } from "@/lib/barcode";
 
 const UA = "ENSOULVE-Brasa/0.2 (POS piloto Comercio; contacto hola@ensoulve.com)";
 const FIELDS = "code,product_name,product_name_es,brands,quantity";
 
 export async function GET(req: NextRequest) {
   const barcode = req.nextUrl.searchParams.get("barcode");
-  if (!barcode || !/^\d{8,14}$/.test(barcode)) {
+  if (!barcode || !esCodigoBarras(barcode)) {
     return NextResponse.json({ error: "Código de barras inválido" }, { status: 400 });
   }
 

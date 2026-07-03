@@ -65,13 +65,28 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
   // migración 20260703000002_corte_solo_cobradas.sql). Hoy no hay ventas
   // canceladas, pero el resumen en vivo debe cuadrar con el corte congelado
   // el día que las haya.
-  const { data: ventas, error } = await supabase
+  const qVentas = supabase
     .from("venta")
     .select("id, total, pago ( forma, monto )")
     .eq("turno_id", turno.id)
     .eq("estado", "cobrada");
 
+  let qSinTurno = supabase
+    .from("venta")
+    .select("id", { count: "exact", head: true })
+    .is("turno_id", null)
+    .gte("created_at", turno.apertura);
+  if (turno.cierre) qSinTurno = qSinTurno.lte("created_at", turno.cierre);
+
+  // Las dos consultas son independientes (filtros distintos, ninguna depende
+  // del resultado de la otra) — van en paralelo.
+  const [
+    { data: ventas, error },
+    { count: ventasSinTurno, error: errorSinTurno },
+  ] = await Promise.all([qVentas, qSinTurno]);
+
   if (error) throw new Error(error.message);
+  if (errorSinTurno) throw new Error(errorSinTurno.message);
 
   const filas = (ventas ?? []) as { id: string; total: number; pago: { forma: FormaPago; monto: number }[] }[];
   const totalesFormaPago: Partial<Record<FormaPago, number>> = {};
@@ -82,15 +97,6 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
       totalesFormaPago[p.forma] = (totalesFormaPago[p.forma] ?? 0) + p.monto;
     }
   }
-
-  let qSinTurno = supabase
-    .from("venta")
-    .select("id", { count: "exact", head: true })
-    .is("turno_id", null)
-    .gte("created_at", turno.apertura);
-  if (turno.cierre) qSinTurno = qSinTurno.lte("created_at", turno.cierre);
-  const { count: ventasSinTurno, error: errorSinTurno } = await qSinTurno;
-  if (errorSinTurno) throw new Error(errorSinTurno.message);
 
   return {
     numVentas: filas.length,
