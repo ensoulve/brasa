@@ -21,6 +21,12 @@ insert into public.producto (tenant_id, codigo_barras, nombre, precio) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7501031310051', 'Sabritas 45 g',    1500),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '7501055300114', 'Coca-Cola 600 ml', 2000);
 
+-- Producto dedicado a las pruebas de Sprint 5 (turnos/inventario), con
+-- existencia inicial conocida — no lo toca ninguna prueba de sprints
+-- anteriores, así las aserciones de "bajó exactamente N" son deterministas.
+insert into public.producto (tenant_id, codigo_barras, nombre, precio, existencia) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000001', 'Frijol 1kg', 3000, 100);
+
 -- venta de prueba por tenant (cajero_id NULL: no hay un perfil real en este
 -- fixture). Inserción directa como owner, sin pasar por crear_venta().
 -- idempotencia explícita (en vez de dejar el default gen_random_uuid()) para
@@ -68,9 +74,9 @@ begin
   select count(*) into v_tenants from public.tenant;
   assert v_tenants = 1, format('Tenant A debería ver solo su tenant, vio %s', v_tenants);
 
-  -- producto: Tenant A ve 2 propios, cero del B.
+  -- producto: Tenant A ve 3 propios (incluido el dedicado a Sprint 5), cero del B.
   select count(*) into v_prods from public.producto;
-  assert v_prods = 2, format('Tenant A debería ver 2 productos propios, vio %s', v_prods);
+  assert v_prods = 3, format('Tenant A debería ver 3 productos propios, vio %s', v_prods);
 
   select count(*) into v_prods_b from public.producto
    where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -249,6 +255,173 @@ begin
 
   assert v_venta.created_at = v_creado_en,
     format('crear_venta() debió preservar _creado_en (%s), guardó %s', v_creado_en, v_venta.created_at);
+end $$;
+
+-- ---- Sprint 5: turno/existencia/movimiento_inventario solo por RPC --------
+-- Mismo candado que venta: escritura directa bloqueada, solo las funciones
+-- SECURITY DEFINER pueden tocar estas tablas/columnas.
+do $$
+begin
+  begin
+    insert into public.turno (tenant_id, cajero_id, fondo_inicial)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', null, 50000);
+    raise exception 'FUGA: un usuario autenticado pudo insertar en turno directo (sin pasar por abrir_turno())';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    update public.turno set estado = 'cerrado' where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: un usuario autenticado pudo actualizar turno directo (sin pasar por cerrar_turno())';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    update public.producto set existencia = 999
+     where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000001';
+    raise exception 'FUGA: un usuario autenticado pudo actualizar producto.existencia directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    insert into public.movimiento_inventario (tenant_id, producto_id, tipo, cantidad)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', (select id from public.producto where codigo_barras = '7500000000001'), 'ajuste', 1);
+    raise exception 'FUGA: un usuario autenticado pudo insertar en movimiento_inventario directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+end $$;
+
+-- ---- Sprint 5 (revisión): producto.existencia tampoco por INSERT directo ---
+-- El candado de UPDATE por columna no basta si INSERT sigue abierto: sin el
+-- refuerzo de 20260703000001_producto_insert_lock.sql, un autenticado podía
+-- crear un producto con existencia arbitraria saltándose ajustar_inventario()/
+-- crear_venta() y su bitácora. El INSERT que fija existencia debe fallar; el
+-- alta normal (sin existencia, solo columnas permitidas) debe seguir
+-- funcionando y nacer con existencia 0.
+do $$
+declare
+  v_id uuid;
+begin
+  begin
+    insert into public.producto (tenant_id, nombre, codigo_barras, existencia)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Hack existencia', '7500000000998', 999999);
+    raise exception 'FUGA: un usuario autenticado pudo fijar producto.existencia vía INSERT directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  insert into public.producto (tenant_id, nombre, codigo_barras)
+  values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Alta válida', '7500000000997')
+  returning id into v_id;
+
+  assert (select existencia from public.producto where id = v_id) = 0,
+    'un producto recién creado por el alta debe nacer con existencia 0';
+end $$;
+
+-- ---- abrir_turno(): funciona, y bloquea un segundo turno concurrente -------
+-- (Sprint 5). Sigue en el contexto "sin sub" de la prueba de _creado_en de
+-- arriba (auth.uid() null, current_tenant_id() no depende de "sub").
+do $$
+declare
+  v_turno    public.turno;
+  v_segundo  public.turno;
+  v_fallo    boolean := false;
+begin
+  select * from public.abrir_turno(50000) into v_turno;
+  assert v_turno.estado = 'abierto', format('abrir_turno() debió regresar estado abierto, regresó %s', v_turno.estado);
+  assert v_turno.fondo_inicial = 50000, 'abrir_turno() no guardó el fondo_inicial correcto';
+
+  begin
+    select * from public.abrir_turno(10000) into v_segundo;
+  exception
+    when others then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: se pudo abrir un segundo turno con uno ya abierto (candado de un-solo-turno roto)';
+end $$;
+
+-- ---- crear_venta() con turno abierto: resuelve turno_id y descuenta existencia
+-- (Sprint 5). Usa el producto dedicado (existencia inicial 100).
+do $$
+declare
+  v_turno_id    uuid;
+  v_producto_id uuid;
+  v_venta       public.venta;
+  v_existencia  numeric;
+  v_movs        int;
+begin
+  select id into v_turno_id from public.turno
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and estado = 'abierto';
+  select id into v_producto_id from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000001';
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_producto_id, 'cantidad', 5)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 15000, 'recibido', 15000)),
+    'dddddddd-dddd-dddd-dddd-ddddddddddd4'::uuid
+  ) into v_venta;
+
+  assert v_venta.turno_id = v_turno_id,
+    format('crear_venta() con turno abierto debió resolver turno_id=%s, resolvió %s', v_turno_id, v_venta.turno_id);
+
+  select existencia into v_existencia from public.producto where id = v_producto_id;
+  assert v_existencia = 95, format('existencia debió quedar en 95 (100 - 5), quedó en %s', v_existencia);
+
+  select count(*) into v_movs from public.movimiento_inventario
+   where producto_id = v_producto_id and tipo = 'venta' and venta_id = v_venta.id and cantidad = -5;
+  assert v_movs = 1, format('debió quedar 1 movimiento_inventario tipo=venta cantidad=-5, hay %s', v_movs);
+end $$;
+
+-- ---- crear_venta() SIN turno que cubra la hora de la venta: no debe tronar
+-- (Sprint 5 — la prueba que habría atrapado un diseño donde crear_venta()
+-- bloquea la venta por falta de turno; ver nota de cabecera de la migración
+-- 20260702000001_turnos_inventario.sql sobre por qué eso rompería la cola
+-- offline).
+do $$
+declare
+  v_producto_id uuid;
+  v_venta       public.venta;
+  v_creado_en   timestamptz := now() - interval '10 days';
+begin
+  select id into v_producto_id from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000001';
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_producto_id, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3000, 'recibido', 3000)),
+    'dddddddd-dddd-dddd-dddd-ddddddddddd5'::uuid,
+    v_creado_en
+  ) into v_venta;
+
+  assert v_venta.turno_id is null,
+    format('una venta sin turno que la cubra debió quedar con turno_id null, quedó %s', v_venta.turno_id);
+end $$;
+
+-- ---- cerrar_turno(): el corte cuadra con lo cobrado ------------------------
+-- (Sprint 5, criterio de aceptación del backlog). fondo_inicial=50000 +
+-- efectivo cobrado dentro del turno (15000, la venta de 5 unidades de arriba
+-- — la venta "sin turno" de 3000 NO debe contarse aquí) = 65000 esperado.
+do $$
+declare
+  v_turno_id uuid;
+  v_cerrado  public.turno;
+begin
+  select id into v_turno_id from public.turno
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and estado = 'abierto';
+
+  select * from public.cerrar_turno(v_turno_id, 65000) into v_cerrado;
+
+  assert v_cerrado.estado = 'cerrado', 'cerrar_turno() debió dejar el turno en estado cerrado';
+  assert v_cerrado.efectivo_esperado = 65000,
+    format('efectivo_esperado debió ser 65000 (fondo 50000 + 15000 cobrado), fue %s', v_cerrado.efectivo_esperado);
+  assert v_cerrado.diferencia = 0,
+    format('diferencia debió ser 0 (conteo=esperado), fue %s', v_cerrado.diferencia);
+  assert (v_cerrado.totales_forma_pago ->> 'efectivo')::integer = 15000,
+    format('totales_forma_pago.efectivo debió ser 15000, fue %s', v_cerrado.totales_forma_pago ->> 'efectivo');
 end $$;
 
 -- ---- Como usuario del TENANT B ---------------------------------------------

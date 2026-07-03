@@ -40,6 +40,7 @@ Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Traba
 ### `00-equipo/` — Equipo y forma de trabajo
 - [Hoja_de_Ruta.md](00-equipo/Hoja_de_Ruta.md) — **orden de operaciones** (qué va primero y después).
 - [Modelo_de_Trabajo.md](00-equipo/Modelo_de_Trabajo.md) — los 3 integrantes, roles, colaboración y handoffs.
+- [Guia_de_Prompts_para_Code.md](00-equipo/Guia_de_Prompts_para_Code.md) — **cómo Cowork le entrega trabajo a Claude Code**: formato de handoff + etiqueta **modelo · nivel** por tarea.
 - [Equipo_y_Cronograma_Real.md](00-equipo/Equipo_y_Cronograma_Real.md) — recursos reales y cómo afecta el cronograma.
 
 ### `01-negocio/` — Estrategia y negocio

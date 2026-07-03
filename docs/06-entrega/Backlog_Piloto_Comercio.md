@@ -70,14 +70,15 @@
 - [x] **Resolución de conflictos básica por marca de tiempo:** `crear_venta()` acepta `_creado_en` y lo usa como `created_at` real de venta/línea/pago — una venta offline conserva la hora en que el cajero cobró, no la hora en que sincronizó. (No hay fusión de conflictos: cada venta offline es una fila nueva independiente.)
 - [x] Dado que no hay internet, Cuando el cajero cobra 3 ventas, Entonces al reconectar **suben las 3 sin duplicar ni perder**. *(Verificado en navegador contra la base real del piloto: 3 ventas offline con folios locales `LOCAL-000001/2/3` sincronizaron a `C1-000006/007/008`, cada una con su `created_at` original preservado — no el de la reconexión.)*
 
-## Sprint 5 — Turnos, corte e inventario (E4 + E5)  → *PRD 5.6, 5.7*
+## Sprint 5 — Turnos, corte e inventario (E4 + E5)  → *PRD 5.6, 5.7* ✅ TERMINADO (2-jul-2026)
 **Meta:** cuadrar caja al cierre y controlar existencias.
 
-- [ ] **Apertura/cierre de turno** por cajero.
-- [ ] **Corte de caja:** total de ventas, desglose por forma de pago, diferencia.
-- [ ] **Inventario:** cada venta **descuenta existencias**; ajuste manual (entrada/merma).
-- [ ] **Alerta de stock bajo.**
-- [ ] Dado un turno con ventas, Cuando se cierra, Entonces el **corte cuadra** con lo cobrado por forma de pago.
+- [x] **Apertura/cierre de turno** por cajero. `abrir_turno()`/`cerrar_turno()` (RPC `SECURITY DEFINER`, únicas puertas de escritura de `turno`), un solo turno abierto por tenant (índice único parcial). Pantalla `/turno` nueva.
+- [x] **Corte de caja:** total de ventas, desglose por forma de pago, diferencia. `cerrar_turno()` calcula y congela `totales_forma_pago`/`efectivo_esperado`/`diferencia` al cerrar (snapshot, como `venta_linea.precio_unitario`).
+- [x] **Inventario:** cada venta **descuenta existencias** (`producto.existencia`, columna con grant de UPDATE recortado — solo `crear_venta()`/`ajustar_inventario()` la tocan); ajuste manual (entrada/merma/ajuste) vía `ajustar_inventario()` (solo dueño-admin), bitácora inmutable en `movimiento_inventario`. Oversell permitido a propósito (existencia puede quedar negativa — nunca bloquea una venta real).
+- [x] **Alerta de stock bajo.** Columna `producto.stock_minimo` (editable directo, no lleva el candado — es un umbral, no inventario de verdad); pastilla visual en `/catalogo` con el token `--color-warning`.
+- [x] Dado un turno con ventas, Cuando se cierra, Entonces el **corte cuadra** con lo cobrado por forma de pago. *(Verificado en navegador contra la base real: turno con fondo $500.00 + 1 venta de $200.00 con tarjeta → efectivo esperado $500.00 (la tarjeta no cuenta como efectivo) → conteo $500.00 → diferencia $0.00.)*
+- **Decisión de diseño importante:** `crear_venta()` **nunca bloquea** una venta por falta de turno abierto (`turno_id` en `venta` es nullable, resuelto a mejor esfuerzo por la hora real de la venta) — si bloqueara, una venta offline sin turno (Sprint 4) quedaría atorada para siempre en la cola de sincronización sin forma de recuperarse. El bloqueo real de "no cobrar sin turno" vive en la UI de `/cobro`. Ver cabecera de `supabase/migrations/20260702000001_turnos_inventario.sql`.
 
 ## Sprint 6 — Panel del dueño + impresión (E6)  → *PRD 5.5, 5.11, 5.12*
 **Meta:** el papá ve desde el celular y el ticket sale impreso.
