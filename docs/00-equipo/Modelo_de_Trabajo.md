@@ -66,6 +66,8 @@ Este proyecto lo construyen **tres integrantes reales**, cada uno con un rol dis
 
 > **Regla de oro del handoff:** lo que toca **dinero** (cobro, corte, folios) **siempre** pasa por revisión de Jesús + pruebas antes de producción. No se delega a ciegas.
 
+> **Formato del handoff Cowork → Code:** cada prompt para Claude Code lleva el formato de handoff + la etiqueta **modelo · nivel** (ej. "Opus 4.8 · Extra"). Convención completa en [Guia_de_Prompts_para_Code.md](Guia_de_Prompts_para_Code.md).
+
 ---
 
 ## 4. La documentación es la memoria del equipo
