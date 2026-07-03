@@ -1,0 +1,43 @@
+-- ============================================================================
+-- ENSOULVE Brasa — Cierra la escritura por DEFAULT a authenticated/anon en
+-- tablas nuevas de public (arreglo de raíz del footgun del default ACL,
+-- 3-jul-2026, tras la revisión del Sprint 5).
+--
+-- El problema de raíz: este proyecto de Supabase tiene privilegios por
+-- defecto (pg_default_acl) — otorgados por el rol `postgres`, que es con el
+-- que corren estas migraciones (`scripts/db-push.mjs`, `select current_user`
+-- = postgres) — que dan INSERT/UPDATE/DELETE (de hecho `arwdDxtm` completo) a
+-- `authenticated` Y a `anon` en CUALQUIER tabla nueva del schema `public`.
+-- "Sin grant" NO significa "sin acceso" aquí: una tabla nueva nace con
+-- escritura abierta a menos que se revoque explícito. Ese hueco mordió dos
+-- veces: `venta` en el Sprint 3 y `producto`/`turno`/`movimiento_inventario`
+-- en el Sprint 5 (pruebas negativas que "pasaban" hasta agregar el revoke
+-- por tabla).
+--
+-- La solución de raíz: cambiar el default para el rol que crea nuestras
+-- tablas. `alter default privileges` SIN `for role` aplica al rol que ejecuta
+-- el comando — aquí `postgres`, que es justo el dueño del default ACL que nos
+-- afecta (verificado en pg_default_acl: la entrada
+-- {authenticated=arwdDxtm/postgres, anon=arwdDxtm/postgres, ...} sobre tablas
+-- del schema public). Desde este comando en adelante, toda tabla nueva creada
+-- por `postgres` nace SIN escritura para authenticated/anon.
+--
+-- Ámbito acotado a propósito:
+--   * Solo afecta tablas creadas DESPUÉS de este comando — NO es retroactivo.
+--     Las tablas existentes conservan sus grants tal cual (por eso los revoke
+--     explícitos por tabla de Sprints 3/5 siguen siendo necesarios y se
+--     quedan — esto es cinturón-y-tirantes, no los reemplaza).
+--   * NO se toca `service_role` ni `postgres`: el seed del catálogo
+--     (scripts/import-catalog-seed.mjs usa service_role) y las operaciones
+--     admin dependen de que service_role conserve su escritura. Solo se
+--     revoca a authenticated y anon, que nunca deben escribir tablas de
+--     public directo (siempre vía RPC SECURITY DEFINER, ver regla en
+--     AGENTS.md).
+--   * NO se toca la entrada de default ACL de `supabase_admin` (fuera de
+--     nuestro alcance y de nuestras tablas: ese rol crea tablas en
+--     auth/storage/realtime/extensions, no en public a nombre nuestro; y
+--     `postgres` ni siquiera es miembro de supabase_admin, no podríamos).
+-- ============================================================================
+
+alter default privileges in schema public
+  revoke insert, update, delete on tables from authenticated, anon;
