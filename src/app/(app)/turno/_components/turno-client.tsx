@@ -6,7 +6,8 @@
 import { useState, useTransition } from "react";
 import { ArrowLeft, Check, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ErrorBanner } from "@/components/ui/error-banner";
+import { MoneyInput } from "@/components/ui/money-input";
 import { cn } from "@/lib/utils";
 import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
 import { abrirTurno, cerrarTurno, type ResumenTurno } from "@/lib/turno/actions";
@@ -107,27 +108,10 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
           <label htmlFor="fondo" className="text-xs text-muted-foreground">
             Fondo inicial
           </label>
-          <div className="relative">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-            <Input
-              id="fondo"
-              type="text"
-              inputMode="decimal"
-              autoFocus
-              placeholder="0.00"
-              value={fondoStr}
-              onChange={(e) => setFondoStr(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleAbrir()}
-              className="h-12 pl-7 font-mono text-base"
-            />
-          </div>
+          <MoneyInput id="fondo" value={fondoStr} onChange={setFondoStr} onEnter={handleAbrir} />
         </div>
 
-        {error && (
-          <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-            {error}
-          </p>
-        )}
+        {error && <ErrorBanner>{error}</ErrorBanner>}
 
         <Button onClick={handleAbrir} disabled={!fondoStr || pending} className="h-12 w-full text-base">
           {pending ? "Abriendo…" : "Abrir turno"}
@@ -209,27 +193,10 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
             <label htmlFor="conteo" className="text-xs text-muted-foreground">
               Efectivo contado
             </label>
-            <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-              <Input
-                id="conteo"
-                type="text"
-                inputMode="decimal"
-                autoFocus
-                placeholder="0.00"
-                value={conteoStr}
-                onChange={(e) => setConteoStr(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleCerrar()}
-                className="h-12 pl-7 font-mono text-base"
-              />
-            </div>
+            <MoneyInput id="conteo" value={conteoStr} onChange={setConteoStr} onEnter={handleCerrar} />
           </div>
 
-          {error && (
-            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-              {error}
-            </p>
-          )}
+          {error && <ErrorBanner>{error}</ErrorBanner>}
 
           <Button onClick={handleCerrar} disabled={!conteoStr || pending} className="h-12 w-full text-base">
             {pending ? "Cerrando…" : "Confirmar cierre"}
