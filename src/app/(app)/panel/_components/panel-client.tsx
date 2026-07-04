@@ -1,0 +1,161 @@
+"use client";
+// Panel del dueño (Sprint 6 · E6) — solo lectura. Se refresca sola cada
+// ~25s y al recuperar el foco de la ventana/pestaña, para sentirse "casi en
+// tiempo real" sin necesitar una conexión persistente todavía.
+// TODO: sustituir el polling por Supabase Realtime cuando el piloto lo
+// justifique (más de una sucursal viéndolo a la vez, por ejemplo).
+
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { RefreshCw } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { formatPeso } from "@/lib/catalogo/formato";
+import { resumenHoy, turnoActual, type ResumenHoy, type TurnoActualPanel } from "@/lib/panel/actions";
+import type { FormaPago } from "@/lib/types";
+
+const INTERVALO_MS = 25_000;
+
+// Debe coincidir con la constante del mismo nombre en panel/actions.ts —
+// duplicada aquí porque un módulo "use server" solo puede exportar
+// funciones async (no constantes planas), así que no se puede compartir
+// directo entre servidor y cliente.
+const ZONA_TIENDA = "America/Mazatlan";
+
+const FORMAS_LABEL: Record<FormaPago, string> = {
+  efectivo: "Efectivo",
+  tarjeta: "Tarjeta",
+  transferencia: "Transferencia",
+};
+
+interface Props {
+  resumenInicial: ResumenHoy;
+  turnoInicial: TurnoActualPanel;
+}
+
+export function PanelClient({ resumenInicial, turnoInicial }: Props) {
+  const [resumen, setResumen] = useState(resumenInicial);
+  const [turno, setTurno] = useState(turnoInicial);
+  // null hasta el primer efecto en el cliente: si arrancara en new Date() se
+  // desincroniza del render del servidor (mismo tipo de hydration mismatch
+  // que ya mordió con el service worker — ver AGENTS.md).
+  const [actualizadoEn, setActualizadoEn] = useState<Date | null>(null);
+  const [pending, startTransition] = useTransition();
+  const montadoRef = useRef(true);
+
+  const refrescar = useCallback(() => {
+    startTransition(async () => {
+      const [nuevoResumen, nuevoTurno] = await Promise.all([resumenHoy(), turnoActual()]);
+      if (!montadoRef.current) return;
+      setResumen(nuevoResumen);
+      setTurno(nuevoTurno);
+      setActualizadoEn(new Date());
+    });
+  }, []);
+
+  useEffect(() => {
+    montadoRef.current = true;
+    setActualizadoEn(new Date());
+    const intervalo = setInterval(refrescar, INTERVALO_MS);
+
+    function alCambiarVisibilidad() {
+      if (document.visibilityState === "visible") refrescar();
+    }
+    window.addEventListener("focus", refrescar);
+    document.addEventListener("visibilitychange", alCambiarVisibilidad);
+
+    return () => {
+      montadoRef.current = false;
+      clearInterval(intervalo);
+      window.removeEventListener("focus", refrescar);
+      document.removeEventListener("visibilitychange", alCambiarVisibilidad);
+    };
+  }, [refrescar]);
+
+  const formas = Object.entries(resumen.totalesFormaPago) as [FormaPago, number][];
+
+  return (
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
+      <section className="rounded-xl border border-border bg-card p-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="mono text-[11px] capitalize text-muted-foreground">
+            {resumen.fechaLabel}
+          </span>
+          <div className="flex items-center gap-1">
+            <span className="mono text-[11px] text-muted-foreground">
+              {actualizadoEn
+                ? `Actualizado ${actualizadoEn.toLocaleTimeString("es-MX", {
+                    timeZone: ZONA_TIENDA,
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    second: "2-digit",
+                  })}`
+                : "—"}
+            </span>
+            <button
+              type="button"
+              onClick={refrescar}
+              disabled={pending}
+              aria-label="Actualizar ahora"
+              title="Actualizar ahora"
+              className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+            >
+              <RefreshCw className={cn("size-4", pending && "animate-spin")} />
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <span className="text-sm text-muted-foreground">Vendido hoy</span>
+          <div className="font-heading text-4xl font-semibold tabular-nums">
+            {formatPeso(resumen.totalVentas)}
+          </div>
+        </div>
+
+        <div className="mt-2 flex items-baseline justify-between">
+          <span className="text-sm text-muted-foreground">Ventas</span>
+          <span className="mono text-sm tabular-nums">{resumen.numVentas}</span>
+        </div>
+
+        {formas.length > 0 && (
+          <div className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
+            {formas.map(([forma, monto]) => (
+              <div key={forma} className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>{FORMAS_LABEL[forma]}</span>
+                <span className="mono tabular-nums">{formatPeso(monto)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-border bg-card p-5">
+        <h2 className="mono mb-3 text-[11px] text-muted-foreground">Turno actual</h2>
+        {turno ? (
+          <dl className="flex flex-col gap-2 text-sm">
+            <Row k="Cajero" v={turno.cajeroNombre ?? "—"} />
+            <Row k="Fondo inicial" v={formatPeso(turno.turno.fondo_inicial)} />
+            <Row
+              k="Desde"
+              v={new Date(turno.turno.apertura).toLocaleTimeString("es-MX", {
+                timeZone: ZONA_TIENDA,
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            />
+            <Row k="Efectivo esperado" v={formatPeso(turno.efectivoEsperado)} />
+          </dl>
+        ) : (
+          <p className="text-sm text-muted-foreground">No hay turno abierto en este momento.</p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex items-center justify-between">
+      <dt className="text-muted-foreground">{k}</dt>
+      <dd className="font-medium tabular-nums">{v}</dd>
+    </div>
+  );
+}
