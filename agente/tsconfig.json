@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": ["node"],
+
+    // El agente NO tiene su propio tipo de ticket: reutiliza el de la app
+    // (src/lib/impresion/ticket.ts) como ÚNICA fuente de verdad, vía
+    // src/tipos.ts (reexport SOLO de tipos). Ese archivo importa
+    // `@/lib/types`, así que replicamos el alias de la app para que tsc lo
+    // resuelva al hacer type-check. baseUrl apunta a la raíz del repo.
+    "baseUrl": "..",
+    "paths": {
+      "@/*": ["src/*"]
+    }
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}
