@@ -1,0 +1,27 @@
+{
+  "name": "@ensoulve-brasa/agente-impresion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agente de impresión local ENSOULVE — recibe un TicketVenta desde la app en loopback y lo imprime por ESC-POS (red TCP:9100 en este paso). Ver docs/03-tecnico/Arquitectura_de_Impresion.md.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "start": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "mock-impresora": "tsx test/mock-impresora.ts"
+  },
+  "dependencies": {
+    "node-thermal-printer": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

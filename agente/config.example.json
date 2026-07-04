@@ -1,0 +1,12 @@
+{
+  "puerto": 9430,
+  "impresora": {
+    "ip": "192.168.1.50",
+    "puerto": 9100
+  },
+  "origenesPermitidos": [
+    "http://localhost:3000",
+    "https://ensoulve-brasa.ensoulve.workers.dev"
+  ],
+  "token": "CAMBIA-ESTE-TOKEN-POR-UNO-UNICO-POR-INSTALACION"
+}

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Config real de cada instalación — trae el token e IP de la impresora.
+# NUNCA se commitea; se parte de config.example.json.
+config.json
