@@ -5,10 +5,10 @@
 // Búsqueda por nombre/marca/código sobre el catálogo ya cargado (sin red por
 // artículo, igual patrón que /catalogo) para cumplir la meta de ≤ 8 s.
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   ScanLine, Search, Plus, Minus, X, Banknote, CreditCard,
-  ArrowLeftRight, Check, ArrowLeft,
+  ArrowLeftRight, Check, ArrowLeft, Printer,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -20,7 +20,10 @@ import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
 import { buscarPorBarcode } from "@/lib/catalogo/actions";
 import { crearVenta, type LineaCarritoInput, type PagoInput } from "@/lib/cobro/actions";
 import { encolarVenta, esErrorDeRed } from "@/lib/offline/cola";
+import { imprimir } from "@/lib/impresion/imprimir";
+import { construirTicket, type LineaTicket, type PagoTicket, type TicketVenta } from "@/lib/impresion/ticket";
 import { AgregarForm } from "../../catalogo/_components/agregar-form";
+import { ReciboTermico } from "./recibo-termico";
 import type { FormaPago, Producto } from "@/lib/types";
 
 // Da por caída la conexión si el servidor no responde en este tiempo — cubre
@@ -55,9 +58,11 @@ const BILLETES = [5000, 10000, 20000, 50000]; // centavos: $50, $100, $200, $500
 
 interface Props {
   productosIniciales: Producto[];
+  negocio: string;       // sesion.tenant.nombre — header del ticket
+  cajero: string | null; // sesion.nombre
 }
 
-export function CobroClient({ productosIniciales }: Props) {
+export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
   const [productos, setProductos]   = useState(productosIniciales);
   const [carrito, setCarrito]       = useState<CarritoLinea[]>([]);
   const [query, setQuery]           = useState("");
@@ -82,7 +87,33 @@ export function CobroClient({ productosIniciales }: Props) {
     pendienteSync: boolean;
   } | null>(null);
 
+  // Impresión (Sprint 6 · paso 1/6, ver docs/03-tecnico/Arquitectura_de_Impresion.md).
+  // `ultimoTicket` sobrevive a "Nueva venta" a propósito, para poder
+  // reimprimir aunque el cajero ya haya empezado la siguiente venta.
+  // `reciboActual`/`solicitudImpresion` son el estado que de verdad
+  // consume <ReciboTermico> + imprimir(): separarlos de `ultimoTicket`
+  // deja "reimprimir el mismo ticket dos veces" disparando el efecto de
+  // abajo cada vez (un contador que solo sube, no un objeto que podría
+  // seguir siendo el mismo por referencia).
+  const [ultimoTicket, setUltimoTicket] = useState<TicketVenta | null>(null);
+  const [reciboActual, setReciboActual] = useState<TicketVenta | null>(null);
+  const [solicitudImpresion, setSolicitudImpresion] = useState(0);
+
   const inputRef = useRef<HTMLInputElement>(null);
+
+  function dispararImpresion(ticketAImprimir: TicketVenta) {
+    setReciboActual(ticketAImprimir);
+    setSolicitudImpresion((n) => n + 1);
+  }
+
+  // Espera a que <ReciboTermico> ya haya pintado `reciboActual` antes de
+  // llamar imprimir() — si se llamara en el mismo tick que setReciboActual,
+  // el DOM podría no estar actualizado todavía.
+  useEffect(() => {
+    if (solicitudImpresion === 0) return;
+    if (reciboActual) imprimir(reciboActual);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [solicitudImpresion]);
 
   // ---- búsqueda en memoria (catálogo ya cargado) -----------------------------
   const resultados = useMemo(() => {
@@ -207,21 +238,49 @@ export function CobroClient({ productosIniciales }: Props) {
   function confirmarCobro() {
     if (!pagoForma || !puedeConfirmar) return;
     setError(null);
+    const forma = pagoForma; // narrowed una sola vez — las funciones anidadas de abajo lo capturan ya no-nulo
 
     const lineas: LineaCarritoInput[] = carrito.map((l) => ({
       producto_id: l.producto.id,
       cantidad: l.cantidad,
     }));
     const pago: PagoInput = {
-      forma: pagoForma,
+      forma,
       monto: totalCentavos,
-      recibido: pagoForma === "efectivo" ? (montoRecibido ?? undefined) : undefined,
+      recibido: forma === "efectivo" ? (montoRecibido ?? undefined) : undefined,
     };
-    const pagoTicket = { ...pago, cambio: pagoForma === "efectivo" ? cambio : null };
+    const pagoTicket = { ...pago, cambio: forma === "efectivo" ? cambio : null };
+
+    // Detalle de líneas para el recibo impreso: sale del carrito ya cobrado
+    // (no se recalcula), igual que el resto del ticket en pantalla.
+    const lineasTicket: LineaTicket[] = carrito.map((l) => ({
+      nombre: l.producto.nombre,
+      cantidad: l.cantidad,
+      precioUnitario: l.producto.precio ?? 0,
+      importe: (l.producto.precio ?? 0) * l.cantidad,
+    }));
+    const pagosTicket: PagoTicket[] = [
+      { forma, monto: totalCentavos, recibido: pago.recibido ?? null, cambio: pagoTicket.cambio },
+    ];
 
     async function guardarLocalYMostrar() {
       const pendiente = await encolarVenta(lineas, pago);
       setTicket({ folio: pendiente.folioLocal, total: totalCentavos, pago: pagoTicket, pendienteSync: true });
+      setUltimoTicket(
+        construirTicket({
+          negocio,
+          folio: pendiente.folioLocal,
+          fecha: pendiente.creadoEn,
+          cajero,
+          lineas: lineasTicket,
+          // Sin folio/total confirmados por el servidor todavía (offline) —
+          // subtotal y total coinciden hoy con lo que armó el carrito
+          // (no hay descuentos/impuestos por separado, ver crear_venta()).
+          subtotal: totalCentavos,
+          total: totalCentavos,
+          pagos: pagosTicket,
+        }),
+      );
       setStep("ticket");
     }
 
@@ -239,6 +298,20 @@ export function CobroClient({ productosIniciales }: Props) {
       try {
         const venta = await conTimeout(crearVenta(lineas, pago), TIMEOUT_RED_MS);
         setTicket({ folio: venta.folio, total: venta.total, pago: pagoTicket, pendienteSync: false });
+        setUltimoTicket(
+          construirTicket({
+            negocio,
+            folio: venta.folio,
+            fecha: venta.created_at,
+            cajero,
+            lineas: lineasTicket,
+            // Folio/total/subtotal reales del servidor — crear_venta() los
+            // recalcula desde public.producto; nunca se recalculan aquí.
+            subtotal: venta.subtotal,
+            total: venta.total,
+            pagos: pagosTicket,
+          }),
+        );
         setStep("ticket");
       } catch (e) {
         if (esErrorDeRed(e)) {
@@ -272,6 +345,10 @@ export function CobroClient({ productosIniciales }: Props) {
           .cobro-grid { display: grid; grid-template-columns: 1fr 22rem; align-items: start; gap: 1rem; }
         }
       `}</style>
+
+      {/* Siempre montado (oculto en pantalla, visible solo al imprimir) —
+          ver recibo-termico.tsx para el @media print que lo aísla. */}
+      <ReciboTermico ticket={reciboActual} />
 
       <div className="cobro-grid flex flex-col gap-4">
         {/* ---- Ticket / carrito ---- */}
@@ -466,6 +543,17 @@ export function CobroClient({ productosIniciales }: Props) {
                   {confirmarCancelar ? "¿Seguro? Toca de nuevo para cancelar" : "Cancelar venta"}
                 </button>
               )}
+
+              {ultimoTicket && (
+                <button
+                  type="button"
+                  onClick={() => dispararImpresion(ultimoTicket)}
+                  className="flex h-11 items-center justify-center gap-2 rounded-md border border-border text-sm text-muted-foreground transition-colors hover:bg-accent"
+                >
+                  <Printer className="size-4" />
+                  Reimprimir último ticket ({ultimoTicket.folio})
+                </button>
+              )}
             </>
           )}
 
@@ -598,6 +686,17 @@ export function CobroClient({ productosIniciales }: Props) {
               <p className="text-xs text-muted-foreground">
                 {FORMAS.find((f) => f.value === ticket.pago.forma)?.label} · IVA incluido
               </p>
+
+              {ultimoTicket && (
+                <button
+                  type="button"
+                  onClick={() => dispararImpresion(ultimoTicket)}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-md border border-border text-sm transition-colors hover:bg-accent"
+                >
+                  <Printer className="size-4" />
+                  Imprimir ticket
+                </button>
+              )}
 
               <Button onClick={nuevaVenta} className="h-12 w-full text-base">
                 Nueva venta

@@ -73,6 +73,7 @@ Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Traba
 - [IA_Voz_Diseno_Conversacional.md](03-tecnico/IA_Voz_Diseno_Conversacional.md) — cómo habla la IA: guiones, manejo de errores, confirmaciones.
 - [Plan_de_Integraciones.md](03-tecnico/Plan_de_Integraciones.md) — PAC, voz, WhatsApp, pagos, reparto, impresión.
 - [Hardware_Perifericos_e_Impresion.md](03-tecnico/Hardware_Perifericos_e_Impresion.md) — equipos, impresoras ESC-POS, formatos de ticket/comanda, telefonía.
+- [Arquitectura_de_Impresion.md](03-tecnico/Arquitectura_de_Impresion.md) — **decisión + plan del sistema de impresión:** agente local propio (ESC-POS, USB/red, cajón, silencioso) + fallback por navegador; loopback vs. Local Network Access de Chrome; build-vs-buy; pasos de construcción.
 - [Confiabilidad_y_Soporte.md](03-tecnico/Confiabilidad_y_Soporte.md) — uptime, RTO/RPO, desastres, SLA de soporte.
 - [Seguridad_y_Cumplimiento.md](03-tecnico/Seguridad_y_Cumplimiento.md) — RLS, cifrado, LFPDPPP, PCI, bitácora.
 - [Telemetria_y_DevOps.md](03-tecnico/Telemetria_y_DevOps.md) — telemetría de producto, pruebas, CI/CD, versionado de API.
