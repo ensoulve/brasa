@@ -37,9 +37,10 @@
 
 ## 3. Cómo imprimimos desde la nube (puente de impresión)
 
-La nube **no imprime directo** a una térmica. Solución (ver [Arquitectura_Tecnica.md](Arquitectura_Tecnica.md) §7):
-- **Puente de impresión local:** un componente que corre en un equipo del local (mini-PC, Raspberry Pi, o app de escritorio) y recibe los trabajos de la nube y los manda por **ESC-POS** a la(s) impresora(s).
-- **Impresoras de red (Ethernet/WiFi)** simplifican: el puente les habla por IP en la red local.
+La nube **no imprime directo** a una térmica. **Arquitectura completa y decidida: [Arquitectura_de_Impresion.md](Arquitectura_de_Impresion.md)** (agente local propio + fallback por navegador). Resumen:
+- **Agente de impresión local (decidido, app de escritorio propia en Node):** corre en la PC del mostrador, escucha en **loopback `127.0.0.1`** (esquiva el Local Network Access de Chrome) y manda **ESC-POS** por **USB** (spooler RAW de Windows) o **red** (TCP:9100), con **cajón** e impresión **silenciosa**.
+- **Fallback por navegador** (`window.print`, ticket 58/80 mm) para quien no quiera instalar nada — funciona con cualquier impresora con driver.
+- **Impresoras de red (Ethernet/WiFi)** simplifican: el agente les habla por IP en la red local.
 - **Ruteo por área:** cada comanda va a su **área de impresión** (cocina, barra, parrilla) — igual que SR.
 
 ---
