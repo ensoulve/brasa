@@ -41,7 +41,11 @@ export default async function CobroPage() {
       </div>
 
       {turno ? (
-        <CobroClient productosIniciales={productos} />
+        <CobroClient
+          productosIniciales={productos}
+          negocio={sesion.tenant.nombre}
+          cajero={sesion.nombre}
+        />
       ) : (
         <div className="flex min-h-[26rem] flex-col items-center justify-center gap-3 rounded-xl border border-border bg-card p-8 text-center">
           <div className="flex size-12 items-center justify-center rounded-full border border-border text-muted-foreground">
