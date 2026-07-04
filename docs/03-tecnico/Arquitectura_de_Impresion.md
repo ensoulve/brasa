@@ -1,0 +1,111 @@
+# ENSOULVE Brasa — Arquitectura de Impresión (decisión + plan)
+
+*Cómo imprime ENSOULVE Brasa en cualquier negocio, con cualquier impresora. Fecha: 3 de julio de 2026.*
+**Para qué:** cerrar la arquitectura de impresión del Sprint 6 y de toda la plataforma. Decisión de Jesús (30-jun / 3-jul-2026): **el mejor sistema, el más completo, desde el principio** — impresión pro de verdad (térmica ESC-POS, cajón de dinero, silenciosa, USB o red), con impresión por navegador solo como red de seguridad para quien no quiera instalar nada. Esto **cierra** la decisión que quedaba abierta en [Arquitectura_Tecnica.md](Arquitectura_Tecnica.md) §7 ("Raspberry Pi vs. app de escritorio") y detalla el puente que [Hardware_Perifericos_e_Impresion.md](Hardware_Perifericos_e_Impresion.md) §3 dejó planteado.
+
+> **Principio rector:** es una **plataforma** que se vende a muchos negocios. "Funciona en un negocio y en otro no" es inaceptable. La arquitectura tiene que ser **agnóstica a la impresora** (marca, modelo, USB o red) y funcionar **offline** (la venta y su ticket no se detienen sin internet).
+
+---
+
+## 1. El problema (por qué no es "manda a imprimir y ya")
+
+Una app web en la nube **no puede hablarle directo a una impresora local**. El navegador no permite abrir sockets TCP crudos ni acceso directo a USB por seguridad (confirmado: las librerías ESC-POS "no funcionan dentro del navegador porque los navegadores no abren sockets TCP"). Por eso **todos** los POS en la nube (Square, Toast, Loyverse, Odoo) usan un **puente local**: un componente que corre en un equipo del negocio, recibe el trabajo desde la nube y le habla a la impresora en su idioma (**ESC-POS**). El puente es lo que hace que funcione con cualquier impresora.
+
+---
+
+## 2. La solución: dos capas complementarias
+
+### Capa 1 — Agente de impresión local ENSOULVE (el camino pro, default)
+
+Un programa de escritorio chico que se instala **una vez** en la PC del mostrador. Corre en segundo plano, escucha en `localhost`, recibe el trabajo desde la app web y le habla **ESC-POS** directo a la impresora — sea **USB o de red**, sin importar la marca. Saca el ticket térmico nítido, **abre el cajón de dinero** con su pulso, corta el papel, e imprime **sin diálogos** (silencioso). Es lo que hace que se sienta como un POS de verdad.
+
+### Capa 2 — Impresión por navegador (la red de seguridad, sin instalar)
+
+Para quien no quiera instalar el agente: la app arma el ticket a 58/80 mm con CSS (`@page { size: 80mm auto }`) y usa `window.print()`. Imprime en **cualquier equipo con driver** (térmica, tinta, lo que sea). Se puede volver casi silenciosa con Chrome en modo `--kiosk-printing` + impresora predeterminada. Menos control (sin cajón, puede mostrar diálogo), pero es el piso universal: **si imprime en esa PC, imprime desde nuestra app.**
+
+La app **detecta** si el agente está presente (health-check al `localhost`): si está → camino pro (silencioso, cajón); si no → fallback por navegador. El negocio elige su nivel; nosotros cubrimos ambos desde el día 1.
+
+---
+
+## 3. Diseño del agente
+
+### 3.1 Stack
+- **Node.js + [`node-thermal-printer`](https://www.npmjs.com/package/node-thermal-printer)** (mantenida a ene-2026): ESC/POS, USB + red (TCP) + Bluetooth, `openCashDrawer()`, corte, códigos de barras/QR, buffer. Reusa el TypeScript que ya usa el equipo.
+- Empaquetado como **binario de Windows** (Node SEA / `pkg`) que corre como **servicio de auto-arranque** ([`node-windows`](https://github.com/coreybutler/node-windows) o NSSM), con un ícono de bandeja de estado y una **página de configuración servida localmente** (`http://127.0.0.1:PORT/`).
+- **Windows primero** (el mostrador del papá y casi todo Comercio corre Windows, hoy en Eleventa). macOS/Linux después — el mismo código Node, distinto empaquetado.
+
+### 3.2 Transporte navegador ↔ agente: **loopback `127.0.0.1`** (decisión crítica)
+El agente escucha en **`127.0.0.1:PORT` (loopback)**, NO en la IP de la LAN. Esto es clave por el nuevo **Local Network Access de Chrome** (v141, 30-sep-2025): una página HTTPS que llama a una **IP privada** (`192.168.x.x`) o a un dominio `.local` dispara un **prompt de permiso** y checks de mixed-content. Pero **`127.0.0.1/8` y `::1` son "potentially trustworthy"** y están **exentos** — una página HTTPS puede llamar a `http://127.0.0.1:PORT` **sin prompt ni bloqueo de mixed-content**. Al escuchar en loopback, esquivamos por completo ese problema. La app hace `POST` del trabajo (JSON) al agente; WebSocket para estado/heartbeat.
+
+### 3.3 Transporte agente ↔ impresora (aquí sí, cualquier impresora)
+El agente es **nativo**, no tiene las restricciones del navegador, así que él sí puede:
+- **Red (Ethernet/WiFi):** abre TCP a `IP_impresora:9100` (RAW/JetDirect) vía `tcp://ip`. Ideal para la nube (Epson TM-m30, TSP650, genéricas de red).
+- **USB:** imprime por la **impresora instalada de Windows por nombre, en modo RAW** (a través del spooler) — así no peleamos con drivers de USB por marca; si la impresora tiene driver en esa PC, el agente le manda ESC-POS crudo.
+- **Autodetección:** lista impresoras de red (escaneo) + impresoras instaladas del SO para que el negocio elija la suya y haga una **prueba de impresión** en el setup.
+
+### 3.4 Cajón de dinero
+Pulso ESC/POS (`openCashDrawer()`), cajón conectado a la impresora por RJ11/RJ12. La impresora lo abre al cobrar.
+
+### 3.5 Seguridad
+- El agente **solo escucha en loopback** (no alcanzable desde la LAN).
+- **CORS** restringido al/los origen(es) de nuestra app.
+- **Token por instalación**: la app incluye un token que el agente valida, para que una página cualquiera no pueda imprimir ni abrir el cajón por su cuenta.
+
+### 3.6 Multi-área (vertical Restaurante, futuro)
+El agente puede tener **varias impresoras configuradas** (cocina, barra, parrilla) y **rutear** el trabajo por su campo `area` — igual que Soft Restaurant. El payload del trabajo lleva `area` **desde el día 1** aunque Comercio use una sola, para no rehacerlo al llegar Restaurante.
+
+---
+
+## 4. Construir vs. usar algo existente (decisión: construir)
+
+| Opción | Veredicto | Por qué |
+|---|---|---|
+| **[PrintNode](https://www.printnode.com/)** (agente + relay en la nube, ~$10+/mes) | ❌ **Descartado** | Rutea los trabajos **por la nube** → se cae con el internet. **Rompe nuestro requisito offline** (el POS debe imprimir sin internet, [Arquitectura_Tecnica.md](Arquitectura_Tecnica.md) §6). Además costo por seat recurrente. |
+| **[QZ Tray](https://qz.io/)** (LGPL, gratis) | ❌ **Descartado** | Viable técnicamente (ESC/POS, loopback), pero exige **Java 11+** en cada PC (instalación pesada para una tienda chica) y un **certificado de pago renovable** (1–5 años) para impresión **silenciosa**; y aun así habría que construir encima la autodetección y el ruteo por área. No encaja para una plataforma vendida a muchos changarros. |
+| **Agente propio (Node)** | ✅ **Elegido** | **Offline nativo** (es local, imprime sin internet), **sin Java**, **sin licencia por certificado**, control total (autodetección, ruteo por área, nuestra marca y onboarding), **reusable** en todos los clientes (la inversión se amortiza). Es IP de plataforma. El costo es el build inicial — justificado. |
+
+**Raspberry Pi vs. app de escritorio (decisión que estaba abierta en Arquitectura §7): app de escritorio.** El mostrador ya tiene una PC (Windows) corriendo el navegador; un agente en esa misma PC evita hardware extra, costo y logística. La Raspberry Pi queda como opción para negocios sin PC siempre encendida (p. ej. una impresora de cocina aislada), no como el camino default.
+
+---
+
+## 5. Distribución
+- **Instalador de Windows** (p. ej. Inno Setup) que instala el agente, lo registra como **servicio de auto-arranque** y abre el puerto loopback. Es un paso del **onboarding** (parte del alta del cliente, [Arquitectura_Tecnica.md](Arquitectura_Tecnica.md) §5).
+- **Auto-actualización** después: el agente consulta un endpoint de versión y se actualiza solo.
+- macOS/Linux: más adelante, mismo código Node.
+
+---
+
+## 6. Plan de construcción (pasos para Claude Code)
+
+El agente es un **sub-proyecto** (su propio programa + instalador), la pieza más grande del piloto. Se construye por pasos, cada uno verificable:
+
+1. **Núcleo del ticket (compartido).** Plantilla del ticket ([Hardware_Perifericos_e_Impresion.md](Hardware_Perifericos_e_Impresion.md) §4) + módulo que arma el **payload del trabajo** (`area`, líneas, totales, forma de pago, flag de cajón) — compartido por el agente (→ ESC/POS) y el fallback (→ HTML). Acción de "imprimir" en `/cobro`. *(Sonnet 5 · Extra.)*
+2. **Agente v1 — red.** Agente Node, servidor loopback, `node-thermal-printer`, impresión por **TCP:9100**, cajón, prueba de impresión, config de IP. Probar de punta a punta desde la app web contra una impresora de red. *(Opus 4.8 · Extra — nuevo codebase + hardware.)*
+3. **Agente v1 — USB.** Transporte por impresora instalada de Windows (RAW por spooler) + autodetección/listado + UI de setup. *(Opus 4.8 · Extra.)*
+4. **Integración en la app.** Health-check del agente en loopback; si está → camino agente (silencioso, cajón); si no → fallback por navegador. Indicador + ajustes. *(Sonnet 5 · Extra.)*
+5. **Instalador + auto-arranque + token de seguridad.** Listo para onboarding. *(Opus 4.8 · Extra.)*
+6. **Fallback por navegador** pulido (ticket 58/80 mm, doc de `--kiosk-printing`). *(Sonnet 5 · Alto.)*
+7. **(Restaurante, futuro)** ruteo multi-área. *(Opus 4.8 · Extra.)*
+
+**Primer hito físico:** imprimir un ticket real desde la app web a una impresora real. Para elegir por dónde empezar la prueba (pasos 2 vs 3) ayuda saber si la impresora del piloto es USB o de red — la **foto de la etiqueta** sirve para eso, no para la arquitectura (que ya es agnóstica).
+
+---
+
+## 7. Decisiones cerradas aquí
+- **Impresión = agente local propio (Node) + fallback por navegador**, ambos desde el arranque.
+- **Agente en loopback `127.0.0.1`** para esquivar el Local Network Access de Chrome.
+- **Host = app de escritorio en la PC del mostrador** (no Raspberry Pi por default).
+- **No PrintNode** (rompe offline), **no QZ Tray** (Java + certificado de pago).
+- **USB por spooler RAW de Windows, red por TCP:9100.** Cajón por pulso ESC/POS. Payload con `area` desde el día 1.
+
+## Documentos relacionados
+- [Hardware_Perifericos_e_Impresion.md](Hardware_Perifericos_e_Impresion.md) — impresoras compatibles y **formatos/plantillas de ticket** (§4).
+- [Arquitectura_Tecnica.md](Arquitectura_Tecnica.md) — §6 offline, §7 impresión (este doc lo detalla y cierra su decisión abierta).
+- [../06-entrega/Backlog_Piloto_Comercio.md](../06-entrega/Backlog_Piloto_Comercio.md) — Sprint 6 (impresión + panel del dueño).
+- [../00-equipo/Guia_de_Prompts_para_Code.md](../00-equipo/Guia_de_Prompts_para_Code.md) — formato + modelo·nivel para los prompts de construcción del agente.
+
+## Fuentes (investigación externa, 3-jul-2026)
+- Chrome Local Network Access / loopback exento: [developer.chrome.com/blog/local-network-access](https://developer.chrome.com/blog/local-network-access) · [chromestatus 5152728072060928](https://chromestatus.com/feature/5152728072060928)
+- `node-thermal-printer` (ESC/POS, USB/red/cajón): [npmjs.com/package/node-thermal-printer](https://www.npmjs.com/package/node-thermal-printer)
+- QZ Tray (Java + certificado para silencioso): [qz.io/docs/licensing](https://qz.io/docs/licensing) · [qz.io/docs/faq](https://qz.io/docs/faq)
+- Node como servicio de Windows: [github.com/coreybutler/node-windows](https://github.com/coreybutler/node-windows)
