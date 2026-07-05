@@ -20,7 +20,9 @@ async function conAgente(
   const mock = await iniciarMockImpresora();
   const config: ConfigAgente = {
     puerto: 0,
+    transporte: "red",
     impresora: { ip: "127.0.0.1", puerto: mock.puerto },
+    impresoraUsb: "",
     origenesPermitidos: [ORIGEN_OK],
     token: TOKEN,
   };
