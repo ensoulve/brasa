@@ -13,7 +13,11 @@ servidor.listen(config.puerto, "127.0.0.1", () => {
   console.log(
     `Agente de impresión ENSOULVE escuchando en http://127.0.0.1:${config.puerto} (solo loopback)`,
   );
-  console.log(`  Impresora de red: ${config.impresora.ip}:${config.impresora.puerto}`);
+  if (config.transporte === "usb") {
+    console.log(`  Transporte: USB (spooler RAW) -> impresora "${config.impresoraUsb || "(sin configurar)"}"`);
+  } else {
+    console.log(`  Transporte: red -> ${config.impresora.ip}:${config.impresora.puerto}`);
+  }
   console.log(`  Orígenes permitidos: ${config.origenesPermitidos.join(", ")}`);
   if (config.token === "CAMBIA-ESTE-TOKEN-POR-UNO-UNICO-POR-INSTALACION") {
     console.warn("  ⚠ Estás usando el token de ejemplo. Cámbialo en config.json antes de producción.");
