@@ -1,0 +1,8 @@
+# El .exe es un ARTEFACTO de build (se compila con build.ps1 / build.sh), no se
+# commitea. El script de build sí está versionado (reproducible).
+*.exe
+/dist/
+
+# config.json trae el token real por instalación -> fuera de git.
+# (config.example.json sí se commitea, es la plantilla sin secretos.)
+config.json

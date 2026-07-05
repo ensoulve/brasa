@@ -1,0 +1,14 @@
+{
+  "puerto": 9430,
+  "transporte": "red",
+  "impresora": {
+    "ip": "192.168.1.50",
+    "puerto": 9100
+  },
+  "impresoraUsb": "EPSON TM-T20III Receipt",
+  "origenesPermitidos": [
+    "http://localhost:3000",
+    "https://ensoulve-brasa.ensoulve.workers.dev"
+  ],
+  "token": "CAMBIA-ESTE-TOKEN-POR-UNO-UNICO-POR-INSTALACION"
+}
