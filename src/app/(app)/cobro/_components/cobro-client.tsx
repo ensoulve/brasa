@@ -22,7 +22,9 @@ import { crearVenta, type LineaCarritoInput, type PagoInput } from "@/lib/cobro/
 import { encolarVenta, esErrorDeRed } from "@/lib/offline/cola";
 import { imprimir } from "@/lib/impresion/imprimir";
 import { construirTicket, type LineaTicket, type PagoTicket, type TicketVenta } from "@/lib/impresion/ticket";
+import { useAgenteImpresion } from "@/lib/impresion/use-agente-impresion";
 import { AgregarForm } from "../../catalogo/_components/agregar-form";
+import { AgenteImpresionIndicador } from "./agente-impresion-indicador";
 import { ReciboTermico } from "./recibo-termico";
 import type { FormaPago, Producto } from "@/lib/types";
 
@@ -98,6 +100,11 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
   const [ultimoTicket, setUltimoTicket] = useState<TicketVenta | null>(null);
   const [reciboActual, setReciboActual] = useState<TicketVenta | null>(null);
   const [solicitudImpresion, setSolicitudImpresion] = useState(0);
+
+  // Paso 4: si el agente local responde, se imprime silencioso y automático
+  // al cerrar la venta; si no, sigue el botón manual de siempre (el navegador
+  // no debe abrir un diálogo de impresión solo porque sí en cada venta).
+  const { conectado: agenteConectado, config: configAgente, actualizarConfig: actualizarConfigAgente, probarConexion: probarConexionAgente } = useAgenteImpresion();
 
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -266,21 +273,23 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
     async function guardarLocalYMostrar() {
       const pendiente = await encolarVenta(lineas, pago);
       setTicket({ folio: pendiente.folioLocal, total: totalCentavos, pago: pagoTicket, pendienteSync: true });
-      setUltimoTicket(
-        construirTicket({
-          negocio,
-          folio: pendiente.folioLocal,
-          fecha: pendiente.creadoEn,
-          cajero,
-          lineas: lineasTicket,
-          // Sin folio/total confirmados por el servidor todavía (offline) —
-          // subtotal y total coinciden hoy con lo que armó el carrito
-          // (no hay descuentos/impuestos por separado, ver crear_venta()).
-          subtotal: totalCentavos,
-          total: totalCentavos,
-          pagos: pagosTicket,
-        }),
-      );
+      const nuevoTicket = construirTicket({
+        negocio,
+        folio: pendiente.folioLocal,
+        fecha: pendiente.creadoEn,
+        cajero,
+        lineas: lineasTicket,
+        // Sin folio/total confirmados por el servidor todavía (offline) —
+        // subtotal y total coinciden hoy con lo que armó el carrito
+        // (no hay descuentos/impuestos por separado, ver crear_venta()).
+        subtotal: totalCentavos,
+        total: totalCentavos,
+        pagos: pagosTicket,
+      });
+      setUltimoTicket(nuevoTicket);
+      // Solo auto-imprime si el agente ya está confirmado conectado — si no,
+      // se queda con el botón manual (un window.print() no debe saltar solo).
+      if (agenteConectado) dispararImpresion(nuevoTicket);
       setStep("ticket");
     }
 
@@ -298,20 +307,20 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
       try {
         const venta = await conTimeout(crearVenta(lineas, pago), TIMEOUT_RED_MS);
         setTicket({ folio: venta.folio, total: venta.total, pago: pagoTicket, pendienteSync: false });
-        setUltimoTicket(
-          construirTicket({
-            negocio,
-            folio: venta.folio,
-            fecha: venta.created_at,
-            cajero,
-            lineas: lineasTicket,
-            // Folio/total/subtotal reales del servidor — crear_venta() los
-            // recalcula desde public.producto; nunca se recalculan aquí.
-            subtotal: venta.subtotal,
-            total: venta.total,
-            pagos: pagosTicket,
-          }),
-        );
+        const nuevoTicket = construirTicket({
+          negocio,
+          folio: venta.folio,
+          fecha: venta.created_at,
+          cajero,
+          lineas: lineasTicket,
+          // Folio/total/subtotal reales del servidor — crear_venta() los
+          // recalcula desde public.producto; nunca se recalculan aquí.
+          subtotal: venta.subtotal,
+          total: venta.total,
+          pagos: pagosTicket,
+        });
+        setUltimoTicket(nuevoTicket);
+        if (agenteConectado) dispararImpresion(nuevoTicket);
         setStep("ticket");
       } catch (e) {
         if (esErrorDeRed(e)) {
@@ -355,9 +364,17 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
         <section className="flex min-h-[26rem] flex-col rounded-xl border border-border bg-card">
           <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
             <span className="mono text-[11px] text-muted-foreground">Ticket</span>
-            <span className="mono text-[11px] text-muted-foreground">
-              {totalArticulos} artículo{totalArticulos !== 1 ? "s" : ""}
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="mono text-[11px] text-muted-foreground">
+                {totalArticulos} artículo{totalArticulos !== 1 ? "s" : ""}
+              </span>
+              <AgenteImpresionIndicador
+                conectado={agenteConectado}
+                config={configAgente}
+                onGuardar={actualizarConfigAgente}
+                onProbar={() => probarConexionAgente()}
+              />
+            </div>
           </div>
 
           {step === "carrito" && (

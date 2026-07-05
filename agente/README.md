@@ -6,11 +6,14 @@ para hablarle a una impresora local: el navegador no puede abrir sockets TCP
 crudos, este agente sí. Ver la arquitectura completa en
 [`../docs/03-tecnico/Arquitectura_de_Impresion.md`](../docs/03-tecnico/Arquitectura_de_Impresion.md).
 
-> **Alcance de esta versión (paso 2 de 6 del plan de impresión):** solo
-> impresora de **red**. USB (spooler RAW de Windows), la UI de configuración,
-> el instalador/servicio de Windows y la integración con la app (health-check +
-> fallback) son pasos posteriores. Este agente ya imprime de punta a punta y es
-> verificable **sin impresora física** con un mock.
+> **Alcance de esta versión:** solo impresora de **red** (paso 2 del plan).
+> La app ya está integrada — health-check + `POST /imprimir` con fallback al
+> navegador si el agente no responde (paso 4, ver
+> `src/lib/impresion/imprimir.ts` en la raíz del repo). Quedan pendientes: USB
+> (spooler RAW de Windows, paso 3), la UI completa de configuración/
+> autodetección y el instalador/servicio de Windows (paso 5). Este agente ya
+> imprime de punta a punta y es verificable **sin impresora física** con un
+> mock.
 
 ## Cómo funciona
 
@@ -68,6 +71,34 @@ También se puede sobreescribir por variables de entorno (útil para pruebas y
 para el instalador): `AGENTE_PUERTO`, `IMPRESORA_IP`, `IMPRESORA_PUERTO`,
 `AGENTE_ORIGENES` (separadas por coma), `AGENTE_TOKEN`, `AGENTE_CONFIG` (ruta a
 otro archivo de config).
+
+### `origenesPermitidos` (CORS): incluye SIEMPRE dev y producción
+
+El navegador manda la cabecera `Origin` según desde dónde se cargó la página
+de `/cobro` — no según a dónde apunta la petición (que siempre es
+`http://127.0.0.1:<puerto>`, loopback). El agente compara ese `Origin` contra
+`origenesPermitidos` y rechaza con `403` el que no esté en la lista. Como el
+mismo agente en la PC del mostrador puede recibir trabajos tanto de la app
+corriendo en local (`npm run dev`) como del sitio real desplegado, la lista
+debe traer **los dos** orígenes a la vez — no es "uno u otro":
+
+```jsonc
+"origenesPermitidos": [
+  "http://localhost:3000",                        // npm run dev (local)
+  "https://ensoulve-brasa.ensoulve.workers.dev"    // producción (Cloudflare Workers)
+]
+```
+
+Si el mostrador **solo** va a usar la app en producción (el caso normal de una
+tienda ya en piloto), el origen de `localhost:3000` no hace daño dejarlo — un
+origen de más en la lista no abre ninguna puerta, CORS solo permite lo que
+esté explícitamente listado. Si cambia el dominio de producción (dominio
+propio en vez de `*.workers.dev`, por ejemplo), hay que agregarlo aquí.
+
+Nota aparte: peticiones **sin** cabecera `Origin` (un `curl`, un script, el
+propio instalador) no pasan por este candado — pero `/imprimir` igual exige el
+token. El candado real contra "cualquiera imprime" es el token, no CORS; CORS
+solo evita que un sitio web ajeno intente llamarlo por su cuenta.
 
 ## Correr
 
