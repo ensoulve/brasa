@@ -8,6 +8,7 @@
 // en consola lo que recibe (útil para inspeccionar a mano).
 
 import net from "node:net";
+import { pathToFileURL } from "node:url";
 
 export interface MockImpresora {
   puerto: number;
@@ -49,8 +50,13 @@ export function iniciarMockImpresora(puertoDeseado = 0): Promise<MockImpresora> 
 
 // Ejecutado directo (`npm run mock-impresora`): deja el mock corriendo en un
 // puerto fijo e imprime en consola lo que recibe, para pruebas manuales.
+// pathToFileURL() (no una concatenación manual de "file://") es necesario
+// para que la comparación funcione en Windows: un path absoluto ahí es
+// "C:\...", que pathToFileURL convierte a "file:///C:/..." (con la tercera
+// barra de la letra de unidad) — una concatenación a mano se queda corta esa
+// barra y la comparación nunca da true, así que el mock nunca arrancaba.
 const ejecutadoDirecto =
-  process.argv[1] !== undefined && import.meta.url === `file://${process.argv[1].replace(/\\/g, "/")}`;
+  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (ejecutadoDirecto) {
   const puerto = Number(process.env.MOCK_PUERTO ?? 9100);
