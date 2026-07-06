@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   ScanLine, Search, Plus, Minus, X, Banknote, CreditCard,
-  ArrowLeftRight, Check, ArrowLeft, Printer,
+  ArrowLeftRight, Check, ArrowLeft, Printer, MessageSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -100,6 +100,16 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
   const [ultimoTicket, setUltimoTicket] = useState<TicketVenta | null>(null);
   const [reciboActual, setReciboActual] = useState<TicketVenta | null>(null);
   const [solicitudImpresion, setSolicitudImpresion] = useState(0);
+  const [telefono, setTelefono] = useState("");
+
+  function enviarWhatsApp() {
+    if (!ultimoTicket) return;
+    const limpio = telefono.replace(/\D/g, "");
+    if (limpio.length !== 10) return;
+    const mensaje = formatearTicketWhatsApp(ultimoTicket);
+    const url = `https://wa.me/52${limpio}?text=${encodeURIComponent(mensaje)}`;
+    window.open(url, "_blank");
+  }
 
   // Paso 4: si el agente local responde, se imprime silencioso y automático
   // al cerrar la venta; si no, sigue el botón manual de siempre (el navegador
@@ -343,6 +353,7 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
     setTicket(null);
     setPagoForma(null);
     setRecibidoStr("");
+    setTelefono("");
     setError(null);
     setConfirmarCancelar(false);
     setStep("carrito");
@@ -715,7 +726,39 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
                 </button>
               )}
 
-              <Button onClick={nuevaVenta} className="h-12 w-full text-base">
+              <hr className="w-full border-border my-1" />
+
+              <div className="flex w-full flex-col gap-2">
+                <label htmlFor="whatsapp-tel" className="mono text-left text-[11px] text-muted-foreground">
+                  WhatsApp (Ticket Digital)
+                </label>
+                <div className="flex gap-2">
+                  <Input
+                    id="whatsapp-tel"
+                    type="tel"
+                    inputMode="numeric"
+                    placeholder="Celular (10 dígitos)"
+                    value={telefono}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, "").slice(0, 10);
+                      setTelefono(val);
+                    }}
+                    className="h-11 font-mono text-sm"
+                  />
+                  <Button
+                    type="button"
+                    onClick={enviarWhatsApp}
+                    disabled={telefono.length !== 10}
+                    className="h-11 gap-2 px-3 shrink-0"
+                    title="Enviar por WhatsApp"
+                  >
+                    <MessageSquare className="size-4" />
+                    Enviar
+                  </Button>
+                </div>
+              </div>
+
+              <Button onClick={nuevaVenta} className="h-12 w-full text-base mt-2">
                 Nueva venta
               </Button>
             </div>
@@ -724,4 +767,34 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
       </div>
     </>
   );
+}
+
+function formatearTicketWhatsApp(ticket: TicketVenta): string {
+  const lineas = ticket.lineas.map(
+    (l) => `${l.cantidad} x ${l.nombre} - ${formatPeso(l.importe)}`
+  ).join("\n");
+
+  const fechaObj = new Date(ticket.fecha);
+  const fechaStr = isNaN(fechaObj.getTime())
+    ? ticket.fecha
+    : new Intl.DateTimeFormat("es-MX", {
+        dateStyle: "short",
+        timeStyle: "short",
+        timeZone: "America/Mazatlan",
+      }).format(fechaObj);
+
+  return [
+    `*${ticket.negocio}*`,
+    "--------------------------------",
+    `Folio: ${ticket.folio}`,
+    `Fecha: ${fechaStr}`,
+    ticket.cajero ? `Cajero: ${ticket.cajero}` : "",
+    "--------------------------------",
+    lineas,
+    "--------------------------------",
+    `*TOTAL: ${formatPeso(ticket.total)}*`,
+    `Forma de pago: ${ticket.pagos.map((p) => p.forma.charAt(0).toUpperCase() + p.forma.slice(1)).join(", ")}`,
+    "--------------------------------",
+    "¡Gracias por su compra!"
+  ].filter(Boolean).join("\n");
 }
