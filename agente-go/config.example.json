@@ -6,6 +6,7 @@
     "puerto": 9100
   },
   "impresoraUsb": "EPSON TM-T20III Receipt",
+  "anchoPapel": 80,
   "origenesPermitidos": [
     "http://localhost:3000",
     "http://localhost:3001",

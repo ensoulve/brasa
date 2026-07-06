@@ -19,6 +19,13 @@ export interface ConfigAgenteLocal {
   transporte?: "red" | "usb";
   /** Etiqueta de la impresora conectada (nombre USB o IP), para mostrarla. */
   etiquetaImpresora?: string;
+  /**
+   * Ancho FÍSICO del rollo de papel (mm), 58 u 80. Ajuste POR INSTALACIÓN —
+   * cada tienda/impresora es distinta, no es un valor fijo de la plataforma.
+   * La verdad vive en el agente (config.json); esto es su reflejo local, solo
+   * para prellenar el selector y mostrar el estado ("Impresora conectada").
+   */
+  anchoPapel?: 58 | 80;
 }
 
 // Mismo puerto por defecto que el agente (ConfigDefecto.Puerto) — deben coincidir
@@ -44,6 +51,7 @@ export function leerConfigAgente(): ConfigAgenteLocal {
         typeof datos.etiquetaImpresora === "string" && datos.etiquetaImpresora.length > 0
           ? datos.etiquetaImpresora
           : undefined,
+      anchoPapel: datos.anchoPapel === 58 || datos.anchoPapel === 80 ? datos.anchoPapel : undefined,
     };
   } catch {
     return CONFIG_VACIA;

@@ -129,3 +129,73 @@ func TestConfigTransporteInvalidoCaeADefault(t *testing.T) {
 		t.Fatalf("transporte inválido debería caer a red, fue %q", cfg.Transporte)
 	}
 }
+
+// ---- Ancho de papel configurable (58 / 80mm) ----
+
+func TestConfigDefaultAnchoPapelEs80(t *testing.T) {
+	dir := t.TempDir() // sin config.json
+	cfg, err := CargarConfig(filepath.Join(dir, "config.json"))
+	if err != nil {
+		t.Fatalf("CargarConfig: %v", err)
+	}
+	if cfg.AnchoPapel != 80 {
+		t.Fatalf("sin archivo, AnchoPapel debería ser 80 (default), fue %d", cfg.AnchoPapel)
+	}
+}
+
+func TestConfigLeeAnchoPapel58DelArchivo(t *testing.T) {
+	dir := t.TempDir()
+	ruta := escribir(t, dir, "config.json", `{ "anchoPapel": 58, "token": "x" }`)
+	cfg, err := CargarConfig(ruta)
+	if err != nil {
+		t.Fatalf("CargarConfig: %v", err)
+	}
+	if cfg.AnchoPapel != 58 {
+		t.Fatalf("AnchoPapel debería ser 58, fue %d", cfg.AnchoPapel)
+	}
+}
+
+// Un anchoPapel inválido en el archivo (ni 58 ni 80) cae al default 80 — mismo
+// principio que el transporte inválido: no arrancar con un valor inventado.
+func TestConfigAnchoPapelInvalidoCaeADefault(t *testing.T) {
+	dir := t.TempDir()
+	ruta := escribir(t, dir, "config.json", `{ "anchoPapel": 70 }`)
+	cfg, err := CargarConfig(ruta)
+	if err != nil {
+		t.Fatalf("CargarConfig: %v", err)
+	}
+	if cfg.AnchoPapel != 80 {
+		t.Fatalf("anchoPapel inválido debería caer a 80, fue %d", cfg.AnchoPapel)
+	}
+}
+
+func TestConfigAnchoPapelEntornoGanaAlArchivo(t *testing.T) {
+	dir := t.TempDir()
+	ruta := escribir(t, dir, "config.json", `{ "anchoPapel": 80 }`)
+	t.Setenv("AGENTE_ANCHO_PAPEL", "58")
+	cfg, err := CargarConfig(ruta)
+	if err != nil {
+		t.Fatalf("CargarConfig: %v", err)
+	}
+	if cfg.AnchoPapel != 58 {
+		t.Fatalf("el entorno debe ganar al archivo, fue %d", cfg.AnchoPapel)
+	}
+}
+
+// El emparejamiento/configuración reescribe TODO el archivo (GuardarConfig) —
+// confirma que un anchoPapel ya elegido sobrevive ese round-trip completo.
+func TestGuardarConfigPersisteAnchoPapel(t *testing.T) {
+	ruta := filepath.Join(t.TempDir(), "config.json")
+	original := ConfigDefecto()
+	original.AnchoPapel = 58
+	if err := GuardarConfig(ruta, original); err != nil {
+		t.Fatalf("GuardarConfig: %v", err)
+	}
+	releido, err := CargarConfig(ruta)
+	if err != nil {
+		t.Fatalf("CargarConfig: %v", err)
+	}
+	if releido.AnchoPapel != 58 {
+		t.Fatalf("anchoPapel no sobrevivió el round-trip de GuardarConfig: %d", releido.AnchoPapel)
+	}
+}
