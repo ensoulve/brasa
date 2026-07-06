@@ -14,7 +14,16 @@ Set-Location $root
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
-$goVer = (& go version) 2>&1
+$goExe = "go"
+if (-not (Get-Command "go" -ErrorAction SilentlyContinue)) {
+  if (Test-Path "C:\Users\jesus\go-sdk\go\bin\go.exe") {
+    $goExe = "C:\Users\jesus\go-sdk\go\bin\go.exe"
+  } else {
+    throw "No se encontró el ejecutable de Go en el PATH ni en la ruta portable C:\Users\jesus\go-sdk\go\bin\go.exe"
+  }
+}
+
+$goVer = (& $goExe version) 2>&1
 Write-Host "Toolchain: $goVer"
 if ("$goVer" -notmatch 'go1\.20') {
   Write-Warning "Se esperaba Go 1.20 (la última con soporte Windows 7). Detectado: $goVer"
@@ -27,10 +36,10 @@ $flags = @('-trimpath', '-ldflags', '-s -w')
 foreach ($arch in @('amd64', '386')) {
   $env:GOARCH = $arch
   Write-Host "==> agente windows/$arch"
-  & go build @flags -o (Join-Path $dist "agente-impresion-$arch.exe") ./cmd/agente
+  & $goExe build @flags -o (Join-Path $dist "agente-impresion-$arch.exe") ./cmd/agente
   if ($LASTEXITCODE -ne 0) { throw "build agente/$arch falló" }
   Write-Host "==> mock-impresora windows/$arch"
-  & go build @flags -o (Join-Path $dist "mock-impresora-$arch.exe") ./cmd/mock-impresora
+  & $goExe build @flags -o (Join-Path $dist "mock-impresora-$arch.exe") ./cmd/mock-impresora
   if ($LASTEXITCODE -ne 0) { throw "build mock/$arch falló" }
 }
 
