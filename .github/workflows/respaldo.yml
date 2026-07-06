@@ -47,8 +47,8 @@ jobs:
           FILE_NAME="brasa_prod_${TIMESTAMP}.sql.gz"
           
           echo "Generando pg_dump..."
-          # pg_dump usando la cadena directa de conexión, omitiendo owners/privilegios que chocarían al restaurar
-          pg_dump "$SUPABASE_DB_URL" --no-owner --no-acl | gzip > "tmp/${FILE_NAME}"
+          # Usar el binario directo de postgresql-17 para evitar que pg_wrapper use la versión 16 preinstalada
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" --no-owner --no-acl | gzip > "tmp/${FILE_NAME}"
           
           echo "✓ Respaldo generado localmente como tmp/${FILE_NAME}"
           
