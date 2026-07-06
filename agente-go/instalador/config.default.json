@@ -6,7 +6,7 @@
   "origenesPermitidos": [
     "http://localhost:3000",
     "http://localhost:3001",
-    "https://ensoulve-brasa.ensoulve.workers.dev"
+    "https://brasa.ensoulve.com"
   ],
   "token": ""
 }

@@ -114,24 +114,30 @@ func tokenValido(r *http.Request, cfg ConfigAgente) bool {
 }
 
 func origenPermitido(cfg ConfigAgente, origen string) bool {
-	// 1. Coincidencia exacta en la lista configurada
+	// 1. Coincidencia exacta en la lista configurada (config.json / defaults).
 	for _, o := range cfg.OrigenesPermitidos {
 		if o == origen {
 			return true
 		}
 	}
 
-	// 2. Permitir siempre localhost para desarrollo
-	if origen == "http://localhost:3000" || origen == "http://127.0.0.1:3000" ||
-		strings.HasPrefix(origen, "http://localhost:") || strings.HasPrefix(origen, "http://127.0.0.1:") {
+	// 2. Localhost SOLO en los puertos de dev reales (3000 y 3001) — NO cualquier
+	//    puerto. Antes se permitía todo http://localhost:<lo-que-sea>, lo que dejaba
+	//    a cualquier servicio local (en otro puerto) emparejar/configurar/imprimir.
+	switch origen {
+	case "http://localhost:3000", "http://localhost:3001",
+		"http://127.0.0.1:3000", "http://127.0.0.1:3001":
 		return true
 	}
 
-	// 3. Permitir de forma segura dominios del proyecto en producción y previsualizaciones
-	if strings.HasSuffix(origen, ".ensoulve-brasa.pages.dev") || origen == "https://ensoulve-brasa.pages.dev" {
+	// 3. Dominios del proyecto (producción + previews de Cloudflare Pages). El PUNTO
+	//    inicial del sufijo es la clave de seguridad: ".ensoulve.com" hace match con
+	//    brasa.ensoulve.com pero NO con evilensoulve.com (no hay punto antes de
+	//    "ensoulve.com"). El apex exacto va aparte porque el sufijo no lo cubre.
+	if origen == "https://ensoulve.com" || strings.HasSuffix(origen, ".ensoulve.com") {
 		return true
 	}
-	if strings.HasSuffix(origen, ".ensoulve.com") || origen == "https://ensoulve.com" {
+	if origen == "https://ensoulve-brasa.pages.dev" || strings.HasSuffix(origen, ".ensoulve-brasa.pages.dev") {
 		return true
 	}
 
