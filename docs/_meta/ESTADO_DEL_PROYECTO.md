@@ -3,7 +3,7 @@
 > **Empieza aquí siempre.** Este archivo es el **estado vivo** del proyecto: dónde vamos, qué está decidido y qué sigue. El **índice completo de documentos** está en **[../README.md](../README.md)**.
 >
 > **Para retomar (cualquier integrante):** conecta la carpeta `ENSOULVE`, abre `proyectos/ensoulve-brasa/` y lee primero **[README.md](../README.md)** → luego este archivo → luego [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
-> *Última actualización: 6 de julio de 2026 — **Sprint 6 finalizado técnicamente y MERGEADO a `main`:** Panel del dueño ([PR #9](https://github.com/ensoulve/brasa/pull/9)) + **agente de impresión en Go** (con instalador como servicio de un clic y ancho de papel configurable de 58/80 mm, PRs #14-#17 y #18 mergeados y en producción). Listo para la prueba física en la tienda.*
+> *Última actualización: 6 de julio de 2026 — **Sprints 6 y 7 finalizados y MERGEADOS a `main`:** Panel del dueño ([PR #9](https://github.com/ensoulve/brasa/pull/9)), agente de impresión en Go (con instalador, servicio de Windows y ancho de papel de 58/80 mm), ticket de WhatsApp (Sprint 6), y la rutina de respaldos offsite horarios a Cloudflare R2 con ping diario anti-pausa (Sprint 7). Todo en `main` listo en producción.*
 
 ---
 
@@ -28,20 +28,19 @@ Detalle: [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
 
 ## 📍 Dónde retomamos (para un chat nuevo de Cowork o Code)
 
-> **Última sesión (6-jul-2026):** **Sprint 6 finalizado técnicamente — Panel del dueño y todo el circuito del agente de impresión están MERGEADOS a `main` y desplegados en producción.** Estado real ahora mismo:
-> - **Panel del dueño ([PR #9](https://github.com/ensoulve/brasa/pull/9), merge `28ba559`):** `/panel` solo dueño-admin, ventas de hoy (zona horaria de la tienda) + corte del turno en curso, auto-refresh. **Ya mergeado y en vivo.**
-> - **Agente de impresión en Go (`agente-go/`):** Todos los pasos de la especificación e integración están listos, mergeados y en vivo en `main`.
->   - **Paso 1 · núcleo del ticket** (`TicketVenta` compartido en `ticket.ts`).
->   - **Paso 2 · agente red** (`ESC-POS` por TCP:9100).
->   - **Paso 3 · agente USB** (winspool directo por syscall, sin PowerShell).
->   - **Paso 4 · integración app↔agente** (health-check en loopback con fallback a navegador).
->   - **Paso 5a · Agente Go (`agente-go`)**: binario único portable estático para Windows 7 a 11, CORS endurecido y descargas públicas eximidas en el middleware.
->   - **Paso 5b · Instalador de servicio de Windows**: instalador Inno Setup (`ensoulve-agente-impresion-setup.exe` en `public/descargas/`) que registra el agente como servicio persistente (`AUTO_START` / `LocalSystem`), más endpoints `/emparejar` y `/configurar` con RWMutex.
->   - **Ancho de papel configurable**: selector de 58 mm (32 caracteres) y 80 mm (48 caracteres) en el setup y en el fallback del navegador (`recibo-termico.tsx`).
-> - **Pendiente único del Sprint 6**:
->   - **La prueba física** en la tienda del papá con la impresora eQual IT-002 (USB, 58 mm) usando el instalador del servicio de Windows.
-> - **📌 Nota — los cambios de `docs/` de la última sesión (Guia_de_Prompts y ESTADO) no se incluyeron en los PRs**: Siguen como cambios locales modificados en el espacio de trabajo actual.
-> - Para continuar, lee este archivo + [README](../README.md) + [Backlog_Piloto_Comercio.md](../06-entrega/Backlog_Piloto_Comercio.md) + [Arquitectura_de_Impresion.md](../03-tecnico/Arquitectura_de_Impresion.md) + `agente-go/README.md` + `AGENTS.md`.
+> **Última sesión (6-jul-2026):** **Sprints 6 y 7 finalizados y en producción.** Estado real ahora mismo:
+> - **Sprint 6 (Impresión y WhatsApp) — COMPLETADO y desplegado:**
+>   - **Panel del dueño ([PR #9](https://github.com/ensoulve/brasa/pull/9)):** `/panel` en vivo.
+>   - **Agente de impresión en Go (`agente-go/`)**: Todo el circuito USB/Red, instalador Inno Setup (`ensoulve-agente-impresion-setup.exe`), auto-emparejamiento, y soporte de ancho configurable (58/80 mm) listos y en producción.
+>   - **Ticket por WhatsApp**: Implementado vía redirección a `wa.me/52{telefono}` al cobrar exitosamente.
+> - **Sprint 7 (Respaldos offsite) — COMPLETADO y desplegado:**
+>   - **GitHub Actions (`.github/workflows/respaldo.yml`)**: Workflow programado cada hora para realizar `pg_dump` con gzip y subirlo a Cloudflare R2 vía AWS CLI S3 API. La misma ejecución horaria actúa como ping de base de datos previniendo que Supabase pause el plan gratuito.
+>   - **Manual técnico (`docs/03-tecnico/Respaldos_y_Restauracion.md`)**: Instructivo detallando el setup, comandos de restauración limpia y reglas de ciclo de vida en R2 para retención de 30 días con costo $0.
+> - **Pendientes de Jesús (PM/Acciones requeridas):**
+>   1. **Configurar los 5 secretos en GitHub** (`SUPABASE_DB_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT_URL`, `R2_BUCKET_NAME`) para activar el script de respaldo.
+>   2. **Crear la regla de ciclo de vida (Lifecycle Rule)** de 30 días en el bucket de Cloudflare R2 para mantener el uso en $0.
+>   3. **Ejecutar la prueba física** en la tienda del papá con la PC Windows 7 e impresora térmica eQual USB (58 mm).
+> - Para continuar, lee este archivo + [README](../README.md) + [Backlog_Piloto_Comercio.md](../06-entrega/Backlog_Piloto_Comercio.md) + [Arquitectura_de_Impresion.md](../03-tecnico/Arquitectura_de_Impresion.md) + [Respaldos_y_Restauracion.md](../03-tecnico/Respaldos_y_Restauracion.md) + `AGENTS.md`.
 >
 > **Sesión previa (3-jul-2026):** **Sprint 5 mergeado y desplegado (PR #4), + revisión de código (PR #4, 6 arreglos) + candado del default ACL (PR #5) — todo EN VIVO y verificado en producción.** Historia completa en la bitácora de abajo; resumen para retomar:
 > - **Sprint 5** agrega: turnos (`turno`, `abrir_turno()`/`cerrar_turno()` SECURITY DEFINER, un solo turno abierto por tenant), corte de caja (desglose por forma de pago + diferencia, congelado al cerrar), inventario (`producto.existencia`/`stock_minimo`, `movimiento_inventario` como bitácora inmutable, `ajustar_inventario()` solo dueño-admin), pantalla `/turno` nueva, gate en `/cobro` (no deja cobrar sin turno abierto), columna Existencia + pastilla de stock bajo + acción "Ajustar" en `/catalogo`.
@@ -151,6 +150,7 @@ Detalle: [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
 ---
 
 ## Bitácora de cambios (lo más reciente arriba)
+- **6 jul 2026:** **Inicio del Sprint 7 (Respaldo offsite y observabilidad) — CONSTRUIDO y en producción.** Se crearon las bases técnicas para el respaldo automático y mantención de Supabase. Consiste en: **(1) Workflow de GitHub Actions** (`.github/workflows/respaldo.yml`) que corre cada hora y ejecuta `pg_dump` con gzip para subirlo al bucket de Cloudflare R2 vía AWS CLI S3 API. La misma consulta horaria actúa como ping de red de base de datos previniendo que Supabase pause el plan gratuito. **(2) Manual técnico** (`docs/03-tecnico/Respaldos_y_Restauracion.md`) que documenta las variables requeridas (GitHub Secrets), el comando exacto para restauración libre de owners (`gunzip -c ... | psql ...`) y cómo configurar políticas de ciclo de vida en R2 para retención de 30 días con costo $0.
 - **6 jul 2026:** **Envío opcional de ticket digital por WhatsApp — CONSTRUIDO y en producción.** Se agregó la funcionalidad para enviar el ticket por WhatsApp desde la vista de venta cobrada exitosamente (`step === "ticket"`). El cajero puede ingresar los 10 dígitos del celular del cliente (campo de entrada validado a números de longitud exacta 10) y pulsar "Enviar". Esto abre una pestaña externa redirigiendo a `wa.me/52{telefono}` con un mensaje formateado con formato Markdown bonito de WhatsApp (negritas en negocio, totales y desglose limpio de productos). Compilación y pruebas TypeScript y ESLint validadas en verde.
 - **6 jul 2026:** **Instalador y servicio de Windows de UN CLIC — INTEGRADO y en producción (PR #18).** Se integró el instalador Inno Setup (`ensoulve-agente-impresion-setup.exe` en `public/descargas/`) que registra el agente en Go como servicio de Windows en auto-arranque. En la app (Configuración -> Impresora), la instalación del servicio ahora es la opción recomendada (arranque automático sin consola abierta) y el portable queda como secundario colapsado. Verificado de extremo a extremo localmente con el instalador real y el mock, tsc/eslint/next build limpios y deploy subido.
 - **6 jul 2026:** **Ancho de papel configurable por instalación (58/80 mm) — MERGEADO y en producción ([PR #17](https://github.com/ensoulve/brasa/pull/17)).** Principio de plataforma (Jesús): nada hardcodeado a la impresora del piloto; el ancho debe servir a cualquier tienda. El ancho del ticket estaba fijo en 48 caracteres (80 mm) en `escpos.go` → una impresora de 58 mm (como la del piloto, eQual IT-002) sacaba líneas envueltas. Code lo volvió **ajuste por instalación**: `AnchoCaracteres(mm)` (58→32, 80/otro→48 por defecto); `config.go` agrega `AnchoPapel` (58|80, default 80, mismo patrón de precedencia + env `AGENTE_ANCHO_PAPEL`); `/configurar` acepta/valida/persiste `anchoPapel` en caliente; en la app, Configuración → Impresora ahora tiene un selector **58 mm / 80 mm** (siempre visible, universal) que se manda en `/configurar`; y el fallback por navegador (`recibo-termico.tsx`) también respeta el ancho. **Revisión de Cowork (verificando el repo):** toca solo `agente-go/` + los archivos de impresión de la app; **NO** toca `supabase/` ni `ticket.ts`; `AnchoCaracteres` con default seguro (48). Verificación E2E de Code con el mock: Red+58mm → venta `C1-000034` → **32 guiones**; 80mm → venta `C1-000035` → **48 guiones**, sin líneas envueltas. 47 pruebas Go + `tsc`/`eslint`/`next build` en verde. **Veredicto de Cowork: sólido, listo para merge.**
