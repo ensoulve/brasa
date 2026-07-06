@@ -45,6 +45,7 @@ function conTimeout<T>(promesa: Promise<T>, ms: number): Promise<T> {
 interface CarritoLinea {
   producto: Producto;
   cantidad: number;
+  cantidadStr?: string;
 }
 
 type Step = "carrito" | "pago" | "ticket";
@@ -167,11 +168,15 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
     setCarrito((prev) => {
       const existe = prev.find((l) => l.producto.id === p.id);
       if (existe) {
-        return prev.map((l) =>
-          l.producto.id === p.id ? { ...l, cantidad: l.cantidad + 1 } : l,
-        );
+        return prev.map((l) => {
+          if (l.producto.id === p.id) {
+            const num = p.vendido_por === "peso" ? l.cantidad : l.cantidad + 1;
+            return { ...l, cantidad: num, cantidadStr: String(num) };
+          }
+          return l;
+        });
       }
-      return [...prev, { producto: p, cantidad: 1 }];
+      return [...prev, { producto: p, cantidad: p.vendido_por === "peso" ? 0 : 1, cantidadStr: p.vendido_por === "peso" ? "" : "1" }];
     });
     setQuery("");
     inputRef.current?.focus();
@@ -180,11 +185,31 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
   function cambiarCantidad(productoId: string, delta: number) {
     setCarrito((prev) =>
       prev
-        .map((l) =>
-          l.producto.id === productoId ? { ...l, cantidad: l.cantidad + delta } : l,
-        )
-        .filter((l) => l.cantidad > 0),
+        .map((l) => {
+          if (l.producto.id === productoId) {
+            const num = Math.max(0, l.cantidad + delta);
+            return { ...l, cantidad: num, cantidadStr: String(num) };
+          }
+          return l;
+        })
+        .filter((l) => l.cantidad > 0 || l.producto.vendido_por === "peso"), // don't auto-remove peso if 0, wait for blur
     );
+  }
+
+  function fijarCantidadManual(productoId: string, str: string) {
+    setCarrito((prev) =>
+      prev.map((l) => {
+        if (l.producto.id === productoId) {
+          const num = parseFloat(str) || 0;
+          return { ...l, cantidad: num, cantidadStr: str };
+        }
+        return l;
+      })
+    );
+  }
+
+  function limpiarLineaVacia() {
+    setCarrito((prev) => prev.filter((l) => l.cantidad > 0));
   }
 
   function eliminarLinea(productoId: string) {
@@ -276,7 +301,8 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
       nombre: l.producto.nombre,
       cantidad: l.cantidad,
       precioUnitario: l.producto.precio ?? 0,
-      importe: (l.producto.precio ?? 0) * l.cantidad,
+      importe: Math.round((l.producto.precio ?? 0) * l.cantidad),
+      vendidoPor: l.producto.vendido_por,
     }));
     const pagosTicket: PagoTicket[] = [
       { forma, monto: totalCentavos, recibido: pago.recibido ?? null, cambio: pagoTicket.cambio },
@@ -478,37 +504,60 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
               {carrito.map((l) => (
                 <li key={l.producto.id} className="flex items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{l.producto.nombre}</p>
+                    <p className="truncate text-sm font-medium">
+                      {l.producto.nombre}
+                      {l.producto.vendido_por === "peso" && (
+                        <span className="ml-2 mono text-[10px] text-muted-foreground uppercase">Granel</span>
+                      )}
+                    </p>
                     <p className="mono text-[11px] text-muted-foreground">
-                      {formatPeso(l.producto.precio)} c/u
+                      {formatPeso(l.producto.precio)} {l.producto.vendido_por === "peso" ? "x kg" : "c/u"}
                     </p>
                   </div>
 
                   {step === "carrito" ? (
                     <>
                       <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => cambiarCantidad(l.producto.id, -1)}
-                          aria-label="Quitar una pieza"
-                          className="flex size-11 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-accent"
-                        >
-                          <Minus className="size-4" />
-                        </button>
-                        <span className="mono w-7 text-center text-sm tabular-nums">
-                          {l.cantidad}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => cambiarCantidad(l.producto.id, 1)}
-                          aria-label="Agregar una pieza"
-                          className="flex size-11 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-accent"
-                        >
-                          <Plus className="size-4" />
-                        </button>
+                        {l.producto.vendido_por !== "peso" ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => cambiarCantidad(l.producto.id, -1)}
+                              aria-label="Quitar una pieza"
+                              className="flex size-11 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-accent"
+                            >
+                              <Minus className="size-4" />
+                            </button>
+                            <span className="mono w-7 text-center text-sm tabular-nums">
+                              {l.cantidad}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => cambiarCantidad(l.producto.id, 1)}
+                              aria-label="Agregar una pieza"
+                              className="flex size-11 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-accent"
+                            >
+                              <Plus className="size-4" />
+                            </button>
+                          </>
+                        ) : (
+                          <div className="flex items-center gap-1">
+                            <Input
+                              type="text"
+                              inputMode="decimal"
+                              value={l.cantidadStr}
+                              onChange={(e) => fijarCantidadManual(l.producto.id, e.target.value)}
+                              onBlur={limpiarLineaVacia}
+                              className="h-11 w-20 text-center font-mono text-sm"
+                              placeholder="kg"
+                              autoFocus
+                            />
+                            <span className="mono text-xs text-muted-foreground">kg</span>
+                          </div>
+                        )}
                       </div>
                       <span className="mono w-20 shrink-0 text-right text-sm font-medium tabular-nums">
-                        {formatPeso(l.producto.precio! * l.cantidad)}
+                        {formatPeso(Math.round(l.producto.precio! * l.cantidad))}
                       </span>
                       <button
                         type="button"
@@ -521,11 +570,11 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
                     </>
                   ) : (
                     <>
-                      <span className="mono w-10 shrink-0 text-center text-sm tabular-nums text-muted-foreground">
-                        × {l.cantidad}
+                      <span className="mono w-16 shrink-0 text-right text-sm tabular-nums text-muted-foreground">
+                        {l.producto.vendido_por === "peso" ? `${l.cantidad} kg` : `× ${l.cantidad}`}
                       </span>
                       <span className="mono w-20 shrink-0 text-right text-sm font-medium tabular-nums">
-                        {formatPeso(l.producto.precio! * l.cantidad)}
+                        {formatPeso(Math.round(l.producto.precio! * l.cantidad))}
                       </span>
                     </>
                   )}
@@ -771,7 +820,7 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
 
 function formatearTicketWhatsApp(ticket: TicketVenta): string {
   const lineas = ticket.lineas.map(
-    (l) => `${l.cantidad} x ${l.nombre} - ${formatPeso(l.importe)}`
+    (l) => `${l.vendidoPor === "peso" ? `${l.cantidad}kg` : l.cantidad} x ${l.nombre} - ${formatPeso(l.importe)}`
   ).join("\n");
 
   const fechaObj = new Date(ticket.fecha);

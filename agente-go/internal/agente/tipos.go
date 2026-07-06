@@ -36,6 +36,7 @@ type LineaTicket struct {
 	Cantidad       float64 // number en la app (permite fracciones: 0.5 kg, etc.)
 	PrecioUnitario int64   // centavos
 	Importe        int64   // centavos
+	VendidoPor     string  // "unidad" o "peso"
 }
 
 type PagoTicket struct {

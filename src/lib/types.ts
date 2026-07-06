@@ -35,6 +35,7 @@ export interface Producto {
   precio: number | null;       // centavos (entero exacto)
   costo: number | null;        // centavos
   activo: boolean;
+  vendido_por: "unidad" | "peso"; // Sprint 6
   existencia: number;          // Sprint 5 — solo se toca vía crear_venta()/ajustar_inventario()
   stock_minimo: number | null; // Sprint 5 — umbral de alerta, editable directo
   created_at: string;
