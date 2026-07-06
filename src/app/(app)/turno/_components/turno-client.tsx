@@ -3,14 +3,14 @@
 // de "no cobrar sin turno" vive en /cobro (ver cobro/page.tsx); esta
 // pantalla es donde el turno realmente abre y cierra.
 
-import { useState, useTransition } from "react";
+import { useState, useEffect, useTransition } from "react";
 import { ArrowLeft, Check, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { MoneyInput } from "@/components/ui/money-input";
 import { cn } from "@/lib/utils";
 import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
-import { abrirTurno, cerrarTurno, type ResumenTurno } from "@/lib/turno/actions";
+import { abrirTurno, cerrarTurno, turnoAbierto, resumenTurno, type ResumenTurno } from "@/lib/turno/actions";
 import type { FormaPago, Turno } from "@/lib/types";
 
 const FORMAS_LABEL: Record<FormaPago, string> = {
@@ -36,6 +36,37 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [turnoCerrado, setTurnoCerrado] = useState<Turno | null>(null);
   const [ventasSinTurnoCierre, setVentasSinTurnoCierre] = useState(0);
+
+  useEffect(() => {
+    async function refrescar() {
+      try {
+        const actual = await turnoAbierto();
+        if (actual) {
+          const res = await resumenTurno(actual);
+          setTurno(actual);
+          setResumen(res);
+          setStep("resumen");
+        } else {
+          // Si en la base de datos no hay turno abierto pero la UI está en el paso de resumen,
+          // nos regresamos al paso de abrir de forma automática.
+          if (step === "resumen") {
+            setTurno(null);
+            setResumen(null);
+            setStep("abrir");
+          }
+        }
+      } catch (e) {
+        console.error("Error al refrescar el estado del turno en focus:", e);
+      }
+    }
+
+    window.addEventListener("focus", refrescar);
+    refrescar();
+
+    return () => {
+      window.removeEventListener("focus", refrescar);
+    };
+  }, [step]);
 
   function handleAbrir() {
     const fondo = parsePeso(fondoStr);
