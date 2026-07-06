@@ -27,6 +27,9 @@ insert into public.producto (tenant_id, codigo_barras, nombre, precio) values
 insert into public.producto (tenant_id, codigo_barras, nombre, precio, existencia) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000001', 'Frijol 1kg', 3000, 100);
 
+insert into public.producto (tenant_id, codigo_barras, nombre, precio, existencia, vendido_por) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000002', 'Maíz a granel', 2500, 50, 'peso');
+
 -- venta de prueba por tenant (cajero_id NULL: no hay un perfil real en este
 -- fixture). Inserción directa como owner, sin pasar por crear_venta().
 -- idempotencia explícita (en vez de dejar el default gen_random_uuid()) para
@@ -74,9 +77,9 @@ begin
   select count(*) into v_tenants from public.tenant;
   assert v_tenants = 1, format('Tenant A debería ver solo su tenant, vio %s', v_tenants);
 
-  -- producto: Tenant A ve 3 propios (incluido el dedicado a Sprint 5), cero del B.
+  -- producto: Tenant A ve 4 propios (incluido el dedicado a Sprint 5 y el de peso), cero del B.
   select count(*) into v_prods from public.producto;
-  assert v_prods = 3, format('Tenant A debería ver 3 productos propios, vio %s', v_prods);
+  assert v_prods = 4, format('Tenant A debería ver 4 productos propios, vio %s', v_prods);
 
   select count(*) into v_prods_b from public.producto
    where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -401,10 +404,59 @@ begin
     format('una venta sin turno que la cubra debió quedar con turno_id null, quedó %s', v_venta.turno_id);
 end $$;
 
+-- ---- Sprint 6: crear_venta() valida cantidades según vendido_por -----------
+do $$
+declare
+  v_prod_unidad uuid;
+  v_prod_peso   uuid;
+  v_venta       public.venta;
+begin
+  select id into v_prod_unidad from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000001';
+  
+  select id into v_prod_peso from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000002';
+
+  -- 1. Positiva: crear_venta permite cantidad decimal para producto por peso
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod_peso, 'cantidad', 1.25)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3125, 'recibido', 3125)),
+    'dddddddd-dddd-dddd-dddd-ddddddddddd6'::uuid
+  ) into v_venta;
+  assert v_venta.total = 3125, 'la venta de maíz debió cobrar 3125 (2500 * 1.25)';
+
+  -- 2. Negativa: crear_venta rechaza cantidad decimal para producto por unidad
+  begin
+    select * from public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod_unidad, 'cantidad', 1.5)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 4500, 'recibido', 4500)),
+      'dddddddd-dddd-dddd-dddd-ddddddddddd7'::uuid
+    ) into v_venta;
+    raise exception 'FUGA: crear_venta permitió decimales para un producto vendido por unidad';
+  exception
+    when raise_exception then null; -- esperado
+  end;
+
+  -- 3. Negativa: crear_venta rechaza peso excesivo
+  begin
+    select * from public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod_peso, 'cantidad', 1500)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3750000, 'recibido', 3750000)),
+      'dddddddd-dddd-dddd-dddd-ddddddddddd8'::uuid
+    ) into v_venta;
+    raise exception 'FUGA: crear_venta permitió un peso mayor a 999.999 kg';
+  exception
+    when raise_exception then null; -- esperado
+  end;
+end $$;
+
 -- ---- cerrar_turno(): el corte cuadra con lo cobrado ------------------------
 -- (Sprint 5, criterio de aceptación del backlog). fondo_inicial=50000 +
 -- efectivo cobrado dentro del turno (15000, la venta de 5 unidades de arriba
--- — la venta "sin turno" de 3000 NO debe contarse aquí) = 65000 esperado.
+-- + 3125 de la venta por peso = 18125 cobrado) = 68125 esperado.
 do $$
 declare
   v_turno_id uuid;
@@ -413,15 +465,15 @@ begin
   select id into v_turno_id from public.turno
    where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and estado = 'abierto';
 
-  select * from public.cerrar_turno(v_turno_id, 65000) into v_cerrado;
+  select * from public.cerrar_turno(v_turno_id, 68125) into v_cerrado;
 
   assert v_cerrado.estado = 'cerrado', 'cerrar_turno() debió dejar el turno en estado cerrado';
-  assert v_cerrado.efectivo_esperado = 65000,
-    format('efectivo_esperado debió ser 65000 (fondo 50000 + 15000 cobrado), fue %s', v_cerrado.efectivo_esperado);
+  assert v_cerrado.efectivo_esperado = 68125,
+    format('efectivo_esperado debió ser 68125 (fondo 50000 + 18125 cobrado), fue %s', v_cerrado.efectivo_esperado);
   assert v_cerrado.diferencia = 0,
     format('diferencia debió ser 0 (conteo=esperado), fue %s', v_cerrado.diferencia);
-  assert (v_cerrado.totales_forma_pago ->> 'efectivo')::integer = 15000,
-    format('totales_forma_pago.efectivo debió ser 15000, fue %s', v_cerrado.totales_forma_pago ->> 'efectivo');
+  assert (v_cerrado.totales_forma_pago ->> 'efectivo')::integer = 18125,
+    format('totales_forma_pago.efectivo debió ser 18125, fue %s', v_cerrado.totales_forma_pago ->> 'efectivo');
 end $$;
 
 -- ---- Como usuario del TENANT B ---------------------------------------------

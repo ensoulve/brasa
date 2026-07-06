@@ -55,6 +55,7 @@ export type NuevoProductoInput = {
   presentacion?: string;
   categoria?: string;
   unidad_venta?: string;
+  vendido_por?: "unidad" | "peso"; // Sprint 6
   precio?: number | null;   // centavos
   costo?: number | null;
   stock_minimo?: number | null; // Sprint 5 — umbral de alerta, no es inventario de verdad
@@ -80,6 +81,7 @@ export async function crearProducto(input: NuevoProductoInput): Promise<Producto
       presentacion:  input.presentacion?.trim() ?? null,
       categoria:     input.categoria?.trim() ?? null,
       unidad_venta:  input.unidad_venta ?? "pieza",
+      vendido_por:   input.vendido_por ?? "unidad",
       precio:        input.precio ?? null,
       costo:         input.costo ?? null,
       stock_minimo:  input.stock_minimo ?? null,
@@ -102,7 +104,7 @@ export async function crearProducto(input: NuevoProductoInput): Promise<Producto
 // omisión en el código, a propósito (dos capas). Solo crear_venta()/
 // ajustar_inventario() (SECURITY DEFINER) la tocan.
 export type ActualizarProductoInput = Partial<
-  Pick<Producto, "nombre" | "marca" | "presentacion" | "categoria" | "unidad_venta" | "precio" | "costo" | "activo" | "stock_minimo">
+  Pick<Producto, "nombre" | "marca" | "presentacion" | "categoria" | "unidad_venta" | "vendido_por" | "precio" | "costo" | "activo" | "stock_minimo">
 >;
 
 export async function actualizarProducto(
@@ -118,6 +120,7 @@ export async function actualizarProducto(
   if (input.presentacion !== undefined) patch.presentacion = input.presentacion?.trim() ?? null;
   if (input.categoria !== undefined)    patch.categoria    = input.categoria?.trim() ?? null;
   if (input.unidad_venta !== undefined) patch.unidad_venta = input.unidad_venta;
+  if (input.vendido_por !== undefined)  patch.vendido_por  = input.vendido_por;
   if (input.precio !== undefined)       patch.precio       = input.precio;
   if (input.costo !== undefined)        patch.costo        = input.costo;
   if (input.activo !== undefined)       patch.activo       = input.activo;
