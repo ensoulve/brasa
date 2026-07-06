@@ -54,12 +54,20 @@ type ConfigAgente struct {
 // agente Node: una config vieja sin `transporte` cae a "red".
 func ConfigDefecto() ConfigAgente {
 	return ConfigAgente{
-		Puerto:             9430,
-		Transporte:         TransporteRed,
-		Impresora:          ConfigImpresora{IP: "192.168.1.50", Puerto: 9100},
-		ImpresoraUsb:       "",
-		OrigenesPermitidos: []string{"http://localhost:3000"},
-		Token:              TokenDeEjemplo,
+		Puerto:       9430,
+		Transporte:   TransporteRed,
+		Impresora:    ConfigImpresora{IP: "192.168.1.50", Puerto: 9100},
+		ImpresoraUsb: "",
+		// Un .exe recién descargado (sin config.json) debe poder emparejar contra
+		// producción sin depender solo de la regla de sufijo del servidor: por eso
+		// el dominio real (brasa.ensoulve.com) va explícito aquí, junto a los
+		// orígenes de dev.
+		OrigenesPermitidos: []string{
+			"http://localhost:3000",
+			"http://localhost:3001",
+			"https://brasa.ensoulve.com",
+		},
+		Token: TokenDeEjemplo,
 	}
 }
 

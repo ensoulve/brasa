@@ -11,10 +11,14 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Corre en todas las rutas salvo estáticos, imágenes, y el shell de la PWA
+  // Corre en todas las rutas salvo estáticos, imágenes, el shell de la PWA
   // (sw.js/manifest.json deben poder cargar sin depender de una sesión en
-  // vivo — es justo lo que necesita el modo offline, Sprint 4 · E3).
+  // vivo — es justo lo que necesita el modo offline, Sprint 4 · E3), y las
+  // descargas públicas del agente (`/descargas/*.exe`): son binarios estáticos
+  // que cualquiera debe poder bajar sin sesión — pasarlos por el guardia de
+  // auth los redirigía a /login (rompía la descarga) y colaba un auth.getUser()
+  // extra por descarga.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.json|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.json|descargas|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };
