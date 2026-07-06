@@ -39,7 +39,7 @@ SolidCompression=yes
 ; Necesita admin para escribir en Program Files y registrar el servicio.
 PrivilegesRequired=admin
 ; En Windows de 64 bits instala en modo 64-bit (Program Files real, no el (x86)).
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
 
 [Languages]
