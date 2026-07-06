@@ -43,3 +43,73 @@ export async function imprimirEnAgente(ticket: TicketVenta, config: ConfigAgente
     throw new Error(cuerpo?.error ?? `El agente respondió ${res.status}.`);
   }
 }
+
+// ---- Emparejamiento y configuración de un clic (Configuración) ----
+// El agente las expone en loopback; el navegador manda el Origin de la app
+// automáticamente (POST cross-origin) — el agente exige que esté en su lista de
+// origenesPermitidos, así una página ajena no puede emparejar ni configurar.
+
+const TIMEOUT_SETUP_MS = 4_000;
+
+async function leerError(res: Response): Promise<string> {
+  const cuerpo = (await res.json().catch(() => null)) as { error?: string } | null;
+  return cuerpo?.error ?? `El agente respondió ${res.status}.`;
+}
+
+/**
+ * Fija el token compartido en el agente (POST /emparejar). El agente lo guarda
+ * en su config.json. No requiere token previo (lo está estableciendo), pero sí
+ * que la petición venga de un Origin permitido — de eso se encarga el navegador.
+ */
+export async function emparejarAgente(config: ConfigAgenteLocal, token: string): Promise<void> {
+  const res = await fetch(urlAgente(config, "/emparejar"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token }),
+    signal: AbortSignal.timeout(TIMEOUT_SETUP_MS),
+  });
+  if (!res.ok) throw new Error(await leerError(res));
+}
+
+export type EstadoImpresoras =
+  | { estado: "ok"; impresoras: string[] }
+  | { estado: "sin-emparejar" } // 401: el agente está, pero el token no autoriza
+  | { estado: "error"; mensaje: string };
+
+/**
+ * Lista las impresoras instaladas del SO (GET /impresoras). Distingue el 401
+ * (agente sin emparejar / token equivocado) del resto, para que la UI sepa si
+ * ofrecer "Conectar" o mostrar la lista.
+ */
+export async function listarImpresoras(config: ConfigAgenteLocal): Promise<EstadoImpresoras> {
+  try {
+    const res = await fetch(urlAgente(config, "/impresoras"), {
+      method: "GET",
+      headers: { "x-agente-token": config.token },
+      signal: AbortSignal.timeout(TIMEOUT_SETUP_MS),
+    });
+    if (res.status === 401) return { estado: "sin-emparejar" };
+    if (!res.ok) return { estado: "error", mensaje: await leerError(res) };
+    const cuerpo = (await res.json()) as { impresoras?: string[] };
+    return { estado: "ok", impresoras: Array.isArray(cuerpo.impresoras) ? cuerpo.impresoras : [] };
+  } catch {
+    return { estado: "error", mensaje: "No se pudo consultar el agente." };
+  }
+}
+
+export interface ConfigurarBody {
+  transporte: "red" | "usb";
+  impresoraUsb?: string;
+  impresora?: { ip: string; puerto?: number };
+}
+
+/** Elige transporte/impresora en el agente (POST /configurar). Exige token. */
+export async function configurarAgente(config: ConfigAgenteLocal, body: ConfigurarBody): Promise<void> {
+  const res = await fetch(urlAgente(config, "/configurar"), {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-agente-token": config.token },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_SETUP_MS),
+  });
+  if (!res.ok) throw new Error(await leerError(res));
+}

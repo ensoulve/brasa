@@ -1,55 +1,34 @@
 "use client";
-// Indicador + ajustes mínimos del agente de impresión local (Sprint 6 ·
-// impresión, paso 4). Pastilla chica: verde "Agente conectado" (imprime
-// silencioso) o gris "Impresión por navegador" (cae al fallback de hoy).
-// Clic abre un panel mínimo para capturar puerto/token por dispositivo
-// (localStorage) + "Probar conexión" — la UI completa de setup (autodetección,
-// instalador) es un paso posterior, ver Arquitectura_de_Impresion.md §5.
+// Indicador de estado del agente de impresión (pastilla en el header de /cobro).
+// Verde "Agente conectado" (imprime silencioso) o gris "Impresión por navegador"
+// (fallback). El SETUP (conectar/emparejar/elegir impresora) ya NO se hace aquí:
+// vive en Configuración → Impresora (un clic). Esta pastilla solo informa y deja
+// re-comprobar la conexión. Ver docs/03-tecnico/Arquitectura_de_Impresion.md §5.
 
 import { useState } from "react";
-import { Printer, X } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { Printer, X, RotateCw } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ConfigAgenteLocal } from "@/lib/impresion/agente-config";
 
 interface Props {
   conectado: boolean | null;
-  config: ConfigAgenteLocal;
-  onGuardar: (config: ConfigAgenteLocal) => void;
   onProbar: () => void;
 }
 
-export function AgenteImpresionIndicador({ conectado, config, onGuardar, onProbar }: Props) {
+export function AgenteImpresionIndicador({ conectado, onProbar }: Props) {
   const [abierto, setAbierto] = useState(false);
-  const [puertoStr, setPuertoStr] = useState(String(config.puerto));
-  const [token, setToken] = useState(config.token);
-
-  function abrir() {
-    // Recarga los campos con la config vigente cada vez que se abre — si se
-    // guardó desde otra pestaña, no queda mostrando datos viejos.
-    setPuertoStr(String(config.puerto));
-    setToken(config.token);
-    setAbierto(true);
-  }
-
-  function guardar() {
-    const puerto = Number(puertoStr);
-    if (!Number.isInteger(puerto) || puerto <= 0) return;
-    onGuardar({ puerto, token });
-  }
 
   return (
     <div className="relative">
       <button
         type="button"
-        onClick={abierto ? () => setAbierto(false) : abrir}
+        onClick={() => setAbierto((v) => !v)}
         className={cn(
           "mono flex h-11 items-center gap-1.5 rounded-full border px-3 text-[11px] transition-colors",
           conectado === true
             ? "border-success/40 bg-success/10 text-success"
             : "border-border text-muted-foreground hover:bg-accent",
         )}
-        title="Ajustes de impresión"
+        title="Estado de impresión"
       >
         <Printer className="size-3.5" />
         {conectado === true
@@ -66,69 +45,43 @@ export function AgenteImpresionIndicador({ conectado, config, onGuardar, onProba
             <button
               type="button"
               onClick={() => setAbierto(false)}
-              aria-label="Cerrar ajustes de impresión"
+              aria-label="Cerrar"
               className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent"
             >
               <X className="size-3.5" />
             </button>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-              Puerto
-              <Input
-                value={puertoStr}
-                onChange={(e) => setPuertoStr(e.target.value)}
-                inputMode="numeric"
-                placeholder="9430"
-                className="h-11 font-mono text-sm"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-              Token
-              <Input
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                type="password"
-                autoComplete="off"
-                className="h-11 font-mono text-sm"
-              />
-            </label>
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={guardar}
-                className="h-11 flex-1 rounded-md bg-primary text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-              >
-                Guardar
-              </button>
-              <button
-                type="button"
-                onClick={onProbar}
-                className="h-11 flex-1 rounded-md border border-border text-xs text-muted-foreground transition-colors hover:bg-accent"
-              >
-                Probar conexión
-              </button>
-            </div>
-
-            <p
-              className={cn(
-                "mono text-[11px]",
-                conectado === true
-                  ? "text-success"
-                  : conectado === false
-                    ? "text-destructive"
-                    : "text-muted-foreground",
-              )}
-            >
-              {conectado === true
-                ? "Conectado — imprime silencioso"
+          <p
+            className={cn(
+              "mono mb-2 text-[11px]",
+              conectado === true
+                ? "text-success"
                 : conectado === false
-                  ? "Sin conexión — imprime por el navegador"
-                  : "Comprobando…"}
-            </p>
-          </div>
+                  ? "text-muted-foreground"
+                  : "text-muted-foreground",
+            )}
+          >
+            {conectado === true
+              ? "Conectado — imprime silencioso (con corte y cajón)."
+              : conectado === false
+                ? "Sin agente — imprime por el navegador."
+                : "Comprobando…"}
+          </p>
+
+          <p className="mb-2 text-[11px] text-muted-foreground">
+            Para conectar o cambiar la impresora, ve a{" "}
+            <span className="text-foreground">Configuración → Impresora</span>.
+          </p>
+
+          <button
+            type="button"
+            onClick={onProbar}
+            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-border text-xs text-muted-foreground transition-colors hover:bg-accent"
+          >
+            <RotateCw className="size-3.5" />
+            Probar de nuevo
+          </button>
         </div>
       )}
     </div>

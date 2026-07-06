@@ -1,56 +1,126 @@
 // Punto de entrada del agente de impresión ENSOULVE (Go).
 //
-// Carga la config (de config.json JUNTO AL .exe, ver internal/agente/config.go)
-// y levanta el servidor HTTP escuchando SOLO en loopback (127.0.0.1) — nunca en
-// la IP de la LAN, esa es la clave de seguridad (Arquitectura_de_Impresion.md
-// §3.5). Contrato HTTP idéntico al agente Node, así que la app no cambia.
+// Modos de ejecución:
+//   - Sin subcomando (doble-clic / dev): detecta con svc.IsWindowsService().
+//     Si lo lanzó el Administrador de Servicios de Windows -> corre como SERVICIO;
+//     si no -> corre en CONSOLA (banner + Ctrl+C), como el paso 5a.
+//   - Subcomandos para el instalador / administración:
+//       agente.exe install     registra el servicio (auto-arranque)
+//       agente.exe uninstall    detiene y elimina el servicio
+//       agente.exe start        inicia el servicio
+//       agente.exe stop         detiene el servicio
+//       agente.exe run          corre en el contexto actual (lo usa el SCM)
+//
+// En cualquier caso escucha SOLO en loopback (127.0.0.1) — nunca en la IP de la
+// LAN (Arquitectura_de_Impresion.md §3.5). Contrato HTTP idéntico entre consola y
+// servicio (mismo código de arranque, ver internal/agente/arranque.go).
 package main
 
 import (
 	"fmt"
 	"log"
-	"net"
-	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/ensoulve/brasa/agente-go/internal/agente"
 )
 
+const (
+	nombreServicio      = "ENSOULVEAgente"
+	descripcionServicio = "ENSOULVE Agente de Impresión"
+)
+
 func main() {
-	cfg, err := agente.CargarConfig("")
+	if len(os.Args) > 1 {
+		switch strings.ToLower(os.Args[1]) {
+		case "install", "instalar":
+			terminarSi("instalar servicio", instalarServicio())
+		case "uninstall", "remove", "desinstalar":
+			terminarSi("desinstalar servicio", desinstalarServicio())
+		case "start", "iniciar":
+			terminarSi("iniciar servicio", iniciarServicio())
+		case "stop", "detener":
+			terminarSi("detener servicio", detenerServicio())
+		case "run", "correr":
+			arrancar()
+		case "help", "-h", "--help", "/?":
+			imprimirUso(os.Stdout)
+		default:
+			fmt.Fprintf(os.Stderr, "Subcomando desconocido: %s\n\n", os.Args[1])
+			imprimirUso(os.Stderr)
+			os.Exit(2)
+		}
+		return
+	}
+	// Sin subcomando: detecta servicio vs consola.
+	arrancar()
+}
+
+// arrancar decide entre modo servicio (lo lanzó el SCM) y modo consola (dev).
+func arrancar() {
+	esServicio, err := corriendoComoServicio()
+	if err != nil {
+		log.Fatalf("agente: no se pudo determinar el contexto de ejecución: %v", err)
+	}
+	if esServicio {
+		if err := correrComoServicio(); err != nil {
+			log.Fatalf("agente (servicio): %v", err)
+		}
+		return
+	}
+	correrEnConsola()
+}
+
+// correrEnConsola arma el servidor y bloquea sirviendo (modo dev/portable).
+func correrEnConsola() {
+	arr, err := agente.Preparar()
 	if err != nil {
 		log.Fatalf("agente: %v", err)
 	}
 
-	srv := agente.NuevoServidor(cfg, nil)
-
-	// El bind a "127.0.0.1" es la clave de seguridad: el agente NO escucha en la
-	// IP de la LAN, solo en loopback.
-	direccion := net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.Puerto))
-	ln, err := net.Listen("tcp", direccion)
-	if err != nil {
-		log.Fatalf("agente: no se pudo escuchar en %s: %v", direccion, err)
-	}
-
-	// Banner de arranque (sin timestamp, como el console.log del agente Node).
-	fmt.Printf("Agente de impresión ENSOULVE escuchando en http://127.0.0.1:%d (solo loopback)\n", cfg.Puerto)
-	if cfg.Transporte == agente.TransporteUsb {
-		nombre := cfg.ImpresoraUsb
+	fmt.Printf("Agente de impresión ENSOULVE escuchando en http://127.0.0.1:%d (solo loopback)\n", arr.Config.Puerto)
+	if arr.Config.Transporte == agente.TransporteUsb {
+		nombre := arr.Config.ImpresoraUsb
 		if nombre == "" {
 			nombre = "(sin configurar)"
 		}
 		fmt.Printf("  Transporte: USB (spooler RAW) -> impresora \"%s\"\n", nombre)
 	} else {
-		fmt.Printf("  Transporte: red -> %s:%d\n", cfg.Impresora.IP, cfg.Impresora.Puerto)
+		fmt.Printf("  Transporte: red -> %s:%d\n", arr.Config.Impresora.IP, arr.Config.Impresora.Puerto)
 	}
-	fmt.Printf("  Orígenes permitidos: %s\n", strings.Join(cfg.OrigenesPermitidos, ", "))
-	if cfg.Token == agente.TokenDeEjemplo {
-		fmt.Println("  ! Estás usando el token de ejemplo. Cámbialo en config.json antes de producción.")
+	fmt.Printf("  Orígenes permitidos: %s\n", strings.Join(arr.Config.OrigenesPermitidos, ", "))
+	fmt.Printf("  Config: %s\n", arr.RutaConfig)
+	if arr.Config.Token == "" {
+		fmt.Println("  ! Sin emparejar todavía: conéctalo desde la app (Configuración → Conectar impresora).")
+	} else if arr.Config.Token == agente.TokenDeEjemplo {
+		fmt.Println("  ! Estás usando el token de ejemplo. Empareja desde la app o cámbialo en config.json.")
 	}
 
-	servidor := &http.Server{Handler: srv}
-	if err := servidor.Serve(ln); err != nil {
+	if err := arr.Servidor.Serve(arr.Listener); err != nil {
 		log.Fatalf("agente: %v", err)
 	}
+}
+
+func terminarSi(accion string, err error) {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "agente: %s: %v\n", accion, err)
+		os.Exit(1)
+	}
+	fmt.Printf("agente: %s: OK\n", accion)
+}
+
+func imprimirUso(w *os.File) {
+	fmt.Fprint(w, `Agente de impresión ENSOULVE
+
+Uso:
+  agente.exe                 corre (servicio si lo lanzó Windows, consola si no)
+  agente.exe run             igual que arriba (lo usa el Administrador de Servicios)
+  agente.exe install         registra el servicio de Windows (auto-arranque)  [requiere Administrador]
+  agente.exe uninstall       detiene y elimina el servicio                    [requiere Administrador]
+  agente.exe start           inicia el servicio                               [requiere Administrador]
+  agente.exe stop            detiene el servicio                              [requiere Administrador]
+  agente.exe help            muestra esta ayuda
+
+Config: %ProgramData%\ENSOULVE\agente\config.json (servicio) o config.json junto al .exe (portable).
+`)
 }

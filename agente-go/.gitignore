@@ -3,6 +3,11 @@
 *.exe
 /dist/
 
+# El instalador de Inno Setup también es un artefacto (se compila con ISCC a
+# partir de instalador/agente.iss, que sí está versionado).
+/instalador/Output/
+
 # config.json trae el token real por instalación -> fuera de git.
-# (config.example.json sí se commitea, es la plantilla sin secretos.)
+# (config.example.json y instalador/config.default.json sí se commitean: son
+# plantillas sin secretos — token vacío.)
 config.json

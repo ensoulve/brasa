@@ -4,6 +4,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -44,15 +45,27 @@ func zonaFija() *time.Location { return time.FixedZone("MST", -7*3600) }
 // impresora dada (nil = la real). Devuelve la base URL y una función de cierre.
 func levantar(t *testing.T, cfg ConfigAgente, imp Impresora) (string, func()) {
 	t.Helper()
-	srv := NuevoServidor(cfg, imp)
+	base, _, cerrar := levantarConRuta(t, cfg, imp)
+	return base, cerrar
+}
+
+// levantarConRuta es como levantar pero además siembra un config.json temporal y
+// devuelve su ruta, para las pruebas de /emparejar y /configurar (que persisten).
+func levantarConRuta(t *testing.T, cfg ConfigAgente, imp Impresora) (base, ruta string, cerrar func()) {
+	t.Helper()
+	ruta = filepath.Join(t.TempDir(), "config.json")
+	if err := GuardarConfig(ruta, cfg); err != nil {
+		t.Fatalf("no se pudo sembrar el config: %v", err)
+	}
+	srv := NuevoServidor(cfg, imp, ruta)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("no se pudo escuchar: %v", err)
 	}
 	httpSrv := &http.Server{Handler: srv}
 	go func() { _ = httpSrv.Serve(ln) }()
-	base := "http://" + ln.Addr().String()
-	return base, func() { _ = httpSrv.Close() }
+	base = "http://" + ln.Addr().String()
+	return base, ruta, func() { _ = httpSrv.Close() }
 }
 
 // pedir hace una petición HTTP y devuelve el código y el cuerpo.
