@@ -1,0 +1,74 @@
+name: Respaldo de Base de Datos y Mantenimiento
+
+on:
+  schedule:
+    # Corre cada hora en punto (UTC)
+    - cron: '0 * * * *'
+  workflow_dispatch:
+    # Permite disparar de forma manual desde la pestaña Actions de GitHub
+
+jobs:
+  backup:
+    name: Respaldar Supabase en Cloudflare R2
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Instalar postgresql-client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Generar Respaldo con pg_dump
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "Error: SUPABASE_DB_URL no está definido en los secrets de GitHub."
+            exit 1
+          fi
+          
+          # Crear directorio temporal para el dump
+          mkdir -p tmp
+          
+          # Generar el timestamp
+          TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+          FILE_NAME="brasa_prod_${TIMESTAMP}.sql.gz"
+          
+          echo "Generando pg_dump..."
+          # pg_dump usando la cadena directa de conexión, omitiendo owners/privilegios que chocarían al restaurar
+          pg_dump "$SUPABASE_DB_URL" --no-owner --no-acl | gzip > "tmp/${FILE_NAME}"
+          
+          echo "✓ Respaldo generado localmente como tmp/${FILE_NAME}"
+          
+          # Guardar el nombre en el environment para pasos posteriores
+          echo "BACKUP_FILE_NAME=${FILE_NAME}" >> $GITHUB_ENV
+
+      - name: Configurar AWS CLI para Cloudflare R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          aws configure set aws_access_key_id "$AWS_ACCESS_KEY_ID"
+          aws configure set aws_secret_access_key "$AWS_SECRET_ACCESS_KEY"
+          aws configure set default.region auto
+
+      - name: Subir Respaldo a Cloudflare R2
+        env:
+          R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+        run: |
+          if [ -z "$R2_ENDPOINT_URL" ] || [ -z "$R2_BUCKET_NAME" ]; then
+            echo "Error: R2_ENDPOINT_URL o R2_BUCKET_NAME no están definidos en los secrets de GitHub."
+            exit 1
+          fi
+          
+          LOCAL_PATH="tmp/${BACKUP_FILE_NAME}"
+          R2_PATH="s3://${R2_BUCKET_NAME}/respaldos/${BACKUP_FILE_NAME}"
+          
+          echo "Subiendo a R2 (${R2_PATH})..."
+          aws s3 cp "$LOCAL_PATH" "$R2_PATH" --endpoint-url "$R2_ENDPOINT_URL"
+          
+          echo "✓ Subida exitosa."
