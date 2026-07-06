@@ -21,6 +21,7 @@ export interface LineaTicket {
   cantidad: number;
   precioUnitario: number; // centavos
   importe: number;        // centavos
+  vendidoPor?: "unidad" | "peso";
 }
 
 export interface PagoTicket {

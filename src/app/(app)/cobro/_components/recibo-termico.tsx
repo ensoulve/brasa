@@ -106,7 +106,7 @@ export function ReciboTermico({ ticket }: Props) {
             {ticket.lineas.map((l, i) => (
               <Fila
                 key={i}
-                izq={`${l.cantidad}  ${l.nombre}`}
+                izq={`${l.cantidad}${l.vendidoPor === "peso" ? "kg" : ""}  ${l.nombre}`}
                 der={formatPeso(l.importe)}
               />
             ))}

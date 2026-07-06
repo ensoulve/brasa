@@ -103,7 +103,8 @@ func validarLinea(v interface{}, i int) (LineaTicket, error) {
 	if err != nil {
 		return LineaTicket{}, err
 	}
-	return LineaTicket{Nombre: nombre, Cantidad: cantidad, PrecioUnitario: precio, Importe: importe}, nil
+	vendidoPor, _ := m["vendidoPor"].(string)
+	return LineaTicket{Nombre: nombre, Cantidad: cantidad, PrecioUnitario: precio, Importe: importe, VendidoPor: vendidoPor}, nil
 }
 
 func validarPago(v interface{}, i int) (PagoTicket, error) {

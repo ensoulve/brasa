@@ -424,7 +424,14 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                     </td>
                     {/* Nombre */}
                     <td className="cat-td cat-col-nombre px-3 py-2.5 font-medium">
-                      {p.nombre}
+                      <div className="flex items-center gap-2">
+                        {p.nombre}
+                        {p.vendido_por === "peso" && (
+                          <span className="mono rounded border border-border bg-accent/30 px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground uppercase tracking-wider">
+                            Granel
+                          </span>
+                        )}
+                      </div>
                     </td>
                     {/* Marca */}
                     <td className="cat-td cat-col-marca px-3 py-2.5 text-muted-foreground">
