@@ -87,16 +87,20 @@ Detalle: [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
 4. ✅ **Sprint 4 (Offline + sincronización) — TERMINADO, mergeado y EN VIVO.** [PR #3](https://github.com/ensoulve/brasa/pull/3) mergeado y deploy verificado contra el sitio real. PWA + IndexedDB, cola de sincronización con folios locales, indicador de modo offline, idempotencia + preservación de marca de tiempo en `crear_venta()`.
 5. ✅ **Sprint 5 (Turnos, corte de caja e inventario) — TERMINADO, MERGEADO y EN VIVO** ([PR #4](https://github.com/ensoulve/brasa/pull/4)). Turnos + corte + inventario con candado `SECURITY DEFINER`, `crear_venta()` nunca bloquea por falta de turno (decisión de diseño clave, ver arriba).
 6. ✅ **Revisión de código del Sprint 5 + candado del default ACL — TERMINADO y EN VIVO** (PR #4 con 6 arreglos; [PR #5](https://github.com/ensoulve/brasa/pull/5) el ACL de raíz). Cerrado el hueco de INSERT en `producto`, `stock_minimo=0` válido, responsive/touch-targets, corte solo `cobradas`, y `ALTER DEFAULT PRIVILEGES` para tablas futuras.
-7. 🔨 **Sprint 6 (muy avanzado) — Panel del dueño + impresión.**
-   - ✅ **Panel del dueño — MERGEADO** ([PR #9](https://github.com/ensoulve/brasa/pull/9)): `/panel` solo dueño-admin, ventas de hoy (zona horaria de la tienda) + corte del turno en curso, auto-refresh.
-   - 🔨 **Impresión — pasos 1-4 MERGEADOS** (PRs #10-#13). Agente Node en loopback, ESC-POS por red (TCP:9100) y USB (spooler RAW, sin dependencias nativas), app cableada con fallback por navegador, 19 pruebas en verde. **Sigue el paso 5: empaquetar el agente en un `.exe` de Windows de doble-clic** (solo el empaquetado; el instalador/servicio de auto-arranque completo queda para después) — **prompt para Code preparado** (Sonnet 5 · Extra: Node SEA vs pkg → el que produzca un `.exe` que de verdad funcione; `config.json` junto al `.exe`; verificar el `.exe` real corriendo `/salud`, `/impresoras`, `/imprimir`). Falta de Jesús: **prueba física** con impresora real (foto de la etiqueta para saber USB o red).
-   - **Ticket por WhatsApp** (opcional) — al final del sprint.
-8. **Deuda menor (sin bloquear):** ✅ limpieza (regex de barras, input de dinero, error banner) resuelta en [PR #6](https://github.com/ensoulve/brasa/pull/6); ✅ service worker solo en prod en [PR #7](https://github.com/ensoulve/brasa/pull/7). Sigue abierto: 2 casos borde (contador "ventas sin turno" stale entre pestañas, carrera de `abrir_turno`) y el **`ChunkLoadError` de `npm run preview` en Windows** (pre-existente, no bloquea — los deploys reales sí funcionan; investigar con calma).
-9. **Afinar precios** de Negocio/Completo con Jesús — sigue abierto, sin fecha.
+7. ✅ **Sprint 6 — Panel del dueño + impresión + WhatsApp — TERMINADO, MERGEADO y EN VIVO** ([PR #9](https://github.com/ensoulve/brasa/pull/9), [PR #17](https://github.com/ensoulve/brasa/pull/17) y [PR #18](https://github.com/ensoulve/brasa/pull/18)).
+   - **Panel del dueño**: `/panel` en vivo para dueño-admin con auto-refresh y ventas del día local.
+   - **Impresión silenciosa**: Agente compilado en Go como servicio de Windows nativo (`ensoulve-agente-impresion-setup.exe` en `/descargas/`) con auto-emparejamiento y ancho de papel configurable (58 mm/80 mm) en la app y el agente.
+   - **Ticket por WhatsApp**: Implementado al cobrar con validación a 10 dígitos y mensaje bonito formateado en Markdown.
+8. ✅ **Sprint 7 — Respaldo offsite + observabilidad — TERMINADO y EN VIVO** ([commit `abe38f2` y `c9c7bee`](https://github.com/ensoulve/brasa/commit/c9c7bee)).
+   - **`pg_dump` horario**: Workflow `.github/workflows/respaldo.yml` programado cada hora para realizar respaldo de base de datos a Cloudflare R2 ($0) con retención de 30 días automática.
+   - **Conectividad IPv4 robusta**: Mitigado el bloqueo de IPv6 en runners de Actions mediante el Session Pooler (puerto 5432) de Supabase.
+   - **Ruta de pg_dump 17**: Forzado el uso del cliente PostgreSQL-17 a través de su ruta absoluta en Ubuntu para evadir conflictos de versión con el motor Supabase.
+   - **Ping anti-pausa**: La misma consulta horaria del dump evita que Supabase pause el plan gratuito por inactividad.
+9. **Deuda menor (sin bloquear):** ✅ limpieza de campos e inputs en PR #6; ✅ desinstalación y limpieza de Service Worker en dev en PR #7; ✅ bypass de standalone preview local en Windows con build `--webpack` (ver PRD/AGENTS.md). Abierto: 2 casos borde (carrera de `abrir_turno` y contador stale entre pestañas).
 
-> **Levantamiento (28-jun) ya resuelto:** IVA **incluido**; catálogo **1000+ productos** exportable (lo importamos nosotros); impresora **por cable** (probablemente USB, preparado para red también); **CFDI fuera** del piloto (prefiere portal SAT); internet **estable**. Detalle en [PRD_Vertical_Comercio.md](../02-producto/PRD_Vertical_Comercio.md) §7.
+> **Levantamiento (28-jun) ya resuelto:** IVA **incluido**; catálogo **1000+ productos** exportable (lo importamos nosotros); impresora **por cable** (USB eQual IT-002 de 58 mm, compatible con el puente de Go); **CFDI fuera** del piloto (prefiere portal SAT); internet **estable**. Detalle en [PRD_Vertical_Comercio.md](../02-producto/PRD_Vertical_Comercio.md) §7.
 
-**Foco vigente:** construir el **vertical Comercio** para el **negocio del papá** (cliente real + piloto). **Lalo's/Restaurante** queda **documentado y vigente como meta comercial**, pero **se construye después**.
+**Foco vigente:** Realizar la **prueba física de impresión** en la tienda del papá usando la PC Windows 7 con Firefox ESR e impresora USB. Una vez validada, el piloto estará en operación total. El vertical Restaurante queda documentado y se construirá después.
 
 ---
 

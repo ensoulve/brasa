@@ -12,6 +12,9 @@ Para cumplir con el requisito de confiabilidad "no se pierde la información" en
 - **Proceso**: Un workflow de GitHub Actions (`.github/workflows/respaldo.yml`) ejecuta `pg_dump` con compresión `gzip` y lo sube de forma directa y cifrada a R2 usando su API compatible con S3.
 - **Formato de archivo**: `respaldos/brasa_prod_YYYYMMDD_HHMMSS.sql.gz`
 
+### Versión del Motor PostgreSQL (v17)
+Dado que el servidor de producción de Supabase corre en **PostgreSQL 17.6**, el script de respaldo requiere usar la misma versión de la herramienta de volcado. Para evitar conflictos con el cliente de Postgres v16 que viene preinstalado por defecto en la máquina de GitHub Actions (lo que causaría el error `aborting because of server version mismatch`), el workflow agrega el repositorio oficial de Postgres, instala `postgresql-client-17` y ejecuta el comando usando su **ruta absoluta de instalación**: `/usr/lib/postgresql/17/bin/pg_dump`.
+
 ### Prevención de Pausa en Supabase (Plan Free)
 Supabase pausa automáticamente los proyectos del plan gratuito si no detecta actividad/conexiones en 7 días.
 Dado que la tarea de respaldo se ejecuta cada hora, **la ejecución horaria de `pg_dump` realiza consultas de lectura a todas las tablas del esquema, lo que mantiene el tráfico activo y evita que el proyecto sea pausado por inactividad de por vida**.
@@ -24,7 +27,7 @@ Para que la automatización de respaldos funcione, debes añadir los siguientes 
 
 | Secreto | Descripción | Ejemplo / Formato |
 |---|---|---|
-| `SUPABASE_DB_URL` | Cadena de conexión directa de Postgres de Supabase. | `postgres://postgres.[id]:[pass]@aws-0-us-west-1.pooler.supabase.com:5432/postgres` |
+| `SUPABASE_DB_URL` | Cadena de conexión del **Session Pooler (IPv4 en puerto 5432)** de Supabase. **OJO**: No usar la dirección de conexión directa (IPv6) ya que GitHub Actions no soporta IPv6 nativo y fallará con `Network is unreachable`. Tampoco usar el Transaction pooler (puerto 6543) ya que `pg_dump` requiere mantener la sesión de metadatos abierta. | `postgresql://postgres.[id]:[pass]@aws-1-us-west-1.pooler.supabase.com:5432/postgres` |
 | `R2_ACCESS_KEY_ID` | Access Key ID del token de API de tu cuenta de Cloudflare R2. | `a1b2c3d4e5f6...` |
 | `R2_SECRET_ACCESS_KEY` | Secret Access Key del token de API de tu cuenta de Cloudflare R2. | `g7h8i9j0k1l2...` |
 | `R2_ENDPOINT_URL` | URL del endpoint de S3 para Cloudflare R2 de tu cuenta. | `https://<account-id>.r2.cloudflarestorage.com` |
