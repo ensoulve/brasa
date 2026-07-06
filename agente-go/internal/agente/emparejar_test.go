@@ -3,6 +3,7 @@
 package agente
 
 import (
+	"bytes"
 	"net/http"
 	"testing"
 )
@@ -164,5 +165,79 @@ func TestConfigurarTransporteInvalidoEs400(t *testing.T) {
 	codigo, _ := pedir(t, http.MethodPost, base+"/configurar", h, `{"transporte":"bluetooth"}`)
 	if codigo != 400 {
 		t.Fatalf("/configurar con transporte inválido debe dar 400, dio %d", codigo)
+	}
+}
+
+// ---- /configurar: anchoPapel (58 / 80mm) ----
+
+func TestConfigurarAnchoPapel58AplicaYPersiste(t *testing.T) {
+	espia, imp := armarEspia([]string{"EPSON TM-T20III"})
+	base, ruta, cerrar := levantarConRuta(t, configBase(TransporteRed, ""), imp)
+	defer cerrar()
+
+	h := map[string]string{"content-type": "application/json", "x-agente-token": tokenPrueba, "origin": origenOK}
+	codigo, cuerpo := pedir(t, http.MethodPost, base+"/configurar", h, `{"transporte":"red","anchoPapel":58}`)
+	if codigo != 200 {
+		t.Fatalf("/configurar debe dar 200, dio %d (%s)", codigo, cuerpo)
+	}
+
+	cfgDisco, err := CargarConfig(ruta)
+	if err != nil {
+		t.Fatalf("no se pudo releer el config: %v", err)
+	}
+	if cfgDisco.AnchoPapel != 58 {
+		t.Fatalf("anchoPapel no se persistió: %+v", cfgDisco)
+	}
+
+	// Aplica EN CALIENTE: una impresión ahora sale a 32 caracteres (58mm), no 48.
+	codigo, cuerpo = pedir(t, http.MethodPost, base+"/imprimir", h, jsonEfectivo)
+	if codigo != 200 {
+		t.Fatalf("/imprimir tras configurar debe dar 200, dio %d (%s)", codigo, cuerpo)
+	}
+	if len(espia.red) != 1 {
+		t.Fatalf("se esperaba un trabajo por red, hubo %d", len(espia.red))
+	}
+	guiones32 := bytes.Repeat([]byte{'-'}, 32)
+	guiones48 := bytes.Repeat([]byte{'-'}, 48)
+	if !bytes.Contains(espia.red[0].datos, guiones32) {
+		t.Error("el ESC-POS impreso debía traer 32 guiones (58mm)")
+	}
+	if bytes.Contains(espia.red[0].datos, guiones48) {
+		t.Error("el ESC-POS impreso NO debía traer 48 guiones (seguiría en 80mm)")
+	}
+}
+
+func TestConfigurarAnchoPapelInvalidoEs400(t *testing.T) {
+	_, imp := armarEspia([]string{"EPSON TM-T20III"})
+	base, _, cerrar := levantarConRuta(t, configBase(TransporteRed, ""), imp)
+	defer cerrar()
+
+	h := map[string]string{"content-type": "application/json", "x-agente-token": tokenPrueba, "origin": origenOK}
+	codigo, _ := pedir(t, http.MethodPost, base+"/configurar", h, `{"transporte":"red","anchoPapel":70}`)
+	if codigo != 400 {
+		t.Fatalf("/configurar con anchoPapel inválido debe dar 400, dio %d", codigo)
+	}
+}
+
+// Omitir anchoPapel en el body (solo cambiar transporte/impresora) NO debe
+// resetear el ancho ya elegido — cada campo del PATCH es independiente.
+func TestConfigurarSinAnchoPapelConservaElYaElegido(t *testing.T) {
+	_, imp := armarEspia([]string{"EPSON TM-T20III"})
+	cfg := configBase(TransporteRed, "")
+	cfg.AnchoPapel = 58
+	base, ruta, cerrar := levantarConRuta(t, cfg, imp)
+	defer cerrar()
+
+	h := map[string]string{"content-type": "application/json", "x-agente-token": tokenPrueba, "origin": origenOK}
+	codigo, cuerpo := pedir(t, http.MethodPost, base+"/configurar", h, `{"transporte":"usb","impresoraUsb":"EPSON TM-T20III"}`)
+	if codigo != 200 {
+		t.Fatalf("/configurar debe dar 200, dio %d (%s)", codigo, cuerpo)
+	}
+	cfgDisco, err := CargarConfig(ruta)
+	if err != nil {
+		t.Fatalf("no se pudo releer el config: %v", err)
+	}
+	if cfgDisco.AnchoPapel != 58 {
+		t.Fatalf("anchoPapel debía conservarse en 58, quedó en %d", cfgDisco.AnchoPapel)
 	}
 }

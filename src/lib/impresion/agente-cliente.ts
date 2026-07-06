@@ -101,6 +101,8 @@ export interface ConfigurarBody {
   transporte: "red" | "usb";
   impresoraUsb?: string;
   impresora?: { ip: string; puerto?: number };
+  /** Ancho físico del rollo (mm): 58 u 80. Universal — cada tienda pone el suyo. */
+  anchoPapel?: 58 | 80;
 }
 
 /** Elige transporte/impresora en el agente (POST /configurar). Exige token. */

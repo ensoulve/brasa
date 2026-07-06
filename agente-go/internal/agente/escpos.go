@@ -1,9 +1,14 @@
 // Renderiza un TicketVenta a bytes ESC-POS. Réplica 1:1 de agente/src/escpos.ts,
-// que usa node-thermal-printer (tipo EPSON, code page WPC1252, ancho 48). La
-// secuencia de bytes se verificó IDÉNTICA a la salida real de node-thermal-printer
-// (ver el hex de referencia en escpos_test.go): mismo orden, mismos comandos de
-// control, mismo relleno de espacios en leftRight, mismos 48 guiones de drawLine,
-// mismo pulso de cajón y corte.
+// que usa node-thermal-printer (tipo EPSON, code page WPC1252). La secuencia de
+// bytes se verificó IDÉNTICA a la salida real de node-thermal-printer (ver el hex
+// de referencia en escpos_test.go, capturado con ancho 48 = 80mm): mismo orden,
+// mismos comandos de control, mismo relleno de espacios en leftRight, mismos
+// guiones de drawLine, mismo pulso de cajón y corte.
+//
+// El ANCHO DE PAPEL es un ajuste por instalación (config.AnchoPapel, 58 u 80mm),
+// NO un valor fijo: esto es una plataforma para cualquier tienda con cualquier
+// impresora, no solo la del piloto (80mm). Una impresora de 58mm con un render
+// pensado para 48 caracteres saca líneas envueltas a la mitad.
 //
 // Esta función SOLO arma los bytes; NO abre la impresora. El envío (red o USB)
 // vive en impresora-red.go / impresora-usb-*.go, para poder probar el ESC-POS
@@ -18,9 +23,22 @@ import (
 	"unicode/utf8"
 )
 
-// 80mm en fuente A ≈ 48 caracteres. node-thermal-printer trunca/rellena leftRight
-// a este ancho; si el rollo real es de 58mm el driver reajusta.
-const anchoTicket = 48
+// AnchoCaracteres traduce el ancho FÍSICO del rollo de papel (mm) al conteo de
+// caracteres por línea en fuente A (Epson): 80mm ≈ 48 caracteres, 58mm ≈ 32 —
+// mismos valores que usan node-thermal-printer y el resto del software de POS
+// térmico para esos dos anchos estándar. Cualquier valor no reconocido cae a 48
+// (el comportamiento fijo que tenía el agente antes de este ajuste).
+//
+// No hace falta ningún comando ESC/POS adicional para pasar de 80 a 58mm: el
+// ancho físico del rollo ya determina cuántos caracteres de fuente A cabe por
+// línea (12 puntos cada uno a 180dpi); no se cambia fuente ni tamaño de texto
+// entre los dos anchos, así que basta con el conteo de caracteres.
+func AnchoCaracteres(anchoPapelMM int) int {
+	if anchoPapelMM == 58 {
+		return 32
+	}
+	return 48
+}
 
 // Comandos ESC-POS EPSON (idénticos a lib/types/epson-config.js de
 // node-thermal-printer).
@@ -41,19 +59,23 @@ var (
 // escposBuilder acumula bytes imitando los métodos de node-thermal-printer que
 // usa escpos.ts. `texto` codifica a CP1252 (como append() de la librería con la
 // página WPC1252 activa); `raw` escribe bytes tal cual (comandos y los guiones/
-// espacios, que la librería mete como Buffer sin codificar).
+// espacios, que la librería mete como Buffer sin codificar). `ancho` es el
+// conteo de caracteres por línea para ESTA impresión (resuelto una sola vez por
+// AnchoCaracteres al construir el builder) — todo lo que pliega texto, dibuja
+// líneas o rellena columnas lo usa, nunca un número fijo.
 type escposBuilder struct {
-	buf bytes.Buffer
+	buf   bytes.Buffer
+	ancho int
 }
 
 func (b *escposBuilder) raw(p []byte)     { b.buf.Write(p) }
 func (b *escposBuilder) texto(s string)   { b.buf.Write(codificarCP1252(s)) }
 func (b *escposBuilder) newLine()         { b.buf.Write(ctlLF) }
 
-// println = print(text) + append('\n'). print() pliega el texto a `ancho`
+// println = print(text) + append('\n'). print() pliega el texto a b.ancho
 // (modo WORD) y une con "\n"; luego añade un '\n' final. Ambos '\n' son 0x0a.
 func (b *escposBuilder) println(texto string) {
-	for i, linea := range plegarPalabra(texto, anchoTicket) {
+	for i, linea := range plegarPalabra(texto, b.ancho) {
 		if i > 0 {
 			b.buf.WriteByte('\n')
 		}
@@ -62,10 +84,10 @@ func (b *escposBuilder) println(texto string) {
 	b.buf.WriteByte('\n')
 }
 
-// drawLine = `ancho` guiones + newLine. Los guiones se escriben como bytes
+// drawLine = b.ancho guiones + newLine. Los guiones se escriben como bytes
 // crudos (0x2d), igual que node-thermal-printer.
 func (b *escposBuilder) drawLine() {
-	for i := 0; i < anchoTicket; i++ {
+	for i := 0; i < b.ancho; i++ {
 		b.buf.WriteByte('-')
 	}
 	b.newLine()
@@ -78,7 +100,7 @@ func (b *escposBuilder) drawLine() {
 // negativo), no se meten espacios (el loop no corre).
 func (b *escposBuilder) leftRight(izq, der string) {
 	b.texto(izq)
-	relleno := anchoTicket - utf8.RuneCountInString(izq) - utf8.RuneCountInString(der)
+	relleno := b.ancho - utf8.RuneCountInString(izq) - utf8.RuneCountInString(der)
 	for i := 0; i < relleno; i++ {
 		b.buf.WriteByte(' ')
 	}
@@ -110,16 +132,18 @@ func jsNumero(f float64) string {
 }
 
 // RenderizarTicket arma los bytes ESC-POS para producción (zona horaria local,
-// igual que new Date(iso).toLocaleString en la app / agente Node).
-func RenderizarTicket(t TicketVenta) []byte {
-	return renderTicket(t, time.Local)
+// igual que new Date(iso).toLocaleString en la app / agente Node). anchoPapelMM
+// es el ancho FÍSICO del rollo (58 u 80, ver config.AnchoPapel) — se traduce a
+// caracteres por línea con AnchoCaracteres.
+func RenderizarTicket(t TicketVenta, anchoPapelMM int) []byte {
+	return renderTicket(t, time.Local, anchoPapelMM)
 }
 
 // renderTicket es la implementación con zona horaria inyectable, para que las
 // pruebas produzcan bytes deterministas (la fecha depende de la zona, como en
 // Node). Sigue paso a paso el orden de renderizarTicket() de escpos.ts.
-func renderTicket(t TicketVenta, loc *time.Location) []byte {
-	b := &escposBuilder{}
+func renderTicket(t TicketVenta, loc *time.Location, anchoPapelMM int) []byte {
+	b := &escposBuilder{ancho: AnchoCaracteres(anchoPapelMM)}
 
 	// Constructor de ThermalPrinter con characterSet WPC1252 -> activa la página.
 	b.raw(codePageWPC1252)
