@@ -12,8 +12,9 @@
 //   POST /emparejar   -> body {"token"}. Fija el token compartido. NO exige token
 //                        (lo está estableciendo) pero SÍ exige un Origin de
 //                        navegador permitido. Así la app empareja sola.
-//   POST /configurar  -> body {"transporte","impresoraUsb"?,"impresora"?}. Exige
-//                        token. Elige transporte/impresora. Así la app configura sola.
+//   POST /configurar  -> body {"transporte","impresoraUsb"?,"impresora"?,"anchoPapel"?}.
+//                        Exige token. Elige transporte/impresora/ancho de papel
+//                        (58|80mm). Así la app configura sola.
 //
 // Defensa: CORS restringido a los orígenes de config + token en /imprimir,
 // /impresoras y /configurar (§3.5). Un token vacío (agente recién instalado, sin
@@ -233,8 +234,9 @@ func (s *Servidor) manejarImprimir(w http.ResponseWriter, r *http.Request, cfg C
 	}
 
 	// El render (escpos.go) es común a los dos transportes; la impresora rutea a
-	// red o USB según la config (snapshot tomado al inicio de la petición).
-	bytesTicket := RenderizarTicket(ticket)
+	// red o USB según la config (snapshot tomado al inicio de la petición). El
+	// ancho de papel (58/80mm) es el que quedó configurado para esta instalación.
+	bytesTicket := RenderizarTicket(ticket, cfg.AnchoPapel)
 	if err := s.imp.Enviar(bytesTicket, cfg); err != nil {
 		responder(w, http.StatusBadGateway, respError{Error: "No se pudo imprimir: " + err.Error()})
 		return
@@ -292,9 +294,14 @@ type cuerpoConfigurar struct {
 		IP     string `json:"ip"`
 		Puerto *int   `json:"puerto"`
 	} `json:"impresora"`
+	// AnchoPapel (mm): 58 u 80. Opcional en el body — si se omite, se conserva
+	// el que ya tuviera la config (no hay "default silencioso" que pise una
+	// elección previa).
+	AnchoPapel *int `json:"anchoPapel"`
 }
 
-// manejarConfigurar elige transporte/impresora. Exige token (ya emparejado).
+// manejarConfigurar elige transporte/impresora/ancho de papel. Exige token (ya
+// emparejado).
 func (s *Servidor) manejarConfigurar(w http.ResponseWriter, r *http.Request, cfg ConfigAgente) {
 	if !tokenValido(r, cfg) {
 		responder(w, http.StatusUnauthorized, respError{Error: "Token inválido o ausente."})
@@ -320,6 +327,10 @@ func (s *Servidor) manejarConfigurar(w http.ResponseWriter, r *http.Request, cfg
 		responder(w, http.StatusBadRequest, respError{Error: "El nombre de la impresora USB no puede ir vacío."})
 		return
 	}
+	if cuerpo.AnchoPapel != nil && normalizarAnchoPapel(*cuerpo.AnchoPapel) == 0 {
+		responder(w, http.StatusBadRequest, respError{Error: "Campo \"anchoPapel\" inválido (esperado: 58 | 80)."})
+		return
+	}
 
 	err = s.aplicarYGuardar(func(c *ConfigAgente) {
 		c.Transporte = transporte
@@ -333,6 +344,9 @@ func (s *Servidor) manejarConfigurar(w http.ResponseWriter, r *http.Request, cfg
 			} else if c.Impresora.Puerto == 0 {
 				c.Impresora.Puerto = 9100
 			}
+		}
+		if cuerpo.AnchoPapel != nil {
+			c.AnchoPapel = *cuerpo.AnchoPapel
 		}
 	})
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"testing"
+	"unicode/utf8"
 )
 
 // Hex EXACTO producido por el agente Node (agente/src/escpos.ts +
@@ -24,21 +25,21 @@ var (
 )
 
 func TestGoldenEfectivo(t *testing.T) {
-	got := hex.EncodeToString(renderTicket(mustTicket(t, jsonEfectivo), zonaFija()))
+	got := hex.EncodeToString(renderTicket(mustTicket(t, jsonEfectivo), zonaFija(), 80))
 	if got != goldenEfectivo {
 		t.Fatalf("ESC-POS efectivo no coincide byte a byte con el agente Node\n got=%s\nwant=%s", got, goldenEfectivo)
 	}
 }
 
 func TestGoldenTarjeta(t *testing.T) {
-	got := hex.EncodeToString(renderTicket(mustTicket(t, jsonTarjeta), zonaFija()))
+	got := hex.EncodeToString(renderTicket(mustTicket(t, jsonTarjeta), zonaFija(), 80))
 	if got != goldenTarjeta {
 		t.Fatalf("ESC-POS tarjeta no coincide byte a byte con el agente Node\n got=%s\nwant=%s", got, goldenTarjeta)
 	}
 }
 
 func TestContenidoTicket(t *testing.T) {
-	b := RenderizarTicket(mustTicket(t, jsonEfectivo))
+	b := RenderizarTicket(mustTicket(t, jsonEfectivo), 80)
 	debe := []string{
 		"TIENDA PILOTO (COMERCIO)", "C1-000025", "Cajero Piloto",
 		"Coca cola", "Sabritas", "Subtotal", "TOTAL", "50.50",
@@ -52,7 +53,7 @@ func TestContenidoTicket(t *testing.T) {
 }
 
 func TestEfectivoPulsaCajonYCorta(t *testing.T) {
-	b := RenderizarTicket(mustTicket(t, jsonEfectivo))
+	b := RenderizarTicket(mustTicket(t, jsonEfectivo), 80)
 	if !bytes.Contains(b, cajon) {
 		t.Error("debe incluir el pulso de cajón (ESC p)")
 	}
@@ -62,7 +63,7 @@ func TestEfectivoPulsaCajonYCorta(t *testing.T) {
 }
 
 func TestTarjetaCortaPeroNoAbreCajon(t *testing.T) {
-	b := RenderizarTicket(mustTicket(t, jsonTarjeta))
+	b := RenderizarTicket(mustTicket(t, jsonTarjeta), 80)
 	if bytes.Contains(b, cajon) {
 		t.Error("no debe abrir el cajón en pago con tarjeta")
 	}
@@ -72,9 +73,59 @@ func TestTarjetaCortaPeroNoAbreCajon(t *testing.T) {
 }
 
 func TestTarjetaSinLineaCambio(t *testing.T) {
-	b := RenderizarTicket(mustTicket(t, jsonTarjeta))
+	b := RenderizarTicket(mustTicket(t, jsonTarjeta), 80)
 	if bytes.Contains(b, []byte("Cambio")) {
 		t.Error("un pago con tarjeta no lleva cambio")
+	}
+}
+
+// ---- Ancho de papel configurable (58 / 80mm) ----
+
+func TestAnchoCaracteres(t *testing.T) {
+	casos := []struct {
+		mm       int
+		esperado int
+	}{
+		{80, 48}, {58, 32},
+		{0, 48}, {70, 48}, {100, 48}, {-1, 48}, // valores no reconocidos -> default 80mm
+	}
+	for _, c := range casos {
+		if got := AnchoCaracteres(c.mm); got != c.esperado {
+			t.Errorf("AnchoCaracteres(%d) = %d, se esperaba %d", c.mm, got, c.esperado)
+		}
+	}
+}
+
+// TestRenderRespetaAnchoPapel confirma que drawLine() dibuja EXACTAMENTE el
+// conteo de guiones del ancho elegido — ni más (se pasaría del rollo) ni menos
+// (dejaría la línea divisoria corta). Es la prueba end-to-end de que
+// config.AnchoPapel de verdad cambia el ESC-POS que sale, no solo un valor que
+// se guarda y no se usa.
+func TestRenderRespetaAnchoPapel(t *testing.T) {
+	guiones := func(n int) []byte { return bytes.Repeat([]byte{'-'}, n) }
+	for _, c := range []struct{ mm, ancho int }{{80, 48}, {58, 32}} {
+		b := renderTicket(mustTicket(t, jsonEfectivo), zonaFija(), c.mm)
+		if !bytes.Contains(b, guiones(c.ancho)) {
+			t.Errorf("ancho %dmm: no se encontró una racha de %d guiones (drawLine)", c.mm, c.ancho)
+		}
+		if bytes.Contains(b, guiones(c.ancho+1)) {
+			t.Errorf("ancho %dmm: se encontró una racha de %d guiones — drawLine se pasó del ancho", c.mm, c.ancho+1)
+		}
+	}
+}
+
+// TestPlegarPalabraRespetaAncho confirma que el plegado de texto (negocio/pie,
+// vía println) nunca produce una línea más larga que el ancho configurado —
+// ejercitado directamente en 58 y 80 para no depender de qué tan largo sea el
+// nombre del negocio de un fixture en particular.
+func TestPlegarPalabraRespetaAncho(t *testing.T) {
+	texto := "Tienda Piloto de Abarrotes y Forrajes Don Lalo Sucursal Centro"
+	for _, ancho := range []int{AnchoCaracteres(58), AnchoCaracteres(80)} {
+		for _, linea := range plegarPalabra(texto, ancho) {
+			if n := utf8.RuneCountInString(linea); n > ancho {
+				t.Errorf("ancho=%d: línea %q tiene %d caracteres (excede el ancho)", ancho, linea, n)
+			}
+		}
 	}
 }
 

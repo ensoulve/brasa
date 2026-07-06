@@ -41,6 +41,11 @@ const (
 // Token de ejemplo — si el agente arranca con este, avisa que hay que cambiarlo.
 const TokenDeEjemplo = "CAMBIA-ESTE-TOKEN-POR-UNO-UNICO-POR-INSTALACION"
 
+// AnchoPapelDefecto es el ancho de rollo (mm) cuando la instalación no elige
+// otro — 80mm, el comportamiento fijo que tenía el agente antes de este ajuste
+// (48 caracteres por línea, ver escpos.go AnchoCaracteres).
+const AnchoPapelDefecto = 80
+
 type ConfigAgente struct {
 	Puerto             int             // puerto del servidor loopback del agente
 	Transporte         Transporte      // transporte activo (default "red")
@@ -48,6 +53,11 @@ type ConfigAgente struct {
 	ImpresoraUsb       string          // nombre de la impresora instalada de Windows (transporte="usb")
 	OrigenesPermitidos []string        // orígenes web autorizados para CORS (la app)
 	Token              string          // token por instalación: la app lo manda en cada trabajo
+	// AnchoPapel es el ancho FÍSICO del rollo en mm: 58 u 80. Ajuste POR
+	// INSTALACIÓN — esta es una plataforma para cualquier tienda con cualquier
+	// impresora, no solo la del piloto (que usa 80mm). Se traduce a caracteres
+	// por línea con AnchoCaracteres (escpos.go) al renderizar.
+	AnchoPapel int
 }
 
 // ConfigDefecto son los valores base. Mantiene los mismos defaults que el
@@ -67,7 +77,8 @@ func ConfigDefecto() ConfigAgente {
 			"http://localhost:3001",
 			"https://brasa.ensoulve.com",
 		},
-		Token: TokenDeEjemplo,
+		Token:      TokenDeEjemplo,
+		AnchoPapel: AnchoPapelDefecto,
 	}
 }
 
@@ -83,6 +94,7 @@ type configParcial struct {
 	ImpresoraUsb       *string   `json:"impresoraUsb"`
 	OrigenesPermitidos *[]string `json:"origenesPermitidos"`
 	Token              *string   `json:"token"`
+	AnchoPapel         *int      `json:"anchoPapel"`
 }
 
 // normalizarTransporte acepta SOLO "usb"/"red"; cualquier otra cosa devuelve ""
@@ -97,6 +109,16 @@ func normalizarTransporte(v string) Transporte {
 	default:
 		return ""
 	}
+}
+
+// normalizarAnchoPapel acepta SOLO 58 u 80 (mm); cualquier otro valor devuelve 0
+// (que la fusión trata como "ausente/inválido", cae al default de 80) — mismo
+// patrón que normalizarTransporte, para no arrancar con un ancho inventado.
+func normalizarAnchoPapel(v int) int {
+	if v == 58 || v == 80 {
+		return v
+	}
+	return 0
 }
 
 // DirEjecutable devuelve el directorio donde vive el .exe en ejecución. Es el
@@ -176,6 +198,13 @@ func desdeEntorno() configParcial {
 	}
 	if v, ok := os.LookupEnv("AGENTE_TOKEN"); ok {
 		p.Token = &v
+	}
+	if v, ok := os.LookupEnv("AGENTE_ANCHO_PAPEL"); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
+			if a := normalizarAnchoPapel(n); a != 0 {
+				p.AnchoPapel = &a
+			}
+		}
 	}
 	return p
 }
@@ -282,6 +311,15 @@ func CargarConfig(rutaConfig string) (ConfigAgente, error) {
 		cfg.Token = *archivo.Token
 	}
 
+	// anchoPapel (entorno ya viene normalizado; el del archivo se normaliza aquí)
+	if entorno.AnchoPapel != nil {
+		cfg.AnchoPapel = *entorno.AnchoPapel
+	} else if archivo.AnchoPapel != nil {
+		if a := normalizarAnchoPapel(*archivo.AnchoPapel); a != 0 {
+			cfg.AnchoPapel = a
+		}
+	}
+
 	return cfg, nil
 }
 
@@ -298,6 +336,7 @@ type configArchivo struct {
 	ImpresoraUsb       string   `json:"impresoraUsb"`
 	OrigenesPermitidos []string `json:"origenesPermitidos"`
 	Token              string   `json:"token"`
+	AnchoPapel         int      `json:"anchoPapel"`
 }
 
 func aArchivo(cfg ConfigAgente) configArchivo {
@@ -312,6 +351,7 @@ func aArchivo(cfg ConfigAgente) configArchivo {
 		a.OrigenesPermitidos = []string{}
 	}
 	a.Token = cfg.Token
+	a.AnchoPapel = cfg.AnchoPapel
 	return a
 }
 
