@@ -19,6 +19,14 @@ El **contrato HTTP es idéntico** al del agente Node, así que **la app no cambi
 `127.0.0.1`). El renderizado ESC-POS se verificó **byte por byte** contra la
 salida real de `node-thermal-printer` (ver `internal/agente/escpos_test.go`).
 
+> **Experiencia de un clic (paso 5b).** Ya no hace falta editar `config.json` ni
+> `localStorage` a mano: hay un **instalador** ([`instalador/agente.iss`](instalador/agente.iss),
+> Inno Setup) que registra el agente como **servicio de Windows** con auto-arranque,
+> y en la app (**Configuración → Impresora**) un botón **"Conectar"** que **empareja
+> solo** (genera un token, `POST /emparejar`) y **elige la impresora** (`POST
+> /configurar`). Dos endpoints nuevos habilitan esto; el resto (`/salud`,
+> `/impresoras`, `/imprimir`) no cambia. Ver "Instalación de un clic" abajo.
+
 ---
 
 ## Cómo funciona
@@ -38,7 +46,10 @@ App web (/cobro) --POST /imprimir (TicketVenta)--> Agente --ESC-POS TCP--> Impre
 - El **render ESC-POS es común** a los dos transportes (`internal/agente/escpos.go`);
   solo cambia por dónde salen los bytes, ruteado por `config.transporte`.
 - Seguridad: loopback + **CORS** restringido a `origenesPermitidos` + **token por
-  instalación** en `/imprimir` y `/impresoras`.
+  instalación** en `/imprimir`, `/impresoras` y `/configurar`. El token lo fija el
+  **emparejamiento** (`POST /emparejar`, solo desde un Origin permitido). Un token
+  **vacío** (agente recién instalado, sin emparejar) **no autoriza a nadie** → esos
+  endpoints responden `401` hasta que la app empareje.
 
 ### USB = spooler RAW de Windows, nativo
 
@@ -53,8 +64,10 @@ con `EnumPrinters` (equivalente al `Get-CimInstance Win32_Printer` del Node).
   re-render del driver (que los destrozaría).
 - **Sin drivers por marca:** usa la impresora instalada de Windows por su nombre;
   funciona con cualquiera que tenga driver en esa PC.
-- **Sin dependencias:** solo stdlib de Go (`syscall`), CGO desactivado → el `.exe`
-  es estático y no arrastra nada.
+- **Casi sin dependencias:** el transporte (winspool) es stdlib puro (`syscall`);
+  la única dependencia externa es `golang.org/x/sys/windows/svc` (módulo oficial de
+  Go) para el **servicio de Windows**. CGO desactivado → el `.exe` es **estático**
+  y no arrastra runtime.
 
 ---
 
@@ -110,6 +123,12 @@ También se puede sobreescribir por variables de entorno (útil para el instalad
 `AGENTE_TOKEN`, `AGENTE_CONFIG` (ruta a otro archivo de config). El entorno gana
 sobre el archivo, y el archivo sobre los valores por defecto.
 
+**Dónde vive `config.json`** (de mayor a menor prioridad): `AGENTE_CONFIG` >
+`%ProgramData%\ENSOULVE\agente\config.json` **si existe** (modo servicio: Program
+Files es solo-lectura para el servicio, por eso el config va en ProgramData) >
+`config.json` **junto al `.exe`** (modo portable/dev). El emparejamiento y la
+elección de impresora reescriben ese mismo archivo.
+
 ### Endpoints
 
 - `GET /salud` → `{ ok, servicio, version }`. Health-check. **Sin token.**
@@ -119,6 +138,72 @@ sobre el archivo, y el archivo sobre los valores por defecto.
   el ESC-POS al transporte configurado. Respuestas: `200`
   (`{ ok, folio, bytes, transporte }`), `401`, `403`, `400` (ticket inválido),
   `502` (no se pudo hablar con la impresora, incl. "USB sin impresora configurada").
+- `POST /emparejar` → body `{ "token": "<str>" }`. Fija el token compartido y lo
+  guarda en `config.json` (escritura **atómica**). **NO** exige token (lo está
+  estableciendo) pero **SÍ** un **Origin de navegador permitido** (sin Origin o no
+  permitido → `403`). Así la app empareja sola. Respuestas: `200` (`{ ok }`), `403`, `400`.
+- `POST /configurar` → body `{ "transporte":"usb"|"red", "impresoraUsb"?, "impresora"?:{ip,puerto} }`.
+  Exige token. Elige transporte/impresora **en caliente** y lo persiste. Respuestas:
+  `200` (`{ ok }`), `401`, `400` (transporte inválido).
+
+---
+
+## Instalación de un clic (recomendado): instalador + servicio
+
+En vez de copiar el `.exe` a mano, para el piloto se usa un **instalador** que deja
+el agente corriendo como **servicio de Windows** (arranca solo al prender la PC, sin
+ventana) y luego se **conecta desde la app con un clic**.
+
+### 1. Compilar el instalador (una vez, quien libera la versión)
+
+Necesita **Inno Setup 6** (<https://jrsoftware.org/isdl.php>) y los binarios ya
+compilados (`build.ps1`). Luego:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1        # genera dist\*.exe
+"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" instalador\agente.iss
+# -> instalador\Output\ensoulve-agente-impresion-setup.exe   (artefacto, fuera de git)
+```
+
+El script ([`instalador/agente.iss`](instalador/agente.iss)) instala `agente.exe`
+en `C:\Program Files\ENSOULVE\Agente\` (el binario de la arquitectura correcta),
+crea `%ProgramData%\ENSOULVE\agente\config.json` (orígenes de la app, transporte
+`red`, **token vacío** — lo fija el emparejamiento), **registra e inicia el
+servicio** (`agente.exe install` + `start`), y **desinstala limpio** (stop +
+uninstall + borra la config).
+
+### 2. Instalar en la PC de la tienda (Jesús)
+
+Doble-clic al `...-setup.exe` → Sí a la elevación (UAC) → siguiente. Listo: el
+servicio queda corriendo y en auto-arranque. **No hay que tocar `config.json`.**
+
+### 3. Conectar desde la app (un clic)
+
+En la app: **Configuración → Impresora**.
+- Si no hay agente → botón **"Descargar agente de impresión"** (el instalador) +
+  "ya lo instalé, reintentar".
+- Con el agente instalado (sin emparejar) → botón **"Conectar"**: la app genera un
+  token, lo fija en el agente (`/emparejar`) y lo guarda; luego muestra la lista de
+  impresoras (USB) o un campo de IP (red) → **"Guardar impresora"** (`/configurar`).
+- Estado final: **"Impresora conectada: <nombre>"** con opción **"Cambiar"**.
+
+Sin teclear tokens ni puertos. Al cobrar, imprime en silencio (con corte y cajón).
+
+### Modo servicio y subcomandos
+
+El mismo `.exe` sirve para todo (lo usa el instalador; útil para depurar):
+
+```
+agente.exe            corre como servicio si lo lanzó Windows, o en consola (dev)
+agente.exe install    registra el servicio con auto-arranque   [Administrador]
+agente.exe uninstall  detiene y elimina el servicio            [Administrador]
+agente.exe start      inicia el servicio                       [Administrador]
+agente.exe stop       detiene el servicio                      [Administrador]
+```
+
+`agente.exe` sin argumentos detecta con `svc.IsWindowsService()`: bajo el
+Administrador de Servicios corre como servicio (LocalSystem); en una consola normal
+corre en primer plano con el banner (modo portable/dev de siempre).
 
 ---
 
@@ -147,9 +232,10 @@ mock-impresora-386.exe
 ```
 
 Detalles del build: `CGO_ENABLED=0` (binario estático puro), `GOOS=windows`,
-`GOARCH=amd64` y `386`, `-trimpath -ldflags "-s -w"`. **Sin dependencias
-externas** (`go.mod` no tiene `require`): todo es stdlib, así que `go build` es
-reproducible y offline.
+`GOARCH=amd64` y `386`, `-trimpath -ldflags "-s -w"`. Una sola dependencia de
+build (`golang.org/x/sys` v0.15.0, pineada y resuelta por checksum en `go.sum`);
+la primera compilación la baja del proxy de módulos (después queda en la caché de
+Go). El binario resultante sigue siendo **estático** (CGO off) y sin runtime.
 
 ---
 
@@ -213,11 +299,14 @@ una térmica real (USB y red) — para Jesús.
 ```
 agente-go/
   cmd/
-    agente/main.go            # entrypoint: carga config, escucha en loopback
+    agente/main.go            # entrypoint: subcomandos + consola/servicio
+    agente/service_windows.go # servicio de Windows (svc/mgr/eventlog) + install/…
+    agente/service_other.go   # stubs de servicio para no-Windows
     mock-impresora/main.go    # impresora de red simulada (dev/pruebas)
   internal/agente/
     tipos.go                  # TicketVenta (portado del tipo de la app)
-    config.go                 # defaults + config.json (junto al .exe) + entorno
+    config.go                 # config.json (ProgramData/exe-dir) + entorno + escritura atómica
+    arranque.go               # Preparar(): resuelve config, listener loopback, http.Server
     formato.go                # dinero/fecha (réplica es-MX de la app)
     cp1252.go                 # codificación Windows-1252 (como iconv-lite)
     escpos.go                 # TicketVenta -> bytes ESC-POS [común a red y USB]
@@ -226,11 +315,14 @@ agente-go/
     impresora_red.go          # transporte red: TCP a IP:9100
     impresora_usb_windows.go  # transporte USB: winspool RAW + EnumPrinters (Windows)
     impresora_usb_other.go    # stub USB para no-Windows (compila/testea en cualquier SO)
-    servidor.go               # HTTP: /salud, /impresoras, /imprimir; CORS + token
-    *_test.go                 # pruebas (ESC-POS byte a byte, servidor, ruteo, config)
+    servidor.go               # HTTP: /salud /impresoras /imprimir /emparejar /configurar
+    *_test.go                 # pruebas (ESC-POS byte a byte, servidor, ruteo, config, emparejar)
+  instalador/
+    agente.iss                # instalador Inno Setup (servicio + config en ProgramData)
+    config.default.json       # config semilla (token vacío) que instala en ProgramData
   config.example.json         # plantilla (sin secretos)
   build.ps1 / build.sh        # build reproducible de los dos targets
-  .gitignore                  # *.exe y config.json fuera de git (artefacto / secreto)
+  .gitignore                  # *.exe, config.json, instalador/Output/ fuera de git
 ```
 
 ## Diferencias con el agente Node (a propósito)
@@ -240,5 +332,7 @@ agente-go/
   spooler), sin proceso hijo ni base64. Empaqueta aún más limpio.
 - **Tolera BOM en `config.json`.** Si se edita en Notepad (que agrega BOM), el
   agente lo quita antes de parsear en vez de tronar al arrancar.
+- **Servicio de Windows nativo** (`golang.org/x/sys/windows/svc`), no `node-windows`
+  ni NSSM. El mismo `.exe` se instala como servicio y se auto-arranca.
 - **Un `.exe` estático**, no `tsx`/Node. El `.exe` está **fuera de git**
   (artefacto); se genera con `build.ps1`/`build.sh`.

@@ -1,13 +1,18 @@
-// Configuración del agente. Orden de precedencia (de menor a mayor):
-//  1. valores por defecto (CONFIG_DEFECTO)
-//  2. archivo config.json — leído del DIRECTORIO DEL PROPIO .exe (os.Executable,
-//     NO el cwd: así se puede copiar el .exe a cualquier carpeta y editar el
-//     config.json a su lado); o el que indique AGENTE_CONFIG
+// Configuración del agente. Orden de precedencia de VALORES (de menor a mayor):
+//  1. valores por defecto (ConfigDefecto)
+//  2. archivo config.json (ver RutaConfig para DÓNDE se lee)
 //  3. variables de entorno (útil para pruebas y para el instalador)
 //
+// DÓNDE se lee/escribe el config.json (ver RutaConfig, de mayor a menor prioridad):
+//  1. AGENTE_CONFIG (ruta explícita)
+//  2. %ProgramData%\ENSOULVE\agente\config.json — SI EXISTE (modo servicio: el
+//     instalador lo crea ahí; Program Files es solo-lectura para el servicio)
+//  3. config.json JUNTO AL .exe (os.Executable, NO el cwd: portable/dev)
+//
 // No hay secretos commiteados: config.json no se sube (trae el token real), y
-// config.example.json solo trae un token de relleno. Réplica 1:1 de
-// agente/src/config.ts.
+// config.example.json solo trae un token de relleno. El emparejamiento
+// (POST /emparejar) y la elección de impresora (POST /configurar) reescriben
+// este archivo de forma ATÓMICA (ver GuardarConfig).
 package agente
 
 import (
@@ -167,21 +172,47 @@ func desdeEntorno() configParcial {
 	return p
 }
 
+// rutaProgramData devuelve %ProgramData%\ENSOULVE\agente\config.json, o "" si
+// %ProgramData% no está definido (p. ej. en no-Windows).
+func rutaProgramData() string {
+	pd := os.Getenv("ProgramData")
+	if pd == "" {
+		return ""
+	}
+	return filepath.Join(pd, "ENSOULVE", "agente", "config.json")
+}
+
+// RutaConfig resuelve DÓNDE vive el config.json (para leer y para escribir):
+// AGENTE_CONFIG > %ProgramData%\ENSOULVE\agente\config.json (si existe) >
+// config.json junto al .exe. Que ProgramData solo gane "si existe" deja intacto
+// el modo portable/dev (doble-clic al .exe con su config al lado) hasta que el
+// instalador cree el de ProgramData.
+func RutaConfig() (string, error) {
+	if v := os.Getenv("AGENTE_CONFIG"); v != "" {
+		return v, nil
+	}
+	if pd := rutaProgramData(); pd != "" {
+		if _, err := os.Stat(pd); err == nil {
+			return pd, nil
+		}
+	}
+	dir, err := DirEjecutable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "config.json"), nil
+}
+
 // CargarConfig arma la configuración final combinando defaults + archivo +
-// entorno. Si rutaConfig está vacío, usa AGENTE_CONFIG o, en su defecto,
-// config.json junto al .exe.
+// entorno. Si rutaConfig está vacío, usa RutaConfig() para resolver el archivo.
 func CargarConfig(rutaConfig string) (ConfigAgente, error) {
 	ruta := rutaConfig
 	if ruta == "" {
-		if v := os.Getenv("AGENTE_CONFIG"); v != "" {
-			ruta = v
-		} else {
-			dir, err := DirEjecutable()
-			if err != nil {
-				return ConfigAgente{}, err
-			}
-			ruta = filepath.Join(dir, "config.json")
+		r, err := RutaConfig()
+		if err != nil {
+			return ConfigAgente{}, err
 		}
+		ruta = r
 	}
 
 	archivo, err := leerArchivo(ruta)
@@ -244,4 +275,80 @@ func CargarConfig(rutaConfig string) (ConfigAgente, error) {
 	}
 
 	return cfg, nil
+}
+
+// configArchivo es la forma serializada del config.json (mismas llaves que lee
+// la app / el instalador). Se usa para reescribir el archivo completo tras un
+// emparejamiento o cambio de impresora, conservando TODOS los campos.
+type configArchivo struct {
+	Puerto     int    `json:"puerto"`
+	Transporte string `json:"transporte"`
+	Impresora  struct {
+		IP     string `json:"ip"`
+		Puerto int    `json:"puerto"`
+	} `json:"impresora"`
+	ImpresoraUsb       string   `json:"impresoraUsb"`
+	OrigenesPermitidos []string `json:"origenesPermitidos"`
+	Token              string   `json:"token"`
+}
+
+func aArchivo(cfg ConfigAgente) configArchivo {
+	var a configArchivo
+	a.Puerto = cfg.Puerto
+	a.Transporte = string(cfg.Transporte)
+	a.Impresora.IP = cfg.Impresora.IP
+	a.Impresora.Puerto = cfg.Impresora.Puerto
+	a.ImpresoraUsb = cfg.ImpresoraUsb
+	a.OrigenesPermitidos = cfg.OrigenesPermitidos
+	if a.OrigenesPermitidos == nil {
+		a.OrigenesPermitidos = []string{}
+	}
+	a.Token = cfg.Token
+	return a
+}
+
+// GuardarConfig escribe la config COMPLETA a `ruta` de forma ATÓMICA: escribe a
+// un archivo temporal en el mismo directorio y luego lo renombra sobre el
+// destino (os.Rename usa MoveFileEx con REPLACE_EXISTING en Windows → un
+// lector nunca ve un archivo a medio escribir). Serializa todos los campos, así
+// que un cambio parcial (solo token, o solo transporte) conserva el resto.
+func GuardarConfig(ruta string, cfg ConfigAgente) error {
+	if ruta == "" {
+		return fmt.Errorf("GuardarConfig: ruta vacía")
+	}
+	datos, err := json.MarshalIndent(aArchivo(cfg), "", "  ")
+	if err != nil {
+		return err
+	}
+	datos = append(datos, '\n')
+
+	dir := filepath.Dir(ruta)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("GuardarConfig: no se pudo crear %s: %w", dir, err)
+	}
+	tmp, err := os.CreateTemp(dir, "config-*.tmp")
+	if err != nil {
+		return fmt.Errorf("GuardarConfig: no se pudo crear temporal: %w", err)
+	}
+	tmpNombre := tmp.Name()
+	// Si algo falla antes del rename, no dejamos basura.
+	limpiar := true
+	defer func() {
+		if limpiar {
+			_ = os.Remove(tmpNombre)
+		}
+	}()
+
+	if _, err := tmp.Write(datos); err != nil {
+		tmp.Close()
+		return fmt.Errorf("GuardarConfig: no se pudo escribir temporal: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("GuardarConfig: no se pudo cerrar temporal: %w", err)
+	}
+	if err := os.Rename(tmpNombre, ruta); err != nil {
+		return fmt.Errorf("GuardarConfig: no se pudo renombrar sobre %s: %w", ruta, err)
+	}
+	limpiar = false
+	return nil
 }

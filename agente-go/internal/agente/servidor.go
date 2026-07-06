@@ -4,15 +4,22 @@
 // Loopback además está exento del Local Network Access de Chrome (§3.2), así que
 // la app HTTPS puede llamarlo sin prompt ni mixed-content.
 //
-// Endpoints (contrato IDÉNTICO al agente Node, agente/src/servidor.ts, para que
-// la app no cambie):
+// Endpoints:
 //   GET  /salud       -> health-check. Sin token.
 //   GET  /impresoras  -> lista las impresoras instaladas del SO. Exige token.
 //   POST /imprimir    -> body = TicketVenta. Exige token. Manda el ESC-POS al
 //                        transporte configurado (red o USB).
+//   POST /emparejar   -> body {"token"}. Fija el token compartido. NO exige token
+//                        (lo está estableciendo) pero SÍ exige un Origin de
+//                        navegador permitido. Así la app empareja sola.
+//   POST /configurar  -> body {"transporte","impresoraUsb"?,"impresora"?}. Exige
+//                        token. Elige transporte/impresora. Así la app configura sola.
 //
-// Defensa: CORS restringido a los orígenes de config + token en /imprimir e
-// /impresoras (§3.5).
+// Defensa: CORS restringido a los orígenes de config + token en /imprimir,
+// /impresoras y /configurar (§3.5). Un token vacío (agente recién instalado, sin
+// emparejar) NO autoriza a nadie: /impresoras e /imprimir responden 401 hasta que
+// la app empareje. El emparejamiento y la configuración reescriben config.json de
+// forma atómica (GuardarConfig), conservando el resto de campos.
 package agente
 
 import (
@@ -20,27 +27,61 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
+	"sync"
 )
 
 const limiteCuerpo = 256 * 1024 // 256 KiB — un ticket es de KB; corta cuerpos absurdos.
 
-// Servidor implementa http.Handler. `imp` se puede inyectar (pruebas sin
-// hardware); por defecto usa la real (red por TCP + USB por spooler RAW).
+// Servidor implementa http.Handler. La config es mutable (emparejar/configurar la
+// cambian en caliente) y se protege con un RWMutex. `imp` se puede inyectar
+// (pruebas sin hardware); por defecto usa la real (red por TCP + USB por spooler
+// RAW). `rutaConfig` es dónde se persisten los cambios de token/impresora.
 type Servidor struct {
-	cfg ConfigAgente
-	imp Impresora
+	mu         sync.RWMutex
+	cfg        ConfigAgente
+	imp        Impresora
+	rutaConfig string
 }
 
-// NuevoServidor crea el handler. Si imp es nil, usa ImpresoraReal().
-func NuevoServidor(cfg ConfigAgente, imp Impresora) *Servidor {
+// NuevoServidor crea el handler. Si imp es nil, usa ImpresoraReal(). rutaConfig
+// es el archivo donde /emparejar y /configurar persisten (vacío => esos dos
+// endpoints responden 500, pero el resto funciona).
+func NuevoServidor(cfg ConfigAgente, imp Impresora, rutaConfig string) *Servidor {
 	if imp == nil {
 		imp = ImpresoraReal()
 	}
-	return &Servidor{cfg: cfg, imp: imp}
+	return &Servidor{cfg: cfg, imp: imp, rutaConfig: rutaConfig}
+}
+
+// config devuelve una copia consistente de la config actual (bajo RLock).
+func (s *Servidor) config() ConfigAgente {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg
+}
+
+// aplicarYGuardar muta una COPIA de la config, la persiste de forma atómica y
+// solo entonces la adopta en memoria — así disco y memoria nunca divergen (si
+// falla el guardado, la config en curso no cambia).
+func (s *Servidor) aplicarYGuardar(mut func(*ConfigAgente)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	nueva := s.cfg
+	mut(&nueva)
+	if err := GuardarConfig(s.rutaConfig, nueva); err != nil {
+		return err
+	}
+	s.cfg = nueva
+	return nil
 }
 
 type respError struct {
 	Error string `json:"error"`
+}
+
+type respOk struct {
+	Ok bool `json:"ok"`
 }
 
 type respSalud struct {
@@ -67,12 +108,13 @@ func responder(w http.ResponseWriter, codigo int, cuerpo interface{}) {
 	_ = json.NewEncoder(w).Encode(cuerpo)
 }
 
-func (s *Servidor) tokenValido(r *http.Request) bool {
-	return r.Header.Get("x-agente-token") == s.cfg.Token
+// tokenValido: un token vacío en config NUNCA autoriza (agente sin emparejar).
+func tokenValido(r *http.Request, cfg ConfigAgente) bool {
+	return cfg.Token != "" && r.Header.Get("x-agente-token") == cfg.Token
 }
 
-func (s *Servidor) origenPermitido(origen string) bool {
-	for _, o := range s.cfg.OrigenesPermitidos {
+func origenPermitido(cfg ConfigAgente, origen string) bool {
+	for _, o := range cfg.OrigenesPermitidos {
 		if o == origen {
 			return true
 		}
@@ -89,12 +131,14 @@ func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
+	cfg := s.config()
+
 	// --- CORS ---
 	origen := r.Header.Get("Origin")
 	// Sin cabecera Origin = no es una petición de navegador (curl, el instalador,
-	// pruebas server-to-server) -> no aplica el candado CORS, pero /imprimir sigue
-	// exigiendo token.
-	permitido := origen == "" || s.origenPermitido(origen)
+	// pruebas server-to-server) -> no aplica el candado CORS, pero /imprimir y
+	// /configurar siguen exigiendo token, y /emparejar exige un Origin permitido.
+	permitido := origen == "" || origenPermitido(cfg, origen)
 
 	if origen != "" && permitido {
 		w.Header().Set("Access-Control-Allow-Origin", origen)
@@ -119,18 +163,24 @@ func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		responder(w, http.StatusOK, respSalud{Ok: true, Servicio: "agente-impresion-ensoulve", Version: 1})
 
 	case r.Method == http.MethodGet && r.URL.Path == "/impresoras":
-		s.manejarImpresoras(w, r)
+		s.manejarImpresoras(w, r, cfg)
 
 	case r.Method == http.MethodPost && r.URL.Path == "/imprimir":
-		s.manejarImprimir(w, r)
+		s.manejarImprimir(w, r, cfg)
+
+	case r.Method == http.MethodPost && r.URL.Path == "/emparejar":
+		s.manejarEmparejar(w, r, origen)
+
+	case r.Method == http.MethodPost && r.URL.Path == "/configurar":
+		s.manejarConfigurar(w, r, cfg)
 
 	default:
 		responder(w, http.StatusNotFound, respError{Error: "No encontrado."})
 	}
 }
 
-func (s *Servidor) manejarImpresoras(w http.ResponseWriter, r *http.Request) {
-	if !s.tokenValido(r) {
+func (s *Servidor) manejarImpresoras(w http.ResponseWriter, r *http.Request, cfg ConfigAgente) {
+	if !tokenValido(r, cfg) {
 		responder(w, http.StatusUnauthorized, respError{Error: "Token inválido o ausente."})
 		return
 	}
@@ -142,8 +192,8 @@ func (s *Servidor) manejarImpresoras(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusOK, respImpresoras{Ok: true, Impresoras: impresoras})
 }
 
-func (s *Servidor) manejarImprimir(w http.ResponseWriter, r *http.Request) {
-	if !s.tokenValido(r) {
+func (s *Servidor) manejarImprimir(w http.ResponseWriter, r *http.Request, cfg ConfigAgente) {
+	if !tokenValido(r, cfg) {
 		responder(w, http.StatusUnauthorized, respError{Error: "Token inválido o ausente."})
 		return
 	}
@@ -161,9 +211,9 @@ func (s *Servidor) manejarImprimir(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// El render (escpos.go) es común a los dos transportes; la impresora rutea a
-	// red o USB según cfg.Transporte.
+	// red o USB según la config (snapshot tomado al inicio de la petición).
 	bytesTicket := RenderizarTicket(ticket)
-	if err := s.imp.Enviar(bytesTicket, s.cfg); err != nil {
+	if err := s.imp.Enviar(bytesTicket, cfg); err != nil {
 		responder(w, http.StatusBadGateway, respError{Error: "No se pudo imprimir: " + err.Error()})
 		return
 	}
@@ -171,8 +221,103 @@ func (s *Servidor) manejarImprimir(w http.ResponseWriter, r *http.Request) {
 		Ok:         true,
 		Folio:      ticket.Folio,
 		Bytes:      len(bytesTicket),
-		Transporte: string(s.cfg.Transporte),
+		Transporte: string(cfg.Transporte),
 	})
+}
+
+type cuerpoEmparejar struct {
+	Token string `json:"token"`
+}
+
+// manejarEmparejar fija el token compartido. NO exige x-agente-token (lo está
+// estableciendo), pero SÍ exige un Origin de navegador PERMITIDO: sin Origin
+// (curl, script local) -> 403. Un sitio web ajeno mandaría SU Origin, que no está
+// en la lista, y ya fue rechazado con 403 por el candado CORS general. Así solo
+// una página de la app puede emparejar.
+func (s *Servidor) manejarEmparejar(w http.ResponseWriter, r *http.Request, origen string) {
+	if origen == "" {
+		responder(w, http.StatusForbidden, respError{Error: "Emparejar requiere un origen de navegador permitido."})
+		return
+	}
+
+	crudo, err := leerCuerpo(r)
+	if err != nil {
+		responder(w, http.StatusBadRequest, respError{Error: err.Error()})
+		return
+	}
+	var cuerpo cuerpoEmparejar
+	if err := json.Unmarshal(crudo, &cuerpo); err != nil {
+		responder(w, http.StatusBadRequest, respError{Error: "JSON inválido."})
+		return
+	}
+	token := strings.TrimSpace(cuerpo.Token)
+	if token == "" || len(token) > 512 {
+		responder(w, http.StatusBadRequest, respError{Error: "El token debe ser un texto no vacío (máx. 512)."})
+		return
+	}
+
+	if err := s.aplicarYGuardar(func(c *ConfigAgente) { c.Token = token }); err != nil {
+		responder(w, http.StatusInternalServerError, respError{Error: "No se pudo guardar el emparejamiento: " + err.Error()})
+		return
+	}
+	responder(w, http.StatusOK, respOk{Ok: true})
+}
+
+type cuerpoConfigurar struct {
+	Transporte   string  `json:"transporte"`
+	ImpresoraUsb *string `json:"impresoraUsb"`
+	Impresora    *struct {
+		IP     string `json:"ip"`
+		Puerto *int   `json:"puerto"`
+	} `json:"impresora"`
+}
+
+// manejarConfigurar elige transporte/impresora. Exige token (ya emparejado).
+func (s *Servidor) manejarConfigurar(w http.ResponseWriter, r *http.Request, cfg ConfigAgente) {
+	if !tokenValido(r, cfg) {
+		responder(w, http.StatusUnauthorized, respError{Error: "Token inválido o ausente."})
+		return
+	}
+
+	crudo, err := leerCuerpo(r)
+	if err != nil {
+		responder(w, http.StatusBadRequest, respError{Error: err.Error()})
+		return
+	}
+	var cuerpo cuerpoConfigurar
+	if err := json.Unmarshal(crudo, &cuerpo); err != nil {
+		responder(w, http.StatusBadRequest, respError{Error: "JSON inválido."})
+		return
+	}
+	transporte := normalizarTransporte(cuerpo.Transporte)
+	if transporte == "" {
+		responder(w, http.StatusBadRequest, respError{Error: "Campo \"transporte\" inválido (esperado: red | usb)."})
+		return
+	}
+	if transporte == TransporteUsb && cuerpo.ImpresoraUsb != nil && strings.TrimSpace(*cuerpo.ImpresoraUsb) == "" {
+		responder(w, http.StatusBadRequest, respError{Error: "El nombre de la impresora USB no puede ir vacío."})
+		return
+	}
+
+	err = s.aplicarYGuardar(func(c *ConfigAgente) {
+		c.Transporte = transporte
+		if cuerpo.ImpresoraUsb != nil {
+			c.ImpresoraUsb = *cuerpo.ImpresoraUsb
+		}
+		if cuerpo.Impresora != nil {
+			c.Impresora.IP = cuerpo.Impresora.IP
+			if cuerpo.Impresora.Puerto != nil {
+				c.Impresora.Puerto = *cuerpo.Impresora.Puerto
+			} else if c.Impresora.Puerto == 0 {
+				c.Impresora.Puerto = 9100
+			}
+		}
+	})
+	if err != nil {
+		responder(w, http.StatusInternalServerError, respError{Error: "No se pudo guardar la configuración: " + err.Error()})
+		return
+	}
+	responder(w, http.StatusOK, respOk{Ok: true})
 }
 
 // leerCuerpo lee el cuerpo con tope de tamaño (256 KiB). Si se excede, error

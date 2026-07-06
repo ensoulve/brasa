@@ -1,5 +1,6 @@
 import { requireRol } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
+import { ConexionImpresora } from "./_components/conexion-impresora";
 
 // Solo dueño-admin (un cajero es redirigido a /cobro). Lee datos del tenant
 // bajo RLS: lo que se ve aquí ya viene filtrado al tenant del usuario.
@@ -112,6 +113,9 @@ export default async function ConfiguracionPage() {
           </ul>
         </section>
       </div>
+
+      {/* Impresión: conectar el agente de un clic (empareja + elige impresora). */}
+      <ConexionImpresora />
     </div>
   );
 }
