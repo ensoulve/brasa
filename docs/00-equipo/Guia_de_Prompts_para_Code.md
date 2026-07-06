@@ -29,6 +29,7 @@ Reglas: <restricciones compactas>, commit a <rama>. No push a `main` sin mi OK."
 - **"Qué debe hacer:" = lista numerada concreta.** Rutas exactas (`src/lib/…`), nombres de tipo, valores de catálogo, campos específicos. Concreto pero fluido, no un formulario.
 - **"Reglas:" al final, una línea compacta.** Portabilidad/estilo del proyecto, verificación (`tsc`/`build`/`db:test`), rama destino, y **"no push a `main` sin mi OK"**. Todo en una o dos frases, no en secciones.
 - **Tight.** Un párrafo de arranque + numerada + línea de reglas. Si el prompt parece un documento, va mal.
+- **Code es UN SOLO chat continuo (confirmado por Jesús, 5-jul):** conserva el contexto entre tareas — **NO** escribir "es un chat nuevo / no tienes contexto / lee todo primero". Basta con apuntarle a los archivos que **cambiaron o importan para esta tarea** ("revisa el estado actual de `X`, que se modificó") — no por falta de memoria, sino porque el código cambia entre tareas (Jesús/Antigravity/otros commits). Si alguna vez es un chat nuevo, **Jesús lo avisará**; solo entonces el prompt se hace autocontenido.
 
 **Para brasa, la línea de "Reglas:" suele incluir:**
 - `tsc --noEmit` + `npm run build` + `npm run db:test` en verde (es nuestro stack; SunSave usa `tsc --strict` + `lint`).
