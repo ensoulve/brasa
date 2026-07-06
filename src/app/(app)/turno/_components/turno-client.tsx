@@ -45,11 +45,14 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
           const res = await resumenTurno(actual);
           setTurno(actual);
           setResumen(res);
-          setStep("resumen");
+          // Solo forzar a ir a 'resumen' si veníamos de la pantalla de 'abrir'
+          if (step === "abrir") {
+            setStep("resumen");
+          }
         } else {
-          // Si en la base de datos no hay turno abierto pero la UI está en el paso de resumen,
+          // Si en la base de datos no hay turno abierto pero la UI está activa,
           // nos regresamos al paso de abrir de forma automática.
-          if (step === "resumen") {
+          if (step === "resumen" || step === "cerrar") {
             setTurno(null);
             setResumen(null);
             setStep("abrir");
@@ -66,7 +69,7 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
     return () => {
       window.removeEventListener("focus", refrescar);
     };
-  }, [step]);
+  }, [step, turno]);
 
   function handleAbrir() {
     const fondo = parsePeso(fondoStr);
