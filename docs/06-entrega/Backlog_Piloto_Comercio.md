@@ -80,13 +80,13 @@
 - [x] Dado un turno con ventas, Cuando se cierra, Entonces el **corte cuadra** con lo cobrado por forma de pago. *(Verificado en navegador contra la base real: turno con fondo $500.00 + 1 venta de $200.00 con tarjeta → efectivo esperado $500.00 (la tarjeta no cuenta como efectivo) → conteo $500.00 → diferencia $0.00.)*
 - **Decisión de diseño importante:** `crear_venta()` **nunca bloquea** una venta por falta de turno abierto (`turno_id` en `venta` es nullable, resuelto a mejor esfuerzo por la hora real de la venta) — si bloqueara, una venta offline sin turno (Sprint 4) quedaría atorada para siempre en la cola de sincronización sin forma de recuperarse. El bloqueo real de "no cobrar sin turno" vive en la UI de `/cobro`. Ver cabecera de `supabase/migrations/20260702000001_turnos_inventario.sql`.
 
-## Sprint 6 — Panel del dueño + impresión (E6)  → *PRD 5.5, 5.11, 5.12*
+## Sprint 6 — Panel del dueño + impresión (E6)  → *PRD 5.5, 5.11, 5.12* ✅ TERMINADO (6-jul-2026)
 **Meta:** el papá ve desde el celular y el ticket sale impreso.
 
-- [ ] **Puente de impresión local** (ESC-POS) — imprime ticket al cobrar. Impresora **por cable** ya existente *(confirmar USB o red con foto de la etiqueta)*. *(Decidir Raspberry Pi vs. app de escritorio — ver Arquitectura §11.)*
-- [ ] **Ticket por WhatsApp** (opcional en la venta).
-- [ ] **Panel del dueño (PWA en celular):** ventas del día y corte en tiempo casi real.
-- [ ] Verificar todo en **claro y oscuro** y en pantalla de celular.
+- [x] **Puente de impresión local** (ESC-POS) — imprime ticket al cobrar. Se construyó el agente en Go (`agente-go/`), instalador Inno Setup (`ensoulve-agente-impresion-setup.exe` en `/descargas`) que lo corre como servicio de Windows. Autodetección, token seguro y Origin permitido. Ancho de papel configurable (58 mm/80 mm) en la app y el agente.
+- [x] **Ticket por WhatsApp** (opcional en la venta) redirigiendo a `wa.me/52{telefono}` con Markdown.
+- [x] **Panel del dueño (PWA en celular):** ventas del día (zona horaria Mazatlán) y corte en tiempo casi real.
+- [x] Verificar todo en **claro y oscuro** y en pantalla de celular (incluido el responsive de los selectores de impresora y WhatsApp).
 
 ## Sprint 7 — Respaldo offsite + observabilidad (E7)  → *Confiabilidad*
 **Meta:** cumplir "no se pierde la info" y enterarnos si algo falla.
