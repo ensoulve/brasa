@@ -114,11 +114,27 @@ func tokenValido(r *http.Request, cfg ConfigAgente) bool {
 }
 
 func origenPermitido(cfg ConfigAgente, origen string) bool {
+	// 1. Coincidencia exacta en la lista configurada
 	for _, o := range cfg.OrigenesPermitidos {
 		if o == origen {
 			return true
 		}
 	}
+
+	// 2. Permitir siempre localhost para desarrollo
+	if origen == "http://localhost:3000" || origen == "http://127.0.0.1:3000" ||
+		strings.HasPrefix(origen, "http://localhost:") || strings.HasPrefix(origen, "http://127.0.0.1:") {
+		return true
+	}
+
+	// 3. Permitir de forma segura dominios del proyecto en producción y previsualizaciones
+	if strings.HasSuffix(origen, ".ensoulve-brasa.pages.dev") || origen == "https://ensoulve-brasa.pages.dev" {
+		return true
+	}
+	if strings.HasSuffix(origen, ".ensoulve.com") || origen == "https://ensoulve.com" {
+		return true
+	}
+
 	return false
 }
 

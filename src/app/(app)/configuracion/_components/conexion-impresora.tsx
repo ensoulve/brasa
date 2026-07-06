@@ -25,11 +25,6 @@ import { cn } from "@/lib/utils";
 import { agenteDisponible, listarImpresoras, emparejarAgente, configurarAgente } from "@/lib/impresion/agente-cliente";
 import { leerConfigAgente, guardarConfigAgente, type ConfigAgenteLocal } from "@/lib/impresion/agente-config";
 
-// Dónde descargar el instalador. Configurable por variable de entorno para no
-// re-desplegar cuando se publique el .exe; por defecto, la página de releases.
-const URL_INSTALADOR =
-  process.env.NEXT_PUBLIC_AGENTE_INSTALADOR_URL ?? "https://github.com/ensoulve/brasa/releases/latest";
-
 type Paso = "cargando" | "sin-agente" | "sin-emparejar" | "elegir" | "listo";
 
 // Estado de la detección (una sola pieza de estado -> un solo setState guardado).
@@ -215,26 +210,50 @@ export function ConexionImpresora() {
         <div className="flex flex-col gap-3">
           {vista.error && <ErrorBanner>{vista.error}</ErrorBanner>}
           <p className="text-sm text-muted-foreground">
-            No encontramos el agente de impresión en esta computadora. Instálalo para imprimir tickets en
-            silencio (con corte y cajón); mientras, la app imprime por el navegador.
+            No encontramos el agente de impresión en esta computadora. Para imprimir en silencio, con corte de papel y cajón de dinero, descarga e inicia el agente correspondiente a tu sistema Windows:
           </p>
-          <div className="flex flex-wrap gap-2">
-            <a
-              href={URL_INSTALADOR}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-            >
-              <Download className="size-4" />
-              Descargar agente de impresión
-            </a>
+
+          <div className="rounded-lg border border-border bg-accent/30 p-4 flex flex-col gap-3.5">
+            <h3 className="mono text-[11px] font-medium text-foreground uppercase tracking-wider">Descarga directa para Windows</h3>
+            <div className="flex flex-wrap gap-2.5">
+              <a
+                href="/descargas/agente-impresion-amd64.exe"
+                download="agente-impresion-amd64.exe"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                <Download className="size-4" />
+                Windows 64 bits (Recomendado)
+              </a>
+              <a
+                href="/descargas/agente-impresion-386.exe"
+                download="agente-impresion-386.exe"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+              >
+                <Download className="size-4" />
+                Windows 32 bits (Windows 7 / Viejo)
+              </a>
+            </div>
+            <div className="mt-1 flex flex-col gap-1 border-t border-border/60 pt-3">
+              <p className="mono text-[10px] text-muted-foreground">
+                <span className="font-semibold text-foreground">Cómo usarlo en modo rápido (Portable):</span>
+              </p>
+              <ol className="list-decimal pl-4 mono text-[10px] text-muted-foreground flex flex-col gap-1.5 mt-1">
+                <li>Descarga el archivo que corresponda a tu Windows.</li>
+                <li>Haz doble clic sobre el archivo descargado para ejecutarlo.</li>
+                <li>Manten abierta la ventana negra de la consola (puedes minimizarla) mientras uses el sistema.</li>
+                <li>Pulsa el botón &quot;Ya lo inicié, reintentar&quot; abajo para conectarlo.</li>
+              </ol>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2 mt-1">
             <button
               type="button"
               onClick={reintentar}
               className="inline-flex h-11 items-center gap-2 rounded-md border border-border px-4 text-sm text-muted-foreground transition-colors hover:bg-accent"
             >
               <RotateCw className="size-4" />
-              Ya lo instalé, reintentar
+              Ya lo inicié, reintentar
             </button>
           </div>
         </div>
