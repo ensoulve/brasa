@@ -71,35 +71,42 @@ con `EnumPrinters` (equivalente al `Get-CimInstance Win32_Printer` del Node).
 
 ---
 
-## Para Jesús — usar el agente en una PC de la tienda
+## Para Jesús — usar el agente en una PC de la tienda (Modo Rápido / Sin USB)
+
+Para realizar pruebas rápidas en la tienda del papá hoy, **no necesitas llevar el agente en una memoria USB ni configurar archivos a mano**. El sistema web se encarga de todo el proceso de descarga y emparejamiento:
+
+1. **Abre la Web de Brasa** en la PC de la tienda (en Windows 7 utiliza **Firefox ESR 115** para máxima compatibilidad).
+2. Navega a **Configuración → Impresora**. Al detectar que el agente no está corriendo localmente, la web te presentará los enlaces de descarga directa.
+3. **Descarga el ejecutable** según el tipo de Windows de la PC:
+   - **Windows 64 bits (Recomendado)** para sistemas modernos.
+   - **Windows 32 bits (Windows 7 / Viejo)** para PCs antiguas de 32 bits.
+4. Abre la carpeta de descargas de la PC y **haz doble clic** sobre el archivo `.exe` descargado.
+   - Se abrirá una ventana de comandos (consola) de Windows indicando que el agente está activo y escuchando en `http://127.0.0.1:9430`.
+   - **Importante**: Mantén esta ventana abierta (puedes minimizarla) para procesar las impresiones.
+5. Regresa al navegador y haz clic en **"Ya lo inicié, reintentar"**. El sistema detectará el agente y mostrará el botón **"Conectar"**.
+6. Haz clic en **Conectar**. La app generará de manera segura un token único de instalación y emparejará el agente local (`POST /emparejar`), guardándolo directamente en su archivo `config.json`.
+7. Elige el transporte (**USB** o **Red**):
+   - Si eliges **USB**, selecciona la impresora térmica instalada de la lista que te cargará el agente de forma automática.
+   - Si eliges **Red**, escribe la IP de la impresora.
+8. Pulsa **Guardar impresora** (`POST /configurar`) y listo. Ya puedes realizar ventas de prueba desde `/cobro`.
+
+---
+
+## Configuración Manual (Alternativa)
+
+Si por algún motivo necesitas configurar el agente escribiendo el archivo de configuración a mano:
 
 1. **Copia dos archivos** a una carpeta cualquiera de la PC (p. ej. `C:\ensoulve\`):
-   - el `.exe` que toque:
-     - **`agente-impresion-amd64.exe`** para Windows de **64 bits** (7/8/10/11), o
-     - **`agente-impresion-386.exe`** para Windows de **32 bits** (Win7 viejo).
-     - ¿No sabes? Configuración → Sistema → Acerca de → "Tipo de sistema". Si
-       dice x64 usa `amd64`; si dice x86 usa `386`. El de 32 bits (`386`) corre
-       también en 64 bits, así que ante la duda, ese.
-   - **`config.json`** (copia `config.example.json`, renómbralo y edítalo).
-2. **Edita `config.json`** al lado del `.exe` (el agente lo lee **de su misma
-   carpeta**, no importa desde dónde lo abras):
-   - `transporte`: `"red"` (impresora de red) o `"usb"` (impresora instalada).
+   - el `.exe` que toque (`agente-impresion-amd64.exe` o `agente-impresion-386.exe`).
+   - **`config.json`** (copia `config.example.json` y renómbralo).
+2. **Edita `config.json`** al lado del `.exe` (el agente lo lee **de su misma carpeta**, no importa desde dónde lo ejecutes):
+   - `transporte`: `"red"` (impresora de red) o `"usb"` (impresora de Windows).
    - Si **red**: `impresora.ip` (y `puerto` si no es 9100).
-   - Si **usb**: `impresoraUsb` = el **nombre exacto** de la impresora. Para ver
-     los nombres, arranca el agente y abre en el navegador de esa PC o con `curl`:
-     `http://127.0.0.1:9430/impresoras` con el header `x-agente-token`.
-   - `token`: pon uno **único** (el mismo que la app tenga configurado).
-   - `origenesPermitidos`: deja `http://localhost:3000` (dev) **y** el dominio de
-     producción. Un origen de más no abre ninguna puerta.
-   - Se puede editar en el **Bloc de notas** sin problema (el agente tolera el BOM
-     que Notepad suele agregar).
-3. **Doble-clic al `.exe`.** Se abre una ventana de consola que dice
-   `Agente de impresión ENSOULVE escuchando en http://127.0.0.1:9430`. Déjala
-   abierta (es el agente corriendo). La app lo detecta solo e imprime en silencio.
-
-> Esto es el "paso 5a" del plan (llevar el `.exe` a la tienda sin depender de la
-> laptop). El instalador + servicio de auto-arranque (que lo levante solo al
-> prender la PC, sin ventana) es el paso 5b, después.
+   - Si **usb**: `impresoraUsb` = el **nombre exacto** de la impresora. Para listar los nombres instalados en el sistema, puedes arrancar el agente y visitar `http://127.0.0.1:9430/impresoras` (requiere el token de seguridad en el encabezado `x-agente-token`).
+   - `token`: pon un token alfanumérico único.
+   - `origenesPermitidos`: incluye `"http://localhost:3000"` y tu URL de producción en internet (ej. `"https://brasa.ensoulve.com"`).
+   - Se puede editar con el **Bloc de notas** (el agente tolera la marca BOM de Notepad).
+3. **Doble-clic al `.exe`** para correr en modo consola. La app lo detectará solo al usar el token correspondiente.
 
 ### `config.json` — campos
 
