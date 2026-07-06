@@ -32,7 +32,7 @@ La tienda del papá opera hoy en **Eleventa**: software de **escritorio para Win
 
 | No-objetivo en v1 | Por qué / cuándo |
 |---|---|
-| **Venta por peso/granel (báscula)** | Importante para forrajes; entra como **fast-follow (v1.1)**. Se diseña el dato (`unidad_venta`, `vender_por_peso`) desde ya, pero no se construye el flujo en v1. |
+| **Venta por peso/granel (báscula)** | **CONSTRUIDO (v1.1)**. Se diseñó el dato (`vendido_por`) y se integró el ingreso con decimales manual; la integración automática con la báscula física será en P2. |
 | **Fiado / libreta** | Diferenciador clave (con recordatorio por WhatsApp); **fast-follow (v1.1)**. El modelo (`cuenta_credito`) se deja listo. |
 | **Facturación CFDI** | El dueño del piloto **casi no factura** y prefiere el **portal del SAT** (no quiere pagar timbres). Fuera del piloto; la capacidad sigue en la plataforma para clientes que sí la pidan. |
 | **Recargas y pago de servicios** | Da dinero al tendero, pero requiere **integrar un proveedor externo** (comercial + técnico). Va a **v2**. |
@@ -117,7 +117,7 @@ La tienda del papá opera hoy en **Eleventa**: software de **escritorio para Win
 
 ### P1 — Nice-to-have (fast-follow, apenas estable el v1)
 
-- **Venta por peso/granel** con la **báscula existente** (`unidad_venta` = kg/gramo/bulto). *(Prioridad alta para forrajes.)*
+- [x] **Venta por peso/granel** con ingreso manual (`vendido_por` = 'peso'). *(Prioridad alta para forrajes - integración de báscula física en P2.)*
 - **Fiado / libreta:** cuenta por cliente con saldo, cargos y abonos, y **recordatorio por WhatsApp**.
 - **Reportes**: más vendidos, ganancias, inventario valorizado.
 - **Proveedores y compras (entradas)**: registrar entradas que suman a inventario.
@@ -177,7 +177,7 @@ La tienda del papá opera hoy en **Eleventa**: software de **escritorio para Win
 ## 8. Tiempos y fases
 
 - **v1 (este PRD):** núcleo + cobro con escáner + catálogo precargado + offline + respaldo. Salida: **piloto operando** en la tienda.
-- **v1.1 (fast-follow):** **peso/granel** (forrajes) → **fiado con WhatsApp** → CFDI completo. En cuanto el v1 esté estable.
+- **v1.1 (fast-follow):** ✅ **peso/granel** (forrajes) → **fiado con WhatsApp** → CFDI completo. En cuanto el v1 esté estable.
 - **v2:** recargas/pago de servicios; reportes avanzados; bases para multi-sucursal.
 
 **Dependencias previas:** cerrar la **decisión técnica** (Supabase vs. Postgres propio) y configurar **respaldo continuo** antes de codear (Etapa 4 de la [Hoja de Ruta](../00-equipo/Hoja_de_Ruta.md)).

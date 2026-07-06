@@ -167,7 +167,7 @@ tenant ─┬─ sucursal ─┬─ area_venta ── mesa ── cuenta ─┬�
 
 | Entidad | Campos clave | Relaciones |
 |---|---|---|
-| **producto** *(extensión)* | + `codigo_barras` (SKU/EAN), `unidad_venta` (pieza/kg/gramo/metro/caja/saco/bulto), `precio_por_unidad`, `vender_por_peso` (bool), `costo` | reusa producto del núcleo; sin receta/modificadores |
+| **producto** *(extensión)* | + `codigo_barras` (SKU/EAN), `vendido_por` ('unidad' o 'peso'), `unidad_venta` (pieza/kg/gramo/metro/caja/saco/bulto), `precio_por_unidad`, `costo` | reusa producto del núcleo; sin receta/modificadores |
 | **variante_producto** | producto_id, atributos (talla, color), codigo_barras propio, stock | ropa/boutique |
 | **lote** | producto_id, lote, caducidad, cantidad | farmacia/perecederos; PEPS |
 | **cuenta_credito** (fiado) | cliente_id, limite, saldo, estado | "la libreta" — abarrotes/forrajes |
