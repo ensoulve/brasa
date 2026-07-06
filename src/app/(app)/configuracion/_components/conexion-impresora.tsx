@@ -59,6 +59,10 @@ export function ConexionImpresora() {
   const [transporteSel, setTransporteSel] = useState<"usb" | "red">("usb");
   const [usbSel, setUsbSel] = useState("");
   const [ip, setIp] = useState("");
+  // Ancho de papel: SIEMPRE se elige al conectar (default 80mm) — es un ajuste
+  // por instalación, no un valor fijo de la plataforma (cada tienda/impresora
+  // trae el rollo que trae).
+  const [anchoPapelSel, setAnchoPapelSel] = useState<58 | 80>(80);
 
   const montadoRef = useRef(true);
   const pasoRef = useRef<Paso>("cargando");
@@ -102,6 +106,7 @@ export function ConexionImpresora() {
     setTransporteSel(t);
     setUsbSel(t === "usb" ? cfg.etiquetaImpresora ?? impresoras[0] ?? "" : impresoras[0] ?? "");
     setIp(t === "red" ? cfg.etiquetaImpresora ?? "" : "");
+    setAnchoPapelSel(cfg.anchoPapel ?? 80);
   }
 
   async function conectar() {
@@ -157,7 +162,7 @@ export function ConexionImpresora() {
         return;
       }
       etiqueta = usbSel;
-      body = { transporte: "usb" as const, impresoraUsb: usbSel };
+      body = { transporte: "usb" as const, impresoraUsb: usbSel, anchoPapel: anchoPapelSel };
     } else {
       const ipTrim = ip.trim();
       if (!ipTrim) {
@@ -165,12 +170,17 @@ export function ConexionImpresora() {
         return;
       }
       etiqueta = ipTrim;
-      body = { transporte: "red" as const, impresora: { ip: ipTrim, puerto: 9100 } };
+      body = { transporte: "red" as const, impresora: { ip: ipTrim, puerto: 9100 }, anchoPapel: anchoPapelSel };
     }
     setOcupado(true);
     try {
       await configurarAgente(config, body);
-      const nueva: ConfigAgenteLocal = { ...config, transporte: transporteSel, etiquetaImpresora: etiqueta };
+      const nueva: ConfigAgenteLocal = {
+        ...config,
+        transporte: transporteSel,
+        etiquetaImpresora: etiqueta,
+        anchoPapel: anchoPapelSel,
+      };
       guardarConfigAgente(nueva);
       setConfig(nueva);
       setVista({ paso: "listo", impresoras: impresorasDe(vista) });
@@ -356,6 +366,39 @@ export function ConexionImpresora() {
             </label>
           )}
 
+          {/* Ancho de papel: SIEMPRE se elige aquí, como parte de conectar la
+              impresora — es un ajuste por instalación (cada tienda/impresora
+              trae su rollo), no un valor fijo de la plataforma. */}
+          <div className="flex flex-col gap-2">
+            <label className="text-xs text-muted-foreground">Ancho de papel</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setAnchoPapelSel(58)}
+                className={cn(
+                  "flex h-11 items-center justify-center gap-2 rounded-md border text-sm transition-colors",
+                  anchoPapelSel === 58
+                    ? "border-primary bg-accent text-foreground"
+                    : "border-border text-muted-foreground hover:bg-accent",
+                )}
+              >
+                58 mm
+              </button>
+              <button
+                type="button"
+                onClick={() => setAnchoPapelSel(80)}
+                className={cn(
+                  "flex h-11 items-center justify-center gap-2 rounded-md border text-sm transition-colors",
+                  anchoPapelSel === 80
+                    ? "border-primary bg-accent text-foreground"
+                    : "border-border text-muted-foreground hover:bg-accent",
+                )}
+              >
+                80 mm
+              </button>
+            </div>
+          </div>
+
           <div className="flex gap-2">
             <Button onClick={guardarImpresora} disabled={ocupado} className="h-11 flex-1">
               {ocupado ? "Guardando…" : "Guardar impresora"}
@@ -384,6 +427,7 @@ export function ConexionImpresora() {
               <p className="mono text-[11px] text-muted-foreground">
                 {config.transporte === "red" ? "Red · " : "USB · "}
                 {config.etiquetaImpresora}
+                {config.anchoPapel && ` · ${config.anchoPapel}mm`}
               </p>
             </div>
           </div>

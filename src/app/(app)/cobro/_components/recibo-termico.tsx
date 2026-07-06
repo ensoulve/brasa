@@ -9,11 +9,17 @@
 // Ancho fijo por filas flex (nombre a la izquierda, importe a la derecha)
 // en vez de una cuadrícula de caracteres monoespaciados de ancho fijo: así
 // no se rompe si el rollo real es de 58mm en vez de 80mm — el texto envuelve
-// en vez de desbordar o cortarse.
+// en vez de desbordar o cortarse. Lo único que SÍ depende del ancho físico es
+// el `@page { size }`: se refleja el que ya eligió Configuración → Impresora
+// al conectar el agente (agente-config.ts) — mismo ajuste por instalación que
+// usa el agente (agente-go/internal/agente/escpos.go AnchoCaracteres), no un
+// valor fijo de la plataforma.
 
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPeso } from "@/lib/catalogo/formato";
 import type { FormaPago } from "@/lib/types";
 import type { TicketVenta } from "@/lib/impresion/ticket";
+import { leerConfigAgente } from "@/lib/impresion/agente-config";
 
 const FORMAS_LABEL: Record<FormaPago, string> = {
   efectivo: "Efectivo",
@@ -28,10 +34,31 @@ interface Props {
 }
 
 export function ReciboTermico({ ticket }: Props) {
+  // Arranca en 80mm (lo mismo que devuelve leerConfigAgente() en el servidor,
+  // sin localStorage) y se actualiza tras montar — evita un mismatch de
+  // hidratación en el <style> si el ancho guardado fuera 58mm. Guard de
+  // montaje + función async con un `await` antes del setState: mismo patrón
+  // que probarConexion() en use-agente-impresion.ts, que es lo que mantiene
+  // contenta a react-hooks/set-state-in-effect en este código base.
+  const [anchoMm, setAnchoMm] = useState<58 | 80>(80);
+  const montadoRef = useRef(true);
+  const leerAncho = useCallback(async () => {
+    await Promise.resolve();
+    const mm = leerConfigAgente().anchoPapel ?? 80;
+    if (montadoRef.current) setAnchoMm(mm);
+  }, []);
+  useEffect(() => {
+    montadoRef.current = true;
+    void leerAncho();
+    return () => {
+      montadoRef.current = false;
+    };
+  }, [leerAncho]);
+
   return (
     <>
       <style>{`
-        @page { size: 80mm auto; margin: 0; }
+        @page { size: ${anchoMm}mm auto; margin: 0; }
         @media screen {
           #${ID_RECIBO_IMPRIMIBLE} { display: none; }
         }

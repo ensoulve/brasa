@@ -103,6 +103,7 @@ Si por algún motivo necesitas configurar el agente escribiendo el archivo de co
    - `transporte`: `"red"` (impresora de red) o `"usb"` (impresora de Windows).
    - Si **red**: `impresora.ip` (y `puerto` si no es 9100).
    - Si **usb**: `impresoraUsb` = el **nombre exacto** de la impresora. Para listar los nombres instalados en el sistema, puedes arrancar el agente y visitar `http://127.0.0.1:9430/impresoras` (requiere el token de seguridad en el encabezado `x-agente-token`).
+   - `anchoPapel`: **58** u **80** (mm) — el ancho FÍSICO del rollo de esa impresora. Ajuste por instalación, no un valor fijo: cada tienda pone el suyo. Default 80 si se omite.
    - `token`: pon un token alfanumérico único.
    - `origenesPermitidos`: incluye `"http://localhost:3000"` y tu URL de producción en internet (ej. `"https://brasa.ensoulve.com"`).
    - Se puede editar con el **Bloc de notas** (el agente tolera la marca BOM de Notepad).
@@ -116,6 +117,7 @@ Si por algún motivo necesitas configurar el agente escribiendo el archivo de co
   "transporte": "red",               // "red" o "usb"
   "impresora": { "ip": "192.168.1.50", "puerto": 9100 }, // si transporte="red"
   "impresoraUsb": "EPSON TM-T20III Receipt",             // si transporte="usb"
+  "anchoPapel": 80,                  // 58 o 80 (mm) — ancho físico del rollo, por instalación
   "origenesPermitidos": [
     "http://localhost:3000",
     "https://ensoulve-brasa.ensoulve.workers.dev"
@@ -126,9 +128,10 @@ Si por algún motivo necesitas configurar el agente escribiendo el archivo de co
 
 También se puede sobreescribir por variables de entorno (útil para el instalador):
 `AGENTE_PUERTO`, `AGENTE_TRANSPORTE` (`red`/`usb`), `IMPRESORA_IP`,
-`IMPRESORA_PUERTO`, `IMPRESORA_USB`, `AGENTE_ORIGENES` (separadas por coma),
-`AGENTE_TOKEN`, `AGENTE_CONFIG` (ruta a otro archivo de config). El entorno gana
-sobre el archivo, y el archivo sobre los valores por defecto.
+`IMPRESORA_PUERTO`, `IMPRESORA_USB`, `AGENTE_ANCHO_PAPEL` (`58`/`80`),
+`AGENTE_ORIGENES` (separadas por coma), `AGENTE_TOKEN`, `AGENTE_CONFIG` (ruta a
+otro archivo de config). El entorno gana sobre el archivo, y el archivo sobre
+los valores por defecto.
 
 **Dónde vive `config.json`** (de mayor a menor prioridad): `AGENTE_CONFIG` >
 `%ProgramData%\ENSOULVE\agente\config.json` **si existe** (modo servicio: Program
@@ -149,9 +152,10 @@ elección de impresora reescriben ese mismo archivo.
   guarda en `config.json` (escritura **atómica**). **NO** exige token (lo está
   estableciendo) pero **SÍ** un **Origin de navegador permitido** (sin Origin o no
   permitido → `403`). Así la app empareja sola. Respuestas: `200` (`{ ok }`), `403`, `400`.
-- `POST /configurar` → body `{ "transporte":"usb"|"red", "impresoraUsb"?, "impresora"?:{ip,puerto} }`.
-  Exige token. Elige transporte/impresora **en caliente** y lo persiste. Respuestas:
-  `200` (`{ ok }`), `401`, `400` (transporte inválido).
+- `POST /configurar` → body `{ "transporte":"usb"|"red", "impresoraUsb"?, "impresora"?:{ip,puerto}, "anchoPapel"?:58|80 }`.
+  Exige token. Elige transporte/impresora/ancho de papel **en caliente** y lo persiste
+  (campos omitidos conservan su valor anterior). Respuestas: `200` (`{ ok }`), `401`,
+  `400` (transporte o anchoPapel inválido).
 
 ---
 
@@ -191,8 +195,10 @@ En la app: **Configuración → Impresora**.
   "ya lo instalé, reintentar".
 - Con el agente instalado (sin emparejar) → botón **"Conectar"**: la app genera un
   token, lo fija en el agente (`/emparejar`) y lo guarda; luego muestra la lista de
-  impresoras (USB) o un campo de IP (red) → **"Guardar impresora"** (`/configurar`).
-- Estado final: **"Impresora conectada: <nombre>"** con opción **"Cambiar"**.
+  impresoras (USB) o un campo de IP (red), y **SIEMPRE** un selector **58 mm / 80 mm**
+  (el ancho del rollo de esa impresora — cada tienda pone el suyo) → **"Guardar
+  impresora"** (`/configurar`).
+- Estado final: **"Impresora conectada: <nombre> · <ancho>mm"** con opción **"Cambiar"**.
 
 Sin teclear tokens ni puertos. Al cobrar, imprime en silencio (con corte y cajón).
 
@@ -262,6 +268,11 @@ Cubre (paridad con las pruebas del agente Node, más dos de "byte a byte"):
   `node-thermal-printer`, incluyendo negocio, folio, fecha, líneas, subtotal/TOTAL,
   cambio, **pulso de cajón** (`ESC p`) solo en efectivo, y **corte** (`GS V`)
   siempre. Más el formato de dinero y fecha (`es-MX`).
+- **Ancho de papel** (`escpos_test.go`): `AnchoCaracteres(80)==48`,
+  `AnchoCaracteres(58)==32` (y cualquier valor no reconocido cae a 48); el
+  `drawLine()` de un ticket renderizado a 58mm/80mm trae exactamente 32/48
+  guiones (ni más ni menos); el plegado de texto (`println`) nunca produce una
+  línea más larga que el ancho elegido.
 - **Integración por RED** (`servidor_test.go`): un mock TCP en loopback recibe
   exactamente el ESC-POS esperado; `/salud` ok; sin token → `401`; token malo →
   `401`; origen no permitido → `403`; JSON malo → `400`; ticket sin líneas → `400`.
@@ -269,7 +280,13 @@ Cubre (paridad con las pruebas del agente Node, más dos de "byte a byte"):
   impresora seleccionada; `red` va por red; `usb` sin `impresoraUsb` → `502`;
   `/impresoras` con/sin token.
 - **Config** (`config_test.go`): archivo, defaults, el entorno gana al archivo,
-  transporte inválido cae a `red`, y **tolera BOM** (Notepad).
+  transporte inválido cae a `red`, `anchoPapel` inválido cae a 80, y **tolera
+  BOM** (Notepad).
+- **Emparejar/configurar** (`emparejar_test.go`): token vacío no autoriza a
+  nadie; `/emparejar` fija el token (exige Origin permitido); `/configurar`
+  aplica y persiste transporte/impresora/**anchoPapel** en caliente, rechaza
+  `anchoPapel` inválido (`400`), y conserva el ancho ya elegido si el body de un
+  `/configurar` posterior no lo incluye.
 
 ### Manual, con el `.exe` real (sin impresora)
 
