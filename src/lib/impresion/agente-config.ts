@@ -1,22 +1,28 @@
 "use client";
-// Config del agente de impresión local, POR DISPOSITIVO — cada mostrador
-// tiene su propio agente instalado con su propio puerto/token, así que vive
-// en localStorage (no en la base: no es dato del tenant, es del equipo
-// físico). La UI completa de setup (autodetección, instalador) es un paso
-// posterior — esto es lo mínimo funcional para el paso 4 del plan
-// (ver docs/03-tecnico/Arquitectura_de_Impresion.md §5).
+// Config del agente de impresión local, POR DISPOSITIVO — cada mostrador tiene
+// su propio agente instalado con su propio token, así que vive en localStorage
+// (no en la base: no es dato del tenant, es del equipo físico).
+//
+// El token ya NO se teclea a mano: lo fija el emparejamiento de un clic
+// (Configuración → Conectar impresora), que genera un token aleatorio, lo manda
+// al agente (POST /emparejar) y lo guarda aquí. `transporte`/`etiquetaImpresora`
+// son solo para MOSTRAR qué quedó conectado ("Impresora conectada: …"); la
+// verdad de la config vive en el agente (config.json), esto es su reflejo local.
+// Ver docs/03-tecnico/Arquitectura_de_Impresion.md §5.
 
 const CLAVE_STORAGE = "ensoulve:agente-impresion";
 
 export interface ConfigAgenteLocal {
   puerto: number;
   token: string;
+  /** Transporte elegido (solo para mostrar el estado en la UI). */
+  transporte?: "red" | "usb";
+  /** Etiqueta de la impresora conectada (nombre USB o IP), para mostrarla. */
+  etiquetaImpresora?: string;
 }
 
-// Mismo puerto por defecto que agente/src/config.ts (CONFIG_DEFECTO.puerto)
-// — son dos archivos distintos (uno corre en el navegador, otro en Node) que
-// no pueden compartirse directo, pero deben coincidir para que la config de
-// ejemplo del agente funcione "de fábrica" sin tocar nada en el navegador.
+// Mismo puerto por defecto que el agente (ConfigDefecto.Puerto) — deben coincidir
+// para que la config de fábrica funcione sin tocar nada en el navegador.
 export const PUERTO_DEFECTO_AGENTE = 9430;
 
 const CONFIG_VACIA: ConfigAgenteLocal = { puerto: PUERTO_DEFECTO_AGENTE, token: "" };
@@ -33,6 +39,11 @@ export function leerConfigAgente(): ConfigAgenteLocal {
           ? datos.puerto
           : PUERTO_DEFECTO_AGENTE,
       token: typeof datos.token === "string" ? datos.token : "",
+      transporte: datos.transporte === "usb" || datos.transporte === "red" ? datos.transporte : undefined,
+      etiquetaImpresora:
+        typeof datos.etiquetaImpresora === "string" && datos.etiquetaImpresora.length > 0
+          ? datos.etiquetaImpresora
+          : undefined,
     };
   } catch {
     return CONFIG_VACIA;
