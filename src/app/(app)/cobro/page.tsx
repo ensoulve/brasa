@@ -6,6 +6,7 @@ import { listarProductos } from "@/lib/catalogo/actions";
 import { turnoAbierto } from "@/lib/turno/actions";
 import { buttonVariants } from "@/components/ui/button";
 import { CobroClient } from "./_components/cobro-client";
+import { TurnoRefreshKeeper } from "./_components/turno-refresh-keeper";
 
 // Pantalla principal del vertical Comercio: cobro de mostrador (Sprint 3 · E2).
 // El carrito vive en el cliente; el catálogo se carga una vez (igual patrón
@@ -26,6 +27,7 @@ export default async function CobroPage() {
 
   return (
     <div className="flex flex-col gap-5">
+      <TurnoRefreshKeeper tieneTurnoInicial={!!turno} />
       <div className="flex items-end justify-between gap-3">
         <div>
           <p className="mono text-[11px] text-muted-foreground">
