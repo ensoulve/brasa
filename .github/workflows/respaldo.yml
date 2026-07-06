@@ -25,6 +25,10 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
+          # Asegurar que si pg_dump falla, la tubería entera de gzip falle de inmediato en vez de continuar
+          set -e
+          set -o pipefail
+          
           if [ -z "$SUPABASE_DB_URL" ]; then
             echo "Error: SUPABASE_DB_URL no está definido en los secrets de GitHub."
             exit 1
