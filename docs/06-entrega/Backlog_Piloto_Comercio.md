@@ -102,7 +102,7 @@
 Con S1–S7 la tienda **opera de verdad**. Aquí se hace el **levantamiento** ([Levantamiento_Tienda_Piloto.md](Levantamiento_Tienda_Piloto.md)), carga de catálogo real, capacitación y arranque acompañado (Etapas 5–6 de la [Hoja de Ruta](../00-equipo/Hoja_de_Ruta.md)).
 
 ## Siguiente ola — Fast-follow (P1, tras estabilizar el v1)
-- **Venta por peso/granel** (báscula) — alta prioridad para forrajes.
+- [x] **Venta por peso/granel** (entrada manual de peso terminada, integración báscula en P2) — alta prioridad para forrajes.
 - **Fiado / libreta** con saldos y **recordatorio por WhatsApp**.
 - **Reportes** (más vendidos, ganancias) y **proveedores/compras**.
 
