@@ -104,7 +104,9 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
   // Paso 4: si el agente local responde, se imprime silencioso y automático
   // al cerrar la venta; si no, sigue el botón manual de siempre (el navegador
   // no debe abrir un diálogo de impresión solo porque sí en cada venta).
-  const { conectado: agenteConectado, config: configAgente, actualizarConfig: actualizarConfigAgente, probarConexion: probarConexionAgente } = useAgenteImpresion();
+  // El SETUP del agente (conectar/elegir impresora) vive en Configuración; aquí
+  // solo se usa el estado de conexión para decidir auto-imprimir vs. navegador.
+  const { conectado: agenteConectado, probarConexion: probarConexionAgente } = useAgenteImpresion();
 
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -370,8 +372,6 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
               </span>
               <AgenteImpresionIndicador
                 conectado={agenteConectado}
-                config={configAgente}
-                onGuardar={actualizarConfigAgente}
                 onProbar={() => probarConexionAgente()}
               />
             </div>

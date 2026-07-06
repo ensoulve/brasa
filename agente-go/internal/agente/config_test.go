@@ -7,6 +7,40 @@ import (
 	"testing"
 )
 
+func TestRutaConfigPrecedencia(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("AGENTE_CONFIG", "")   // asegurar que no gane el override explícito
+	t.Setenv("ProgramData", dir)    // %ProgramData% -> carpeta temporal
+
+	// Sin el archivo de ProgramData todavía -> NO debe usarlo (cae al exe-dir).
+	ruta, err := RutaConfig()
+	if err != nil {
+		t.Fatalf("RutaConfig: %v", err)
+	}
+	pd := filepath.Join(dir, "ENSOULVE", "agente", "config.json")
+	if ruta == pd {
+		t.Fatalf("no debería usar ProgramData si el archivo no existe todavía")
+	}
+
+	// Al crear el archivo de ProgramData -> ahora sí gana sobre el exe-dir.
+	if err := os.MkdirAll(filepath.Dir(pd), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pd, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if ruta, _ = RutaConfig(); ruta != pd {
+		t.Fatalf("con el archivo presente debería usar ProgramData, usó %q", ruta)
+	}
+
+	// AGENTE_CONFIG explícito gana sobre todo.
+	otro := filepath.Join(dir, "otro.json")
+	t.Setenv("AGENTE_CONFIG", otro)
+	if ruta, _ = RutaConfig(); ruta != otro {
+		t.Fatalf("AGENTE_CONFIG debe ganar, usó %q", ruta)
+	}
+}
+
 func escribir(t *testing.T, dir, nombre, contenido string) string {
 	t.Helper()
 	ruta := filepath.Join(dir, nombre)
