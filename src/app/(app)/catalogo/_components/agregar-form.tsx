@@ -41,6 +41,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
   const [presentacion, setPresentacion] = useState("");
   const [categoria, setCategoria]     = useState("abarrote");
   const [unidad, setUnidad]           = useState("pieza");
+  const [vendidoPor, setVendidoPor]   = useState<"unidad" | "peso">("unidad");
   const [precioStr, setPrecioStr]     = useState("");
   const [stockMinimoStr, setStockMinimoStr] = useState("");
   const [cargandoOFF, setCargandoOFF] = useState(false);
@@ -114,6 +115,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
           presentacion:  presentacion.trim() || undefined,
           categoria,
           unidad_venta:  unidad,
+          vendido_por:   vendidoPor,
           precio,
           stock_minimo:  stockMinimo,
         });
@@ -248,6 +250,18 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
               {UNIDADES.map((u) => <option key={u} value={u}>{u}</option>)}
             </select>
           </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="vendido-por">Vendido por</Label>
+            <select
+              id="vendido-por"
+              value={vendidoPor}
+              onChange={(e) => setVendidoPor(e.target.value as "unidad" | "peso")}
+              className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              <option value="unidad">Unidad (ej. piezas)</option>
+              <option value="peso">Peso (a granel)</option>
+            </select>
+          </div>
         </div>
 
         {/* Precio + Stock mínimo */}
@@ -267,7 +281,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
               />
             </div>
             <p className="mono text-[11px] text-muted-foreground">
-              Puedes dejarlo vacío y fijarlo después.
+              {vendidoPor === "peso" ? "Precio por kilogramo." : "Puedes dejarlo vacío y fijarlo después."}
             </p>
           </div>
           <div className="flex flex-col gap-1.5">

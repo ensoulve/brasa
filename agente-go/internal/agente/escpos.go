@@ -165,7 +165,11 @@ func renderTicket(t TicketVenta, loc *time.Location, anchoPapelMM int) []byte {
 
 	// --- Líneas ---
 	for _, l := range t.Lineas {
-		b.leftRight(jsNumero(l.Cantidad)+"  "+l.Nombre, formatearPeso(l.Importe))
+		cantStr := jsNumero(l.Cantidad)
+		if l.VendidoPor == "peso" {
+			cantStr += "kg"
+		}
+		b.leftRight(cantStr+"  "+l.Nombre, formatearPeso(l.Importe))
 	}
 	b.drawLine()
 
