@@ -2,6 +2,21 @@
   "name": "ensoulve-brasa",
   "version": "0.1.0",
   "private": true,
+  "//browserslist": "La PC de la tienda del piloto es Windows 7 (Firefox ESR 115 / Chrome 109 máx). Sin esto, Next usa MODERN_BROWSERSLIST_TARGET y tanto SWC (JS) como Lightning CSS (Tailwind v4) emiten sintaxis que esos navegadores no parsean (p. ej. anidamiento CSS nativo, soportado hasta Firefox 117). Con esta lista, el build de producción baja el nivel al piso Chrome 109 / Firefox 115. NO usar 'not dead' aquí: excluiría al propio ESR 115 (ya EOL) y anularía el objetivo.",
+  "browserslist": {
+    "production": [
+      "chrome >= 109",
+      "edge >= 109",
+      "firefox >= 115",
+      "firefox esr",
+      "safari >= 15.4"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

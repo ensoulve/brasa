@@ -8,7 +8,8 @@
   "impresoraUsb": "EPSON TM-T20III Receipt",
   "origenesPermitidos": [
     "http://localhost:3000",
-    "https://ensoulve-brasa.ensoulve.workers.dev"
+    "http://localhost:3001",
+    "https://brasa.ensoulve.com"
   ],
   "token": "CAMBIA-ESTE-TOKEN-POR-UNO-UNICO-POR-INSTALACION"
 }
