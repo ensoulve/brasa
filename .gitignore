@@ -29,6 +29,8 @@ cloudflare-env.d.ts
 # misc
 .DS_Store
 *.pem
+*.sql.gz
+respaldos*.sql.gz
 
 # debug
 npm-debug.log*
