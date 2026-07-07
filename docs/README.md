@@ -75,6 +75,7 @@ Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Traba
 - [Hardware_Perifericos_e_Impresion.md](03-tecnico/Hardware_Perifericos_e_Impresion.md) — equipos, impresoras ESC-POS, formatos de ticket/comanda, telefonía.
 - [Arquitectura_de_Impresion.md](03-tecnico/Arquitectura_de_Impresion.md) — **decisión + plan del sistema de impresión:** agente local propio (ESC-POS, USB/red, cajón, silencioso) + fallback por navegador; loopback vs. Local Network Access de Chrome; build-vs-buy; pasos de construcción.
 - [Confiabilidad_y_Soporte.md](03-tecnico/Confiabilidad_y_Soporte.md) — uptime, RTO/RPO, desastres, SLA de soporte.
+- [Respaldos_y_Restauracion.md](03-tecnico/Respaldos_y_Restauracion.md) — **respaldo continuo offsite** (Sprint 7): workflow horario `pg_dump` → Cloudflare R2 (privado, retención 30 días) + **procedimiento de restauración** (`scripts/restore-drill.sh`). **En vivo y probado.**
 - [Seguridad_y_Cumplimiento.md](03-tecnico/Seguridad_y_Cumplimiento.md) — RLS, cifrado, LFPDPPP, PCI, bitácora.
 - [Telemetria_y_DevOps.md](03-tecnico/Telemetria_y_DevOps.md) — telemetría de producto, pruebas, CI/CD, versionado de API.
 
