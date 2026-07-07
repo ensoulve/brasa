@@ -47,7 +47,7 @@ export function useSincronizacion() {
     return ventas.length + abonos.length;
   }, []);
 
-  const sincronizar = useCallback(async () => {
+  const sincronizar = useCallback(async function syncFn() {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
@@ -67,7 +67,7 @@ export function useSincronizacion() {
       return;
     }
 
-    timeoutRef.current = setTimeout(() => void sincronizar(), backoffRef.current);
+    timeoutRef.current = setTimeout(() => void syncFn(), backoffRef.current);
     backoffRef.current = Math.min(backoffRef.current * 2, BACKOFF_TOPE_MS);
   }, [refrescarPendientes]);
 

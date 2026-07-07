@@ -32,7 +32,7 @@ import { useAgenteImpresion } from "@/lib/impresion/use-agente-impresion";
 import { AgregarForm } from "../../catalogo/_components/agregar-form";
 import { AgenteImpresionIndicador } from "./agente-impresion-indicador";
 import { ReciboTermico } from "./recibo-termico";
-import type { FormaPago, Producto, SaldoCliente } from "@/lib/types";
+import type { Producto, SaldoCliente } from "@/lib/types";
 import type { FormaPagoCobro } from "@/lib/cobro/actions";
 
 // Da por caída la conexión si el servidor no responde en este tiempo — cubre

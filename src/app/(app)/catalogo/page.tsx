@@ -1,13 +1,13 @@
-import { unstable_noStore as noStore } from "next/cache";
 import { requireSesion, tieneRol } from "@/lib/auth/dal";
 import { listarProductos } from "@/lib/catalogo/actions";
 import { CatalogoClient } from "./_components/catalogo-client";
+
+export const dynamic = 'force-dynamic';
 
 // Página del catálogo de productos (vertical Comercio, Sprint 2 · E1).
 // Pantalla operativa: ancho casi completo (Sistema_de_Diseno §10).
 // Accesible para cajero (lectura + alta al escanear) y dueño-admin (todo).
 export default async function CatalogoPage() {
-  noStore(); // siempre datos frescos (evita caché stale tras mutaciones)
   // En paralelo: listarProductos no depende de la sesión (RLS ya filtra por
   // el tenant vía el JWT de la cookie), así que no hay razón para esperar a
   // requireSesion() antes de pedirlo.

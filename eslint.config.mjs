@@ -12,7 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated/local tool output.
     ".claude/**",
+    ".open-next/**",
+    ".wrangler/**",
   ]),
 ]);
 

@@ -19,11 +19,12 @@ const sql = readFileSync(testFile, "utf8");
 const client = new pg.Client({ connectionString: url });
 try {
   await client.connect();
+  
   await client.query(sql);
   console.log("✓ RLS multi-tenant: aislamiento verificado (un tenant no lee datos de otro).");
   process.exit(0);
 } catch (e) {
-  console.error(`✗ Prueba RLS FALLÓ: ${e.message}`);
+  console.error(`✗ Prueba RLS FALLÓ:`, e);
   process.exit(1);
 } finally {
   await client.end().catch(() => {});

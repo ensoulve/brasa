@@ -76,6 +76,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
   // Si llega un código ya escaneado (alta rápida desde el cobro), lo busca solo.
   useEffect(() => {
     if (barcodeInicial && esCodigoBarras(barcodeInicial)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       buscarEnOFF(barcodeInicial);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

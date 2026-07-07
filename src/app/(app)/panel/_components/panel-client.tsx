@@ -62,6 +62,7 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial }: 
 
   useEffect(() => {
     montadoRef.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setActualizadoEn(new Date());
     const intervalo = setInterval(refrescar, INTERVALO_MS);
 

@@ -192,6 +192,7 @@ alter table public.turno add column if not exists total_abonos jsonb;
 -- cuenta y el reporte de cuentas por cobrar en una sola consulta, sin bajar el
 -- libro entero al cliente.
 -- --------------------------------------------------------------------------
+
 create or replace view public.saldo_cliente
 with (security_invoker = on) as
   select

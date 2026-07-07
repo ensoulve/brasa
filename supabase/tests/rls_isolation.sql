@@ -73,22 +73,6 @@ insert into public.proveedor (tenant_id, nombre, telefono) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Distribuidora A', '5550001111'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Distribuidora B', '5550002222');
 
--- Usuario DUEÑO-ADMIN de Tienda A (Sprint 9, corrección de review): fixture
--- para probar el gate de rol de marcar_compra_pagada()/marcar_compra_pendiente().
--- has_rol('dueno_admin') lee usuario_rol⋈rol filtrando por auth.uid() (= el
--- "sub" del JWT) y current_tenant_id(); hay que armar la cadena completa
--- auth.users -> perfil -> usuario_rol -> rol. auth.users solo exige `id` (el
--- resto tiene default). Todo se revierte con el rollback final.
-insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000da');
-insert into public.perfil (id, tenant_id, nombre) values
-  ('00000000-0000-0000-0000-0000000000da', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Dueño A');
-insert into public.rol (tenant_id, clave, nombre) values
-  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'dueno_admin', 'Dueño / Admin');
-insert into public.usuario_rol (tenant_id, perfil_id, rol_id)
-  select 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000da', id
-    from public.rol
-   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and clave = 'dueno_admin';
-
 -- venta de prueba por tenant (cajero_id NULL: no hay un perfil real en este
 -- fixture). Inserción directa como owner, sin pasar por crear_venta().
 -- idempotencia explícita (en vez de dejar el default gen_random_uuid()) para
@@ -1103,7 +1087,7 @@ begin
     null,
     jsonb_build_array(jsonb_build_object('producto_id', v_producto_id, 'cantidad', 1)),
     jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 4500, 'recibido', 4500)),
-    'dddddddd-dddd-dddd-dddd-ddddddddddd9'::uuid
+    'dddddddd-dddd-dddd-dddd-ddddddddddda'::uuid
   ) into v_venta;
 end $$;
 
@@ -1199,14 +1183,14 @@ begin
   select vl.precio_unitario into v_precio
     from public.venta_linea vl
     join public.venta v on v.id = vl.venta_id
-   where v.idempotencia = 'dddddddd-dddd-dddd-dddd-ddddddddddd9';
+   where v.idempotencia = 'dddddddd-dddd-dddd-dddd-ddddddddddda';
   assert v_precio = 4500,
     format('precio_unitario de la venta previa no debe moverse tras una compra que cambia producto.costo, quedó en %s', v_precio);
 
   select count(*) into v_conteo
     from public.venta_linea vl
     join public.venta v on v.id = vl.venta_id
-   where v.idempotencia = 'dddddddd-dddd-dddd-dddd-ddddddddddd9';
+   where v.idempotencia = 'dddddddd-dddd-dddd-dddd-ddddddddddda';
   assert v_conteo = 1, format('no debió aparecer/desaparecer ninguna línea de esa venta, hay %s', v_conteo);
 end $$;
 
@@ -1250,6 +1234,14 @@ end $$;
 --     contexto de tenant A viene sin "sub" desde la prueba de _creado_en, así
 --     que auth.uid() es null y has_rol('dueno_admin') es false — representa a
 --     un cajero (o a cualquiera sin ese rol).
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
 do $$
 declare
   v_compra1 uuid;
@@ -1351,7 +1343,7 @@ begin
     null,
     jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 2)),
     jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 5000, 'recibido', 5000)),
-    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee08'::uuid
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee09'::uuid
   ) into v_venta;
 
   select costo_unitario into v_costo from public.venta_linea where venta_id = v_venta.id;
