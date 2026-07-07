@@ -1,11 +1,10 @@
 "use server";
-// Lecturas de solo lectura para el Panel del dueño (Sprint 6 · E6). El
-// candado de permisos (requireRol("dueno_admin")) vive en la página, no
-// aquí — estas funciones asumen que ya se validó. Sin RPC ni escrituras:
-// solo SELECT sobre las mismas tablas que ya usa /turno, bajo el mismo RLS
-// por tenant (ver AGENTS.md — "tabla que guarda dinero" no aplica aquí
-// porque no se escribe nada).
+// Lecturas de solo lectura para el Panel del dueño (Sprint 6 · E6).
+// Sin RPC ni escrituras: solo SELECT sobre las mismas tablas que ya usa 
+// /turno, bajo el mismo RLS por tenant (ver AGENTS.md — "tabla que guarda
+// dinero" no aplica aquí porque no se escribe nada).
 
+import { requireRol } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { resumenTurno } from "@/lib/turno/actions";
 import type { FormaPago, Turno } from "@/lib/types";
@@ -84,6 +83,7 @@ export type ResumenHoy = {
 };
 
 export async function resumenHoy(): Promise<ResumenHoy> {
+  await requireRol("dueno_admin");
   const supabase = await createClient();
   const ahora = new Date();
   const { inicio, fin } = rangoHoy(ZONA_TIENDA, ahora);
@@ -131,6 +131,7 @@ export type TurnoActualPanel = {
 type CajeroEmbed = { nombre: string } | { nombre: string }[] | null;
 
 export async function turnoActual(): Promise<TurnoActualPanel> {
+  await requireRol("dueno_admin");
   const supabase = await createClient();
   // Trae el turno y el nombre del cajero en una sola consulta (embed) — dos
   // consultas en serie aquí no se pueden paralelizar (la segunda depende del
