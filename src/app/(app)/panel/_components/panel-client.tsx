@@ -207,6 +207,14 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial }: 
         Ver proveedores
         <ArrowRight className="size-3.5" />
       </Link>
+
+      <Link
+        href="/reportes"
+        className="mono flex h-11 items-center justify-center gap-1.5 rounded-md border border-border text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      >
+        Ver reportes completos
+        <ArrowRight className="size-3.5" />
+      </Link>
     </div>
   );
 }

@@ -30,6 +30,13 @@ insert into public.producto (tenant_id, codigo_barras, nombre, precio, existenci
 insert into public.producto (tenant_id, codigo_barras, nombre, precio, existencia, vendido_por) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000002', 'Maíz a granel', 2500, 50, 'peso');
 
+-- Producto dedicado a Reportes/ganancia honesta (Sprint 8): con costo definido
+-- desde el alta, para probar que crear_venta() lo congela en
+-- venta_linea.costo_unitario y que un cambio posterior de producto.costo NO
+-- lo mueve retroactivamente.
+insert into public.producto (tenant_id, codigo_barras, nombre, precio, costo, existencia) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000004', 'Arroz 1kg', 2500, 1500, 50);
+
 -- Clientes de crédito (Sprint 7). Uno por concern para que los ledgers no se
 -- pisen entre pruebas: Juan (básico + abono), Pedro (tope), Ana (corte + reverso
 -- + liquidar), Rita (saldo a favor). Y uno del Tenant B para el aislamiento.
@@ -114,9 +121,10 @@ begin
   select count(*) into v_tenants from public.tenant;
   assert v_tenants = 1, format('Tenant A debería ver solo su tenant, vio %s', v_tenants);
 
-  -- producto: Tenant A ve 5 propios (Sprint 5, peso, y el de costo de Sprint 9), cero del B.
+  -- producto: Tenant A ve 6 propios (Sprint 5 Frijol, peso Maíz, Sprint 8 Arroz
+  -- de Reportes, Sprint 9 Aceite de Proveedores, + 2 seed), cero del B.
   select count(*) into v_prods from public.producto;
-  assert v_prods = 5, format('Tenant A debería ver 5 productos propios, vio %s', v_prods);
+  assert v_prods = 6, format('Tenant A debería ver 6 productos propios, vio %s', v_prods);
 
   select count(*) into v_prods_b from public.producto
    where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -1198,6 +1206,37 @@ begin
     when others then v_fallo := true;
   end;
   assert v_fallo, 'FUGA: se pudo marcar como pagada una compra que ya estaba pagada';
+end $$;
+
+-- ---- Reportes: crear_venta() congela costo_unitario (ganancia honesta) -----
+-- (Sprint 8). El turno de arriba ya cerró, así que esta venta queda con
+-- turno_id null y no toca ningún corte ya verificado.
+do $$
+declare
+  v_prod  uuid;
+  v_venta public.venta;
+  v_costo integer;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000004'; -- Arroz, costo 1500
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 2)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 5000, 'recibido', 5000)),
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee08'::uuid
+  ) into v_venta;
+
+  select costo_unitario into v_costo from public.venta_linea where venta_id = v_venta.id;
+  assert v_costo = 1500,
+    format('venta_linea.costo_unitario debió congelar el costo del producto (1500), fue %s', v_costo);
+
+  -- Sube el costo del producto DESPUÉS de la venta — el snapshot no debe moverse.
+  update public.producto set costo = 9999 where id = v_prod;
+
+  select costo_unitario into v_costo from public.venta_linea where venta_id = v_venta.id;
+  assert v_costo = 1500,
+    format('costo_unitario no debe cambiar retroactivamente al editar producto.costo; quedó en %s', v_costo);
 end $$;
 
 -- ---- Como usuario del TENANT B ---------------------------------------------
