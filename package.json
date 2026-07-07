@@ -28,7 +28,8 @@
     "db:push": "node --env-file-if-exists=.env.local scripts/db-push.mjs",
     "db:test": "node --env-file-if-exists=.env.local scripts/run-rls-test.mjs",
     "db:seed": "node --env-file-if-exists=.env.local scripts/seed-users.mjs",
-    "db:catalog": "node --env-file-if-exists=.env.local scripts/import-catalog-seed.mjs"
+    "db:catalog": "node --env-file-if-exists=.env.local scripts/import-catalog-seed.mjs",
+    "test:agente": "powershell -ExecutionPolicy Bypass -File agente-go/test.ps1"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
