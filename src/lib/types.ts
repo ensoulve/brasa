@@ -68,6 +68,7 @@ export interface VentaLinea {
   producto_id: string | null;
   nombre: string;
   precio_unitario: number; // centavos
+  costo_unitario: number | null; // centavos — congelado al vender (Sprint 8); null en ventas previas a este cambio
   cantidad: number;
   importe: number;         // centavos
   created_at: string;
