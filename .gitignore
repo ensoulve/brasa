@@ -30,6 +30,11 @@ cloudflare-env.d.ts
 .DS_Store
 *.pem
 
+# respaldos de base de datos — NUNCA en el repo (traen datos reales de producción).
+# Los dumps viven en Cloudflare R2, no en git. Ver scripts/restore-drill.sh.
+*.sql.gz
+respaldos_brasa_prod_*
+
 # debug
 npm-debug.log*
 yarn-debug.log*

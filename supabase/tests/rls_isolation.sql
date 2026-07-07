@@ -496,6 +496,49 @@ begin
     format('totales_forma_pago.efectivo debió ser 18125, fue %s', v_cerrado.totales_forma_pago ->> 'efectivo');
 end $$;
 
+-- ---- crear_venta() redondea el peso a 3 decimales ANTES de cobrar ----------
+-- (turno ya cerrado arriba, así que estas ventas quedan con turno_id null y
+-- no alteran el corte ya verificado).
+do $$
+declare
+  v_prod_peso uuid;
+  v_venta     public.venta;
+  v_cantidad  numeric;
+begin
+  select id into v_prod_peso from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000002';
+
+  -- 1. Positiva: 1.2344 kg debe redondear a 1.234 ANTES de calcular el importe
+  --    (2500 * 1.234 = 3085), no cobrar sobre el valor sin redondear
+  --    (2500 * 1.2344 = 3086) para luego guardar 1.234 desalineado.
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod_peso, 'cantidad', 1.2344)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3085, 'recibido', 3085)),
+    'dddddddd-dddd-dddd-dddd-ddddddddddd9'::uuid
+  ) into v_venta;
+  assert v_venta.total = 3085,
+    format('1.2344 kg a $25/kg debió redondear a 1.234 kg y cobrar 3085, cobró %s', v_venta.total);
+
+  select vl.cantidad into v_cantidad from public.venta_linea vl
+   where vl.venta_id = v_venta.id;
+  assert v_cantidad = 1.234,
+    format('venta_linea.cantidad debió quedar en 1.234 (redondeado), quedó %s', v_cantidad);
+
+  -- 2. Negativa: un peso que redondea a 0 kg (0.0004 kg) se rechaza
+  begin
+    select * from public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod_peso, 'cantidad', 0.0004)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 1, 'recibido', 1)),
+      'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee0'::uuid
+    ) into v_venta;
+    raise exception 'FUGA: crear_venta permitió un peso que redondea a 0 kg';
+  exception
+    when raise_exception then null; -- esperado
+  end;
+end $$;
+
 -- ---- Sprint 9: Proveedores y Compras (recibir mercancía) -------------------
 
 -- ---- candado: compra/compra_linea solo por RPC; existencia sigue cerrada --
