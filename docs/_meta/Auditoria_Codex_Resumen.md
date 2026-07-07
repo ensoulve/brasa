@@ -38,3 +38,10 @@ Este documento detalla las acciones correctivas aplicadas a partir de los hallaz
 * **Acciones**:
   - Se eliminaron las credenciales quemadas en código. El script ahora toma la contraseña obligatoriamente desde `process.env.SEED_ADMIN_PASSWORD`.
   - Se añadió una guarda de seguridad que interrumpe la ejecución con `process.exit(1)` si la URL apunta a `.supabase.co` (nube), a menos que se invoque pasando una confirmación explícita mediante la variable de entorno `I_KNOW_THIS_IS_PROD=true`.
+
+## 6. Prefijo responsive prohibido en componente Input
+* **Hallazgo**: El componente base `Input` usaba la clase responsiva `md:text-sm`, lo que viola la regla del proyecto de no utilizar prefijos responsivos en Tailwind (`AGENTS.md`).
+* **Rama**: `fix/input-responsive-prefix`
+* **Acciones**:
+  - Se eliminó el prefijo `md:text-sm` del archivo `src/components/ui/input.tsx`.
+  - Se dejó el tamaño fijo en `text-base` de forma global para prevenir la falla del compilador con clases responsivas y para evitar el zoom automático en los dispositivos iOS al interactuar con el campo de texto.
