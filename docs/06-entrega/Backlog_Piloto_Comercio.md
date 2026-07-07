@@ -88,25 +88,32 @@
 - [x] **Panel del dueño (PWA en celular):** ventas del día (zona horaria Mazatlán) y corte en tiempo casi real.
 - [x] Verificar todo en **claro y oscuro** y en pantalla de celular (incluido el responsive de los selectores de impresora y WhatsApp).
 
-## Sprint 7 — Respaldo offsite + observabilidad (E7)  → *Confiabilidad*
+## Sprint 7 — Respaldo offsite + observabilidad (E7)  → *Confiabilidad*  🔨 PARCIAL (6-jul-2026: respaldo ✅, observabilidad pendiente)
 **Meta:** cumplir "no se pierde la info" y enterarnos si algo falla.
 
-- [ ] **`pg_dump` horario a Cloudflare R2** (offsite) + **ping diario anti-pausa** del Free.
-- [ ] **Prueba de restauración** (restaurar el dump en un proyecto limpio). *(DoD: restauración exitosa documentada.)*
-- [ ] **Monitoreo/health-check** + alerta a Jesús (WhatsApp/correo) si se cae.
-- [ ] **Telemetría** mínima: tiempo de cobro, ventas offline sincronizadas (ver [../03-tecnico/Telemetria_y_DevOps.md](../03-tecnico/Telemetria_y_DevOps.md)).
+- [x] **`pg_dump` horario a Cloudflare R2** (offsite) + **anti-pausa** del Free. → workflow `.github/workflows/respaldo.yml` cada hora (la propia consulta horaria evita la pausa); bucket privado, retención 30 días. Doc: [../03-tecnico/Respaldos_y_Restauracion.md](../03-tecnico/Respaldos_y_Restauracion.md).
+- [x] **Prueba de restauración** — HECHA (verificación de contenido del dump: esquema completo + 200 productos + ventas reales). Script reutilizable `scripts/restore-drill.sh`.
+- [ ] **Monitoreo/health-check** + alerta a Jesús (WhatsApp/correo) si se cae. *(Pendiente.)*
+- [ ] **Telemetría** mínima: tiempo de cobro, ventas offline sincronizadas (ver [../03-tecnico/Telemetria_y_DevOps.md](../03-tecnico/Telemetria_y_DevOps.md)). *(Pendiente.)*
 
 ---
 
 ## Hito: piloto en vivo
 Con S1–S7 la tienda **opera de verdad**. Aquí se hace el **levantamiento** ([Levantamiento_Tienda_Piloto.md](Levantamiento_Tienda_Piloto.md)), carga de catálogo real, capacitación y arranque acompañado (Etapas 5–6 de la [Hoja de Ruta](../00-equipo/Hoja_de_Ruta.md)).
 
-## Siguiente ola — Fast-follow (P1, tras estabilizar el v1)
-- [x] **Venta por peso/granel** (entrada manual de peso terminada, integración báscula en P2) — alta prioridad para forrajes.
-- **Fiado / libreta** con saldos y **recordatorio por WhatsApp**.
-- **Reportes** (más vendidos, ganancias) y **proveedores/compras**.
+## Siguiente ola — Fast-follow (P1) — orden, estado y diseños en cola
+*(Cowork va planeando adelantado mientras Code construye; los prompts se ajustan tras cada revisión.)*
 
-*(CFDI **fuera** para esta tienda — el dueño prefiere el portal del SAT. Recargas/pago de servicios y multi-sucursal = P2, más adelante.)*
+1. ✅ **Venta por peso/granel** — TERMINADO (PR #19 + fix #20). Integración de báscula (auto-lectura) = P2.
+2. 🔨 **Crédito** (venta a crédito de clientes) — **EN CONSTRUCCIÓN (Code)**. Nombre decidido 6-jul (como Eleventa, no "fiado"): cliente + saldo + abonos + estado de cuenta + límite + recordatorio por WhatsApp. ⚠️ Toca el dinero: `crear_venta` (forma 'credito', `_cliente_id`), RPC `registrar_abono`, y el **corte de caja** (una venta a crédito no suma efectivo; un abono en efectivo sí). Libro `movimiento_cuenta` inmutable (cargo/abono), candado intacto.
+3. 📋 **Reportes** — **PLANEADO, prompt listo (va DESPUÉS de Crédito).** `/reportes` dueño-admin, casi todo solo lectura + 1 toque cuidado al dinero (congelar `costo_unitario` en `venta_linea` para ganancia honesta — hoy `producto.costo` es el costo de HOY, no el de la venta). Periodos en zona horaria de la tienda (semana/mes = lógica nueva); resumen distinguiendo **ventas** (incluye crédito) vs **cobrado en efectivo**; ganancia; desglose por forma de pago; más vendidos **por importe** (no mezclar kg con piezas); inventario (valor + stock bajo) + cuentas por cobrar.
+4. 📋 **Proveedores / Compras** — **PLANEADO, prompt listo (después de Reportes).** `/proveedores` (registro) + "recibir mercancía": RPC `registrar_compra` (SECURITY DEFINER) que sube `existencia` con el **candado de inventario**, registra movimiento `'entrada'` (nuevo `compra_id`), actualiza `producto.costo`, y arma `compra`/`compra_linea`. **Cuentas por PAGAR** ligero (compra pendiente/pagada + total que se debe a proveedores — espejo de las cuentas por cobrar). ⚠️ Toca inventario (existencia por RPC). Se apoya en `movimiento_inventario`/`ajustar_inventario` ya existentes.
+
+**Después del fast-follow — secuencia recomendada (Cowork):**
+- **A) Piloto EN VIVO de verdad (`Hito` de arriba):** importar el **catálogo real del papá** (1000+ del export de Eleventa), **observabilidad del Sprint 7** (monitoreo/alerta si se cae + telemetría), y la **prueba física + capacitación + arranque acompañado**. Convierte el piloto en tienda operando a diario = la prueba que da credibilidad para vender.
+- **B) Bifurcación estratégica (decisión de Jesús):** **Restaurante (Lalo's)** —la meta comercial y mina de referidos: mesas, comandas, KDS, menú digital, IA de voz— **vs. monetización + onboarding self-serve** de la plataforma (planes/suscripción, "elige tu giro y se configura solo"). **Recomendación de Cowork:** **Restaurante/Lalo's** primero (alinea con la [estrategia](../01-negocio/Estrategia_Ganar_Lalos.md); la monetización self-serve conviene cuando haya demanda real que atender). Marco: [Plataforma_y_Verticales.md](../02-producto/Plataforma_y_Verticales.md).
+
+*(CFDI **fuera** para esta tienda — el dueño prefiere el portal del SAT. Recargas/pago de servicios, báscula integrada y multi-sucursal = P2, más adelante.)*
 
 ---
 
