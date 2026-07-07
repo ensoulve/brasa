@@ -1,6 +1,6 @@
 import { unstable_noStore as noStore } from "next/cache";
 import { notFound } from "next/navigation";
-import { requireSesion } from "@/lib/auth/dal";
+import { requireSesion, tieneRol } from "@/lib/auth/dal";
 import { estadoDeCuenta } from "@/lib/cliente/actions";
 import { EstadoCuentaClient } from "./_components/estado-cuenta-client";
 
@@ -32,7 +32,11 @@ export default async function EstadoCuentaPage({
         </h1>
       </div>
 
-      <EstadoCuentaClient estadoInicial={estado} negocio={sesion.tenant.nombre} />
+      <EstadoCuentaClient
+        estadoInicial={estado}
+        negocio={sesion.tenant.nombre}
+        esDueno={tieneRol(sesion, "dueno_admin")}
+      />
     </div>
   );
 }

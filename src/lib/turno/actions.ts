@@ -8,7 +8,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { requireSesion } from "@/lib/auth/dal";
-import type { FormaPago, Turno } from "@/lib/types";
+import type { FormaPago, MovimientoCuenta, Turno } from "@/lib/types";
 
 export async function turnoAbierto(): Promise<Turno | null> {
   await requireSesion();
@@ -76,12 +76,13 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
     .eq("estado", "cobrada");
 
   // Abonos atribuidos a este turno (por movimiento_cuenta.turno_id, igual que
-  // el corte congelado — no por ventana de tiempo).
+  // el corte congelado — no por ventana de tiempo), NETOS de reversos: un
+  // reverso_abono resta (espejo del neteo de cerrar_turno).
   const qAbonos = supabase
     .from("movimiento_cuenta")
-    .select("forma, monto")
+    .select("forma, monto, tipo")
     .eq("turno_id", turno.id)
-    .eq("tipo", "abono");
+    .in("tipo", ["abono", "reverso_abono"]);
 
   let qSinTurno = supabase
     .from("venta")
@@ -112,8 +113,9 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
   }
 
   const totalesAbonos: Partial<Record<FormaPago, number>> = {};
-  for (const a of (abonos ?? []) as { forma: FormaPago; monto: number }[]) {
-    totalesAbonos[a.forma] = (totalesAbonos[a.forma] ?? 0) + a.monto;
+  for (const a of (abonos ?? []) as { forma: FormaPago; monto: number; tipo: MovimientoCuenta["tipo"] }[]) {
+    const signo = a.tipo === "reverso_abono" ? -1 : 1;
+    totalesAbonos[a.forma] = (totalesAbonos[a.forma] ?? 0) + signo * a.monto;
   }
 
   return {

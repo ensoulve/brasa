@@ -9,8 +9,14 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireSesion } from "@/lib/auth/dal";
+import { requireSesion, requireRol } from "@/lib/auth/dal";
 import type { Cliente, FormaPago, MovimientoCuenta, SaldoCliente } from "@/lib/types";
+
+// Saldo derivado del libro: cargo (+), abono (−), reverso_abono (+, deshace el
+// abono). Misma regla que la vista saldo_cliente y que registrar_abono.
+function signoMovimiento(tipo: MovimientoCuenta["tipo"]): 1 | -1 {
+  return tipo === "abono" ? -1 : 1;
+}
 
 // ---------------------------------------------------------------------------
 // Lectura
@@ -75,10 +81,7 @@ export async function estadoDeCuenta(clienteId: string): Promise<EstadoDeCuenta>
   if (!cliente) throw new Error("Cliente no encontrado.");
 
   const filas = (movimientos ?? []) as MovimientoCuenta[];
-  const saldo = filas.reduce(
-    (acc, m) => acc + (m.tipo === "cargo" ? m.monto : -m.monto),
-    0,
-  );
+  const saldo = filas.reduce((acc, m) => acc + signoMovimiento(m.tipo) * m.monto, 0);
 
   return { cliente: cliente as Cliente, movimientos: filas, saldo };
 }
@@ -172,6 +175,10 @@ export async function actualizarCliente(
 export type RegistrarAbonoOpciones = {
   idempotencia?: string;
   creadoEn?: string;
+  // Confirmación de saldo a favor: un abono mayor a la deuda deja el saldo
+  // negativo. La RPC lo rechaza salvo que esto sea true (espejo del sobregiro
+  // en una venta a crédito). Lo activa la confirmación de un paso de la UI.
+  permitirSaldoAFavor?: boolean;
 };
 
 export async function registrarAbono(
@@ -192,9 +199,55 @@ export async function registrarAbono(
     _forma: forma,
     _creado_en: opciones.creadoEn ?? null,
     _idempotencia: idempotencia,
+    _permitir_saldo_a_favor: opciones.permitirSaldoAFavor ?? false,
   });
 
   if (error) throw new Error(error.message);
   revalidatePath("/clientes");
   return data as MovimientoCuenta;
+}
+
+// Revertir un abono equivocado (el "DEV ABONO" de Eleventa) — corrección
+// financiera supervisada: SOLO dueño-admin. requireRol es defensa en
+// profundidad: la RPC (SECURITY DEFINER) ya exige has_rol('dueno_admin') en la
+// base, así que un cajero es rechazado aunque llame la Server Action directo.
+// No borra ni edita el abono original: registra un reverso compensatorio.
+export async function revertirAbono(
+  movimientoId: string,
+  clienteId: string,
+): Promise<MovimientoCuenta> {
+  await requireRol("dueno_admin");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("revertir_abono", {
+    _movimiento_id: movimientoId,
+  });
+
+  if (error) throw new Error(error.message);
+  revalidatePath("/clientes");
+  revalidatePath(`/clientes/${clienteId}`);
+  return data as MovimientoCuenta;
+}
+
+// "Liquidar" — abona EXACTAMENTE el saldo pendiente (elimina la causa común de
+// sobrepago). El monto lo calcula el servidor desde saldo_cliente (nunca el
+// cliente), y se registra reusando registrar_abono. Como el abono iguala la
+// deuda, el saldo queda en 0 sin activar el candado de saldo a favor.
+export async function liquidarCuenta(
+  clienteId: string,
+  forma: FormaPago,
+): Promise<MovimientoCuenta> {
+  await requireSesion();
+  const supabase = await createClient();
+
+  const { data: fila, error: errSaldo } = await supabase
+    .from("saldo_cliente")
+    .select("saldo")
+    .eq("cliente_id", clienteId)
+    .maybeSingle();
+  if (errSaldo) throw new Error(errSaldo.message);
+
+  const saldo = (fila?.saldo ?? 0) as number;
+  if (saldo <= 0) throw new Error("Este cliente no tiene saldo pendiente que liquidar.");
+
+  return registrarAbono(clienteId, saldo, forma);
 }

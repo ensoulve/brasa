@@ -31,13 +31,29 @@ insert into public.producto (tenant_id, codigo_barras, nombre, precio, existenci
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000002', 'Maíz a granel', 2500, 50, 'peso');
 
 -- Clientes de crédito (Sprint 7). Uno por concern para que los ledgers no se
--- pisen entre pruebas: Juan (básico + abono), Pedro (tope), Ana (corte). Y uno
--- del Tenant B para la prueba de aislamiento.
+-- pisen entre pruebas: Juan (básico + abono), Pedro (tope), Ana (corte + reverso
+-- + liquidar), Rita (saldo a favor). Y uno del Tenant B para el aislamiento.
 insert into public.cliente (id, tenant_id, nombre, telefono, limite_credito, activo) values
   ('ffffffff-ffff-ffff-ffff-fffffffffff1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Juan Fiado',   '6690000001', 10000, true),
   ('ffffffff-ffff-ffff-ffff-fffffffffff3', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Pedro Limite', '6690000003', 5000,  true),
   ('ffffffff-ffff-ffff-ffff-fffffffffff4', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Ana Corte',    null,         null,  true),
+  ('ffffffff-ffff-ffff-ffff-fffffffffff5', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Rita Favor',   null,         null,  true),
   ('ffffffff-ffff-ffff-ffff-fffffffffffb', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Cliente B',    null,         null,  true);
+
+-- Usuario DUEÑO-ADMIN de Tienda A (endurecimiento del review): fixture para
+-- probar el gate de revertir_abono(). has_rol('dueno_admin') lee usuario_rol⋈rol
+-- filtrando por auth.uid() (= el "sub" del JWT) y current_tenant_id(); hay que
+-- armar la cadena auth.users -> perfil -> usuario_rol -> rol. auth.users solo
+-- exige `id`. Se inserta como owner (antes del set role) y el rollback lo revierte.
+insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000da');
+insert into public.perfil (id, tenant_id, nombre) values
+  ('00000000-0000-0000-0000-0000000000da', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Dueño A');
+insert into public.rol (tenant_id, clave, nombre) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'dueno_admin', 'Dueño / Admin');
+insert into public.usuario_rol (tenant_id, perfil_id, rol_id)
+  select 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000da', id
+    from public.rol
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and clave = 'dueno_admin';
 
 -- venta de prueba por tenant (cajero_id NULL: no hay un perfil real en este
 -- fixture). Inserción directa como owner, sin pasar por crear_venta().
@@ -111,12 +127,12 @@ begin
   assert v_pagos_b = 0, format('FUGA: Tenant A vio %s pago(s) del Tenant B', v_pagos_b);
 end $$;
 
--- ---- cliente: Tenant A ve sus 3 clientes, cero del B (Sprint 7) -------------
+-- ---- cliente: Tenant A ve sus 4 clientes, cero del B (Sprint 7) -------------
 do $$
 declare v_cli int; v_cli_b int;
 begin
   select count(*) into v_cli from public.cliente;
-  assert v_cli = 3, format('Tenant A debería ver 3 clientes propios, vio %s', v_cli);
+  assert v_cli = 4, format('Tenant A debería ver 4 clientes propios, vio %s', v_cli);
   select count(*) into v_cli_b from public.cliente
    where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
   assert v_cli_b = 0, format('FUGA: Tenant A vio %s cliente(s) del Tenant B', v_cli_b);
@@ -708,6 +724,192 @@ begin
     format('ventas en efectivo del turno debió ser 3000 (la venta a crédito no es un pago), fue %s', v_cerrado.totales_forma_pago ->> 'efectivo');
   assert (v_cerrado.total_abonos ->> 'efectivo')::integer = 2000,
     format('abonos en efectivo del turno debió ser 2000, fue %s', v_cerrado.total_abonos ->> 'efectivo');
+end $$;
+
+-- ============================================================================
+-- Sprint 7 (endurecimiento del review) — SALDO A FAVOR · REVERSO · LIQUIDAR.
+-- Corren después del corte de arriba (el turno de test 3 ya cerró). Marcar el
+-- estado del dinero de un cliente es corrección financiera: revertir_abono se
+-- gatea a dueño-admin y es reversible SIN reescribir un corte congelado.
+-- ============================================================================
+
+-- ---- (d−) Un CAJERO (sin rol dueño-admin) NO puede revertir un abono --------
+-- Seguimos en el contexto sin "sub" de arriba: auth.uid() es null, así que
+-- has_rol('dueno_admin') es false — representa al cajero.
+do $$
+declare
+  v_ana_abono uuid;
+  v_reversos  int;
+  v_fallo     boolean := false;
+begin
+  select id into v_ana_abono from public.movimiento_cuenta
+   where idempotencia = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeea2';  -- abono efectivo 2000 de Ana (test 3)
+
+  begin
+    perform public.revertir_abono(v_ana_abono);
+  exception
+    when others then v_fallo := true; -- esperado: gate de rol
+  end;
+  assert v_fallo, 'FUGA: un cajero (sin rol dueño-admin) pudo revertir un abono';
+
+  select count(*) into v_reversos from public.movimiento_cuenta
+   where tipo = 'reverso_abono' and revierte_a = v_ana_abono;
+  assert v_reversos = 0, format('un intento rechazado no debió crear un reverso, hay %s', v_reversos);
+end $$;
+
+-- ---- Cambio al usuario DUEÑO-ADMIN de Tienda A (mismo tenant) ---------------
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+-- ---- (a) Saldo a favor: abono > deuda se rechaza salvo confirmación --------
+do $$
+declare
+  v_prod  uuid;
+  v_saldo int;
+  v_fallo boolean := false;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000001';
+
+  -- Rita arranca en 0; una venta a crédito de 3000 le pone deuda.
+  perform public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 3000)),
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee08'::uuid, null,
+    'ffffffff-ffff-ffff-ffff-fffffffffff5'::uuid, false);
+
+  -- Abono de 5000 (2000 más que la deuda) SIN flag: rechaza.
+  begin
+    perform public.registrar_abono(
+      'ffffffff-ffff-ffff-ffff-fffffffffff5', 5000, 'efectivo', null,
+      'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeaf1'::uuid, false);
+  exception
+    when others then v_fallo := true; -- esperado: excepción de saldo a favor
+  end;
+  assert v_fallo, 'FUGA: registrar_abono dejó saldo a favor sin confirmación';
+
+  select saldo into v_saldo from public.saldo_cliente
+   where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff5';
+  assert v_saldo = 3000, format('un abono a favor rechazado no debió tocar el saldo de Rita, quedó %s', v_saldo);
+
+  -- Mismo abono CON confirmación: procede y deja saldo negativo (a favor).
+  perform public.registrar_abono(
+    'ffffffff-ffff-ffff-ffff-fffffffffff5', 5000, 'efectivo', null,
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeaf2'::uuid, true);
+
+  select saldo into v_saldo from public.saldo_cliente
+   where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff5';
+  assert v_saldo = -2000, format('con confirmación el saldo de Rita debió quedar -2000 (2000 a favor), fue %s', v_saldo);
+end $$;
+
+-- ---- (b) Revertir un abono: compensatorio, saldo vuelve, corte INTACTO -----
+-- (c) va incluido: no se puede revertir dos veces el mismo abono.
+do $$
+declare
+  v_ana_abono   uuid;
+  v_t3          uuid;   -- turno (cerrado) del abono original
+  v_t3_abonos   integer;
+  v_t3_esperado integer;
+  v_t4          public.turno;
+  v_rev         public.movimiento_cuenta;
+  v_saldo       integer;
+  v_conteo      integer;
+  v_fallo       boolean := false;
+begin
+  select id, turno_id into v_ana_abono, v_t3 from public.movimiento_cuenta
+   where idempotencia = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeea2';
+
+  -- Snapshot congelado del corte del abono original (test 3): efectivo 2000, esperado 55000.
+  select (total_abonos ->> 'efectivo')::integer, efectivo_esperado
+    into v_t3_abonos, v_t3_esperado
+    from public.turno where id = v_t3;
+  assert v_t3_abonos = 2000, format('precondición: el corte del abono debía tener efectivo 2000, tenía %s', v_t3_abonos);
+
+  -- Ana antes de revertir: cargo 3000 − abono 2000 = 1000.
+  select saldo into v_saldo from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff4';
+  assert v_saldo = 1000, format('precondición: saldo de Ana debía ser 1000, fue %s', v_saldo);
+
+  -- Turno NUEVO abierto al momento de revertir (el del abono ya cerró).
+  select * from public.abrir_turno(50000) into v_t4;
+
+  select * from public.revertir_abono(v_ana_abono) into v_rev;
+
+  -- El reverso es un compensatorio: mismo monto y forma, ligado al abono.
+  assert v_rev.tipo = 'reverso_abono', format('debió crear un reverso_abono, creó %s', v_rev.tipo);
+  assert v_rev.monto = 2000 and v_rev.forma = 'efectivo', 'el reverso debió copiar monto (2000) y forma (efectivo) del abono';
+  assert v_rev.revierte_a = v_ana_abono, 'el reverso debió apuntar (revierte_a) al abono original';
+
+  -- CLAVE: el reverso se atribuye al turno ABIERTO ahora (T4), NO al corte cerrado (T3).
+  assert v_rev.turno_id = v_t4.id,
+    format('el reverso debió atribuirse al turno abierto %s, se atribuyó a %s', v_t4.id, v_rev.turno_id);
+  assert v_rev.turno_id <> v_t3, 'el reverso jamás debe atribuirse al turno ya cerrado del abono';
+
+  -- El corte cerrado quedó CONGELADO (su snapshot no cambió).
+  select (total_abonos ->> 'efectivo')::integer, efectivo_esperado
+    into v_t3_abonos, v_t3_esperado
+    from public.turno where id = v_t3;
+  assert v_t3_abonos = 2000 and v_t3_esperado = 55000,
+    format('un corte cerrado no se reescribe: efectivo/esperado debían seguir 2000/55000, fueron %s/%s', v_t3_abonos, v_t3_esperado);
+
+  -- El saldo de Ana volvió al valor de ANTES del abono (3000).
+  select saldo into v_saldo from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff4';
+  assert v_saldo = 3000, format('tras revertir el abono de 2000, el saldo de Ana debió volver a 3000, fue %s', v_saldo);
+
+  -- (c) No se puede revertir dos veces el mismo abono.
+  begin
+    perform public.revertir_abono(v_ana_abono);
+  exception
+    when others then v_fallo := true; -- esperado (ya revertido / índice único)
+  end;
+  assert v_fallo, 'FUGA: se pudo revertir dos veces el mismo abono';
+
+  select count(*) into v_conteo from public.movimiento_cuenta
+   where tipo = 'reverso_abono' and revierte_a = v_ana_abono;
+  assert v_conteo = 1, format('debe existir exactamente 1 reverso del abono, hay %s', v_conteo);
+end $$;
+
+-- ---- (b-corte) El corte del turno actual NETEA el reverso (abono − reverso) -
+do $$
+declare
+  v_t4      uuid;
+  v_cerrado public.turno;
+begin
+  select id into v_t4 from public.turno
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and estado = 'abierto';
+
+  -- T4 solo tiene el reverso de 2000 en efectivo (salió del cajón para
+  -- devolvérselo al cliente). Esperado = fondo 50000 − 2000 = 48000.
+  select * from public.cerrar_turno(v_t4, 48000) into v_cerrado;
+
+  assert v_cerrado.efectivo_esperado = 48000,
+    format('el reverso de 2000 debió BAJAR el efectivo esperado a 48000 (50000 − 2000), fue %s', v_cerrado.efectivo_esperado);
+  assert v_cerrado.diferencia = 0, format('diferencia debió ser 0, fue %s', v_cerrado.diferencia);
+  assert (v_cerrado.total_abonos ->> 'efectivo')::integer = -2000,
+    format('total_abonos efectivo del turno debió ser -2000 (0 abonos − 2000 reverso), fue %s', v_cerrado.total_abonos ->> 'efectivo');
+end $$;
+
+-- ---- (e) Liquidar: abona el saldo EXACTO (servidor) y deja el saldo en 0 ---
+do $$
+declare v_saldo integer;
+begin
+  -- Como el server action liquidarCuenta: lee el saldo pendiente y abona ESE
+  -- monto exacto reusando registrar_abono (sin flag; igualar la deuda no deja
+  -- saldo a favor).
+  select saldo into v_saldo from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff4';
+  assert v_saldo = 3000, format('precondición: saldo de Ana debía ser 3000 antes de liquidar, fue %s', v_saldo);
+
+  perform public.registrar_abono(
+    'ffffffff-ffff-ffff-ffff-fffffffffff4', v_saldo, 'efectivo', null,
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeac1'::uuid, false);
+
+  select saldo into v_saldo from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff4';
+  assert v_saldo = 0, format('tras liquidar, el saldo de Ana debió quedar en 0, fue %s', v_saldo);
 end $$;
 
 -- ---- Como usuario del TENANT B ---------------------------------------------

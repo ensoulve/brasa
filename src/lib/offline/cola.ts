@@ -33,6 +33,7 @@ export interface AbonoPendiente {
   clienteId: string;
   monto: number;             // centavos
   forma: FormaPago;
+  permitirSaldoAFavor?: boolean; // confirmación de saldo a favor tomada al capturar
   creadoEn: string;          // ISO — hora real del abono
   estado: EstadoPendiente;
   ultimoError?: string;
@@ -88,12 +89,14 @@ export async function encolarAbono(
   clienteId: string,
   monto: number,
   forma: FormaPago,
+  opciones: { permitirSaldoAFavor?: boolean } = {},
 ): Promise<AbonoPendiente> {
   const registro: AbonoPendiente = {
     idempotencia: crypto.randomUUID(),
     clienteId,
     monto,
     forma,
+    permitirSaldoAFavor: opciones.permitirSaldoAFavor,
     creadoEn: new Date().toISOString(),
     estado: "pendiente",
   };
@@ -153,6 +156,7 @@ export async function procesarColaAbonos(): Promise<void> {
       mov = await registrarAbono(registro.clienteId, registro.monto, registro.forma, {
         idempotencia: registro.idempotencia,
         creadoEn: registro.creadoEn,
+        permitirSaldoAFavor: registro.permitirSaldoAFavor,
       });
     } catch (e) {
       if (esErrorDeRed(e)) return;
