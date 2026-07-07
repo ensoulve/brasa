@@ -192,6 +192,25 @@ func renderTicket(t TicketVenta, loc *time.Location, anchoPapelMM int) []byte {
 	}
 	b.drawLine()
 
+	// --- Crédito (Sprint 7) --- Bloque OPCIONAL: si t.ACredito es false (el
+	// caso de toda venta normal), NO se emite ni un byte aquí, así que el ESC-POS
+	// de una venta normal queda idéntico al golden. Centrado y en negrita "A
+	// CRÉDITO", luego cliente y saldo alineados como el resto.
+	if t.ACredito {
+		b.raw(txtAlignCT)
+		b.raw(txtBoldOn)
+		b.println("A CRÉDITO")
+		b.raw(txtBoldOff)
+		b.raw(txtAlignLT)
+		if t.ClienteNombre != nil && *t.ClienteNombre != "" {
+			b.leftRight("Cliente", *t.ClienteNombre)
+		}
+		if t.SaldoNuevo != nil {
+			b.leftRight("Saldo", formatearPeso(*t.SaldoNuevo))
+		}
+		b.drawLine()
+	}
+
 	// --- Pie ---
 	b.raw(txtAlignCT)
 	b.println("¡Gracias por su compra!")

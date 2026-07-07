@@ -7,7 +7,13 @@
 // conectado pero sin internet real) ni tardar de más en cuanto vuelve.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listarPendientes, procesarCola, type VentaPendiente } from "./cola";
+import {
+  listarAbonosPendientes,
+  listarPendientes,
+  procesarCola,
+  procesarColaAbonos,
+  type VentaPendiente,
+} from "./cola";
 
 const BACKOFF_INICIAL_MS = 5_000;
 const BACKOFF_TOPE_MS = 30_000;
@@ -23,16 +29,22 @@ export function useSincronizacion() {
     typeof window === "undefined" ? true : navigator.onLine,
   );
   const [pendientes, setPendientes] = useState<VentaPendiente[]>([]);
+  const [abonosPendientes, setAbonosPendientes] = useState(0);
   const [sincronizando, setSincronizando] = useState(false);
 
   const backoffRef = useRef(BACKOFF_INICIAL_MS);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const montadoRef = useRef(true);
 
+  // Cuenta TODO lo pendiente (ventas + abonos). Devuelve el total para decidir
+  // si seguir reintentando en backoff.
   const refrescarPendientes = useCallback(async () => {
-    const lista = await listarPendientes();
-    if (montadoRef.current) setPendientes(lista);
-    return lista;
+    const [ventas, abonos] = await Promise.all([listarPendientes(), listarAbonosPendientes()]);
+    if (montadoRef.current) {
+      setPendientes(ventas);
+      setAbonosPendientes(abonos.length);
+    }
+    return ventas.length + abonos.length;
   }, []);
 
   const sincronizar = useCallback(async () => {
@@ -44,12 +56,13 @@ export function useSincronizacion() {
     if (montadoRef.current) setSincronizando(true);
     try {
       await procesarCola();
+      await procesarColaAbonos();
     } finally {
       if (montadoRef.current) setSincronizando(false);
     }
 
-    const lista = await refrescarPendientes();
-    if (lista.length === 0) {
+    const totalPendiente = await refrescarPendientes();
+    if (totalPendiente === 0) {
       backoffRef.current = BACKOFF_INICIAL_MS;
       return;
     }
@@ -87,5 +100,5 @@ export function useSincronizacion() {
     };
   }, [sincronizar]);
 
-  return { online, pendientes, sincronizando, reintentarAhora };
+  return { online, pendientes, abonosPendientes, sincronizando, reintentarAhora };
 }

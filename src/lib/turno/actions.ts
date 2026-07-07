@@ -49,7 +49,11 @@ export async function cerrarTurno(turnoId: string, conteoEfectivo: number): Prom
 export type ResumenTurno = {
   numVentas: number;
   totalVentas: number; // centavos
-  totalesFormaPago: Partial<Record<FormaPago, number>>; // centavos
+  totalesFormaPago: Partial<Record<FormaPago, number>>; // centavos — VENTAS por forma
+  // Abonos de crédito por forma, atribuidos a este turno (Sprint 7). Espejo en
+  // vivo de turno.total_abonos que congela cerrar_turno(). El efectivo de aquí
+  // SÍ cuenta para el efectivo esperado del corte; una venta a crédito no.
+  totalesAbonos: Partial<Record<FormaPago, number>>; // centavos
   // Ventas cobradas en la misma ventana de tiempo de este turno que no
   // quedaron con turno_id (p. ej. otro cajero cobró en el mismo dispositivo
   // sin turno propio) — se muestran, nunca se esconden (ver nota de
@@ -71,6 +75,14 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
     .eq("turno_id", turno.id)
     .eq("estado", "cobrada");
 
+  // Abonos atribuidos a este turno (por movimiento_cuenta.turno_id, igual que
+  // el corte congelado — no por ventana de tiempo).
+  const qAbonos = supabase
+    .from("movimiento_cuenta")
+    .select("forma, monto")
+    .eq("turno_id", turno.id)
+    .eq("tipo", "abono");
+
   let qSinTurno = supabase
     .from("venta")
     .select("id", { count: "exact", head: true })
@@ -78,14 +90,15 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
     .gte("created_at", turno.apertura);
   if (turno.cierre) qSinTurno = qSinTurno.lte("created_at", turno.cierre);
 
-  // Las dos consultas son independientes (filtros distintos, ninguna depende
-  // del resultado de la otra) — van en paralelo.
+  // Las tres consultas son independientes (filtros distintos) — van en paralelo.
   const [
     { data: ventas, error },
+    { data: abonos, error: errorAbonos },
     { count: ventasSinTurno, error: errorSinTurno },
-  ] = await Promise.all([qVentas, qSinTurno]);
+  ] = await Promise.all([qVentas, qAbonos, qSinTurno]);
 
   if (error) throw new Error(error.message);
+  if (errorAbonos) throw new Error(errorAbonos.message);
   if (errorSinTurno) throw new Error(errorSinTurno.message);
 
   const filas = (ventas ?? []) as { id: string; total: number; pago: { forma: FormaPago; monto: number }[] }[];
@@ -98,10 +111,16 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
     }
   }
 
+  const totalesAbonos: Partial<Record<FormaPago, number>> = {};
+  for (const a of (abonos ?? []) as { forma: FormaPago; monto: number }[]) {
+    totalesAbonos[a.forma] = (totalesAbonos[a.forma] ?? 0) + a.monto;
+  }
+
   return {
     numVentas: filas.length,
     totalVentas,
     totalesFormaPago,
+    totalesAbonos,
     ventasSinTurno: ventasSinTurno ?? 0,
   };
 }

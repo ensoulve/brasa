@@ -79,6 +79,51 @@ func TestTarjetaSinLineaCambio(t *testing.T) {
 	}
 }
 
+// ---- Crédito (Sprint 7) ----
+
+// Una venta a crédito imprime el marcador "A CRÉDITO" + cliente + saldo, y como
+// no lleva efectivo no debe abrir el cajón. Se arma el ticket a mano (sin JSON)
+// para no depender de un fixture nuevo.
+func TestCreditoImprimeMarcador(t *testing.T) {
+	cliente := "Juan Fiado"
+	var saldo int64 = 12345
+	tk := TicketVenta{
+		Area:          AreaTicket,
+		Negocio:       "TIENDA",
+		Folio:         "C1-000030",
+		Fecha:         "2026-07-04T18:30:00.000Z",
+		Lineas:        []LineaTicket{{Nombre: "Frijol", Cantidad: 1, PrecioUnitario: 3000, Importe: 3000}},
+		Subtotal:      3000,
+		Total:         3000,
+		Pagos:         []PagoTicket{}, // 100% crédito: sin pagos reales
+		ACredito:      true,
+		ClienteNombre: &cliente,
+		SaldoNuevo:    &saldo,
+	}
+	b := renderTicket(tk, zonaFija(), 80)
+	// "A CR" (prefijo ASCII de "A CRÉDITO"; la É es un byte CP1252, no UTF-8).
+	for _, s := range []string{"A CR", "Cliente", "Juan Fiado", "Saldo", "$123.45"} {
+		if !bytes.Contains(b, []byte(s)) {
+			t.Errorf("el ticket a crédito no contiene %q", s)
+		}
+	}
+	if bytes.Contains(b, cajon) {
+		t.Error("una venta a crédito sin efectivo no debe abrir el cajón")
+	}
+	if !bytes.Contains(b, corte) {
+		t.Error("sí debe cortar el papel")
+	}
+}
+
+// Espejo: una venta normal NO debe imprimir el marcador de crédito (garantiza
+// que el bloque es realmente opcional y no se cuela en tickets normales).
+func TestVentaNormalSinMarcadorCredito(t *testing.T) {
+	b := RenderizarTicket(mustTicket(t, jsonEfectivo), 80)
+	if bytes.Contains(b, []byte("A CR")) {
+		t.Error("una venta normal no debe imprimir el marcador de crédito")
+	}
+}
+
 // ---- Ancho de papel configurable (58 / 80mm) ----
 
 func TestAnchoCaracteres(t *testing.T) {

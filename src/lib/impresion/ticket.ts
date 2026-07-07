@@ -42,6 +42,12 @@ export interface TicketVenta {
   total: number;    // centavos
   pagos: PagoTicket[];
   abrirCajon: boolean; // el agente (paso 2) lo lee para decidir si pulsa el cajón
+  // Crédito (Sprint 7) — campos OPCIONALES: una venta normal los omite, así el
+  // ticket sale byte-idéntico (los tests golden del agente Go no cambian). En
+  // una venta a crédito marcan "A CRÉDITO" + cliente + saldo tras la venta.
+  aCredito?: boolean;
+  clienteNombre?: string | null;
+  saldoNuevo?: number | null; // centavos, saldo del cliente después de esta venta
 }
 
 // Arma el TicketVenta a partir de datos YA confirmados (folio/total reales
@@ -59,6 +65,9 @@ export function construirTicket(datos: {
   subtotal: number;
   total: number;
   pagos: PagoTicket[];
+  aCredito?: boolean;
+  clienteNombre?: string | null;
+  saldoNuevo?: number | null;
 }): TicketVenta {
   return {
     area: datos.area ?? "ticket",
@@ -71,5 +80,9 @@ export function construirTicket(datos: {
     total: datos.total,
     pagos: datos.pagos,
     abrirCajon: datos.pagos.some((p) => p.forma === "efectivo"),
+    // Solo se incluyen si es a crédito, para no alterar el ticket normal.
+    ...(datos.aCredito
+      ? { aCredito: true, clienteNombre: datos.clienteNombre ?? null, saldoNuevo: datos.saldoNuevo ?? null }
+      : {}),
   };
 }

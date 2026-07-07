@@ -13,8 +13,13 @@ export type LineaCarritoInput = {
   cantidad: number;
 };
 
+// En el cobro, "credito" es una forma de pago más (parte o todo el total va a
+// la cuenta del cliente). NO es un FormaPago del libro `pago` (esa parte se
+// registra como cargo en movimiento_cuenta) — por eso el tipo aparte.
+export type FormaPagoCobro = FormaPago | "credito";
+
 export type PagoInput = {
-  forma: FormaPago;
+  forma: FormaPagoCobro;
   monto: number;      // centavos
   recibido?: number;  // centavos; solo efectivo
 };
@@ -28,15 +33,21 @@ export type CrearVentaOpciones = {
   // Hora real en que el cajero cobró (puede ser antes de que esto llegue al
   // servidor, si se cobró sin internet) — preserva el orden cronológico real.
   creadoEn?: string;
+  // Crédito (Sprint 7): a qué cliente se fía y si el cajero confirmó rebasar
+  // su límite. crear_venta() exige clienteId cuando hay un pago 'credito'.
+  clienteId?: string;
+  permitirSobregiro?: boolean;
 };
 
+// Recibe SIEMPRE un arreglo de pagos (permite pago mixto: efectivo + crédito).
 export async function crearVenta(
   lineas: LineaCarritoInput[],
-  pago: PagoInput,
+  pagos: PagoInput[],
   opciones: CrearVentaOpciones = {},
 ): Promise<Venta> {
   await requireSesion();
   if (lineas.length === 0) throw new Error("El carrito está vacío.");
+  if (pagos.length === 0) throw new Error("Falta registrar la forma de pago.");
 
   const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
 
@@ -44,9 +55,11 @@ export async function crearVenta(
   const { data, error } = await supabase.rpc("crear_venta", {
     _sucursal_id: null,
     _lineas: lineas,
-    _pagos: [pago],
+    _pagos: pagos,
     _idempotencia: idempotencia,
     _creado_en: opciones.creadoEn ?? null,
+    _cliente_id: opciones.clienteId ?? null,
+    _permitir_sobregiro: opciones.permitirSobregiro ?? false,
   });
 
   if (error) throw new Error(error.message);

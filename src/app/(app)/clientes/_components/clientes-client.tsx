@@ -1,0 +1,197 @@
+"use client";
+// Lista de clientes de crédito (Sprint 7): búsqueda, alta/edición y acceso al
+// estado de cuenta. Pantalla operativa (ancho casi completo). El saldo viene
+// de la vista saldo_cliente; se muestra pero no se edita (lo mueven las ventas
+// a crédito y los abonos, vía RPC).
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { Users, Plus, Search, Pencil, ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { formatPeso } from "@/lib/catalogo/formato";
+import { ClienteForm, type ClienteEditable } from "./cliente-form";
+import type { Cliente, SaldoCliente } from "@/lib/types";
+
+interface Props {
+  clientesIniciales: SaldoCliente[];
+}
+
+export function ClientesClient({ clientesIniciales }: Props) {
+  const [clientes, setClientes] = useState(clientesIniciales);
+  const [query, setQuery]       = useState("");
+  const [mostrarForm, setMostrarForm] = useState(false);
+  const [editando, setEditando] = useState<ClienteEditable | null>(null);
+
+  const filtrados = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return clientes;
+    return clientes.filter(
+      (c) => c.nombre.toLowerCase().includes(q) || (c.telefono ?? "").includes(q),
+    );
+  }, [clientes, query]);
+
+  // crear/actualizar devuelven Cliente (sin saldo); mezclamos preservando el
+  // saldo que ya teníamos (una alta nace en 0).
+  function trasGuardar(c: Cliente) {
+    setClientes((prev) => {
+      const existe = prev.find((x) => x.cliente_id === c.id);
+      const fila: SaldoCliente = {
+        cliente_id: c.id,
+        tenant_id: c.tenant_id,
+        nombre: c.nombre,
+        telefono: c.telefono,
+        limite_credito: c.limite_credito,
+        activo: c.activo,
+        saldo: existe?.saldo ?? 0,
+      };
+      return existe
+        ? prev.map((x) => (x.cliente_id === c.id ? fila : x))
+        : [...prev, fila].sort((a, b) => a.nombre.localeCompare(b.nombre));
+    });
+  }
+
+  function abrirEdicion(c: SaldoCliente) {
+    setMostrarForm(false);
+    setEditando({
+      cliente_id: c.cliente_id,
+      nombre: c.nombre,
+      telefono: c.telefono,
+      limite_credito: c.limite_credito,
+    });
+  }
+
+  return (
+    <>
+      <style>{`
+        @media (max-width: 639px) {
+          .cli-col-tel { display: none !important; }
+          .cli-col-limite { display: none !important; }
+        }
+      `}</style>
+
+      {(mostrarForm || editando) && (
+        <div className="mb-4">
+          <ClienteForm
+            cliente={editando}
+            onClose={() => { setMostrarForm(false); setEditando(null); }}
+            onGuardado={trasGuardar}
+          />
+        </div>
+      )}
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="relative flex-1" style={{ minWidth: "200px" }}>
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            placeholder="Buscar por nombre o teléfono…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="h-11 pl-9"
+          />
+        </div>
+        {!mostrarForm && !editando && (
+          <Button onClick={() => setMostrarForm(true)} className="h-11 gap-2">
+            <Plus className="size-4" />
+            Agregar cliente
+          </Button>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-border bg-card" style={{ overflowX: "auto" }}>
+        {filtrados.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 py-16 text-center">
+            <div className="flex size-12 items-center justify-center rounded-full border border-border text-muted-foreground">
+              <Users className="size-6" />
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {query ? "Sin resultados para esa búsqueda." : "Aún no hay clientes de crédito."}
+            </p>
+            {!mostrarForm && !query && (
+              <Button variant="outline" onClick={() => setMostrarForm(true)} className="h-10 gap-2">
+                <Plus className="size-4" />
+                Agregar primer cliente
+              </Button>
+            )}
+          </div>
+        ) : (
+          <table className="w-full text-sm" style={{ borderCollapse: "collapse" }}>
+            <thead>
+              <tr className="border-b border-border">
+                <th className="px-3 py-2.5 text-left font-medium text-muted-foreground" style={{ whiteSpace: "nowrap" }}>Nombre</th>
+                <th className="cli-col-tel px-3 py-2.5 text-left font-medium text-muted-foreground" style={{ whiteSpace: "nowrap" }}>Teléfono</th>
+                <th className="px-3 py-2.5 text-right font-medium text-muted-foreground" style={{ whiteSpace: "nowrap" }}>Saldo</th>
+                <th className="cli-col-limite px-3 py-2.5 text-right font-medium text-muted-foreground" style={{ whiteSpace: "nowrap" }}>Límite</th>
+                <th className="px-3 py-2.5 text-right font-medium text-muted-foreground" style={{ whiteSpace: "nowrap" }}>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtrados.map((c, i) => {
+                const sobreLimite = c.limite_credito != null && c.saldo > c.limite_credito;
+                return (
+                  <tr
+                    key={c.cliente_id}
+                    className={cn(
+                      "border-b border-border last:border-0",
+                      !c.activo && "opacity-50",
+                      i % 2 === 1 && "bg-muted/30",
+                    )}
+                  >
+                    <td className="px-3 py-2.5 font-medium" style={{ minWidth: "160px" }}>
+                      {c.nombre}
+                      {!c.activo && <span className="ml-2 mono text-[10px] text-muted-foreground uppercase">Inactivo</span>}
+                    </td>
+                    <td className="cli-col-tel px-3 py-2.5 text-muted-foreground" style={{ whiteSpace: "nowrap" }}>
+                      {c.telefono ?? "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right" style={{ whiteSpace: "nowrap" }}>
+                      <span className={cn("mono tabular-nums font-medium", c.saldo > 0 && "text-warning")}>
+                        {formatPeso(c.saldo)}
+                      </span>
+                    </td>
+                    <td className="cli-col-limite px-3 py-2.5 text-right" style={{ whiteSpace: "nowrap" }}>
+                      <span className={cn("mono tabular-nums text-muted-foreground", sobreLimite && "text-destructive")}>
+                        {c.limite_credito != null ? formatPeso(c.limite_credito) : "—"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-right" style={{ whiteSpace: "nowrap" }}>
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => abrirEdicion(c)}
+                          aria-label={`Editar ${c.nombre}`}
+                          title="Editar"
+                          className="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent"
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                        <Link
+                          href={`/clientes/${c.cliente_id}`}
+                          aria-label={`Estado de cuenta de ${c.nombre}`}
+                          title="Estado de cuenta"
+                          className="flex h-11 items-center gap-1.5 rounded-md border border-border px-3 text-xs text-muted-foreground transition-colors hover:bg-accent"
+                        >
+                          Estado de cuenta
+                          <ArrowRight className="size-3.5" />
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div className="mt-2 text-right">
+        <span className="mono text-[11px] text-muted-foreground">
+          {filtrados.length} cliente{filtrados.length !== 1 ? "s" : ""}
+          {query ? ` — resultado${filtrados.length !== 1 ? "s" : ""} para "${query}"` : ""}
+        </span>
+      </div>
+    </>
+  );
+}

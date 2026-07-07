@@ -57,4 +57,9 @@ type TicketVenta struct {
 	Total      int64 // centavos
 	Pagos      []PagoTicket
 	AbrirCajon bool // el render lo lee para decidir si pulsa el cajón
+	// Crédito (Sprint 7) — OPCIONALES: una venta normal los omite (aCredito
+	// ausente = false), así el ticket sale byte-idéntico y los golden no cambian.
+	ACredito      bool
+	ClienteNombre *string // nil si no aplica
+	SaldoNuevo    *int64  // centavos; saldo del cliente tras la venta (nil si no aplica)
 }
