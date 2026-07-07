@@ -104,7 +104,8 @@ Con S1–S7 la tienda **opera de verdad**. Aquí se hace el **levantamiento** ([
 ## Siguiente ola — Fast-follow (P1, tras estabilizar el v1)
 - [x] **Venta por peso/granel** (entrada manual de peso terminada, integración báscula en P2) — alta prioridad para forrajes.
 - **Fiado / libreta** con saldos y **recordatorio por WhatsApp**.
-- **Reportes** (más vendidos, ganancias) y **proveedores/compras**.
+- **Reportes** (más vendidos, ganancias).
+- [x] **Proveedores/compras** — CONSTRUIDO (rama `feat/proveedores-compras`, sin PR/mergear aún): alta de proveedores (solo dueño-admin), RPC `registrar_compra()` para recibir mercancía (sube existencia + fija costo bajo candado, snapshot por línea en `compra_linea`), `marcar_compra_pagada()`, cuentas por pagar (espejo de cuentas por cobrar de Crédito).
 
 *(CFDI **fuera** para esta tienda — el dueño prefiere el portal del SAT. Recargas/pago de servicios y multi-sucursal = P2, más adelante.)*
 

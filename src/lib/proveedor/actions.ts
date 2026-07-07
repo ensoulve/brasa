@@ -1,0 +1,220 @@
+"use server";
+// Acciones del servidor para Proveedores y Compras (Sprint 9): espejo de
+// Crédito (src/lib/cliente/actions.ts) del otro lado del mostrador. El
+// catálogo de proveedores es metadata editable (CRUD directo bajo RLS por
+// tenant, alta/edición solo dueño-admin — ver la migración). La COMPRA es
+// dinero-verdad/inventario: solo se escribe vía RPC (registrar_compra()/
+// marcar_compra_pagada(), SECURITY DEFINER — ver
+// 20260707000003_proveedores_compras.sql). El "saldo" (cuánto se debe) se
+// DERIVA de compra.estado, se lee de la vista saldo_proveedor.
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { requireSesion, requireRol } from "@/lib/auth/dal";
+import type { Compra, Proveedor, SaldoProveedor } from "@/lib/types";
+
+// ---------------------------------------------------------------------------
+// Lectura
+// ---------------------------------------------------------------------------
+
+export async function listarProveedores(opts: {
+  query?: string;
+  soloActivos?: boolean;
+} = {}): Promise<Proveedor[]> {
+  const supabase = await createClient();
+  let q = supabase.from("proveedor").select("*").order("nombre", { ascending: true });
+
+  if (opts.soloActivos) q = q.eq("activo", true);
+  if (opts.query) {
+    const like = `%${opts.query}%`;
+    q = q.or(`nombre.ilike.${like},telefono.ilike.${like}`);
+  }
+
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return (data ?? []) as Proveedor[];
+}
+
+// Proveedor + su saldo pendiente (de la vista) en una sola pasada. Para la
+// lista de /proveedores y el picker de "Recibir mercancía".
+export async function listarProveedoresConSaldo(opts: {
+  soloActivos?: boolean;
+} = {}): Promise<SaldoProveedor[]> {
+  const supabase = await createClient();
+  let q = supabase.from("saldo_proveedor").select("*").order("nombre", { ascending: true });
+  if (opts.soloActivos) q = q.eq("activo", true);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return (data ?? []) as SaldoProveedor[];
+}
+
+export type ProveedorDetalle = {
+  proveedor: Proveedor;
+  compras: Compra[]; // más reciente primero
+  saldo: number;      // centavos, total en compras 'pendiente'
+};
+
+export async function obtenerProveedorDetalle(proveedorId: string): Promise<ProveedorDetalle> {
+  const supabase = await createClient();
+
+  const [
+    { data: proveedor, error: errProveedor },
+    { data: compras, error: errCompras },
+  ] = await Promise.all([
+    supabase.from("proveedor").select("*").eq("id", proveedorId).maybeSingle(),
+    supabase
+      .from("compra")
+      .select("*")
+      .eq("proveedor_id", proveedorId)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  if (errProveedor) throw new Error(errProveedor.message);
+  if (errCompras) throw new Error(errCompras.message);
+  if (!proveedor) throw new Error("Proveedor no encontrado.");
+
+  const filas = (compras ?? []) as Compra[];
+  const saldo = filas.reduce((acc, c) => acc + (c.estado === "pendiente" ? c.total : 0), 0);
+
+  return { proveedor: proveedor as Proveedor, compras: filas, saldo };
+}
+
+export type CuentasPorPagar = {
+  totalSaldo: number; // centavos
+  proveedores: SaldoProveedor[]; // solo con saldo > 0, mayor primero
+};
+
+// Reporte para el panel del dueño — espejo exacto de cuentasPorCobrar().
+export async function cuentasPorPagar(): Promise<CuentasPorPagar> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("saldo_proveedor")
+    .select("*")
+    .gt("saldo", 0)
+    .order("saldo", { ascending: false });
+
+  if (error) throw new Error(error.message);
+  const proveedores = (data ?? []) as SaldoProveedor[];
+  const totalSaldo = proveedores.reduce((acc, p) => acc + p.saldo, 0);
+  return { totalSaldo, proveedores };
+}
+
+// ---------------------------------------------------------------------------
+// Escritura de proveedores (metadata) — CRUD directo, RLS + requireRol
+// dueño-admin (defensa en profundidad: la política ya lo exige en la base).
+// ---------------------------------------------------------------------------
+
+export type NuevoProveedorInput = {
+  nombre: string;
+  contacto?: string | null;
+  telefono?: string | null;
+};
+
+export async function crearProveedor(input: NuevoProveedorInput): Promise<Proveedor> {
+  const sesion = await requireRol("dueno_admin");
+  if (!input.nombre.trim()) throw new Error("El nombre del proveedor es obligatorio.");
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("proveedor")
+    .insert({
+      tenant_id: sesion.tenant.id,
+      nombre:    input.nombre.trim(),
+      contacto:  input.contacto?.trim() || null,
+      telefono:  input.telefono?.trim() || null,
+      activo:    true,
+    })
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  revalidatePath("/proveedores");
+  return data as Proveedor;
+}
+
+export type ActualizarProveedorInput = Partial<
+  Pick<Proveedor, "nombre" | "contacto" | "telefono" | "activo">
+>;
+
+export async function actualizarProveedor(
+  id: string,
+  input: ActualizarProveedorInput,
+): Promise<Proveedor> {
+  await requireRol("dueno_admin");
+  const supabase = await createClient();
+
+  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (input.nombre !== undefined)   patch.nombre   = input.nombre.trim();
+  if (input.contacto !== undefined) patch.contacto = input.contacto?.trim() || null;
+  if (input.telefono !== undefined) patch.telefono = input.telefono?.trim() || null;
+  if (input.activo !== undefined)   patch.activo   = input.activo;
+
+  const { data, error } = await supabase
+    .from("proveedor")
+    .update(patch)
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  revalidatePath("/proveedores");
+  revalidatePath(`/proveedores/${id}`);
+  return data as Proveedor;
+}
+
+// ---------------------------------------------------------------------------
+// Recibir mercancía y marcar pagada — dinero/inventario-verdad: pasan por RPC
+// SECURITY DEFINER (candado). Sin gate de rol (ver decisión 1 en la cabecera
+// de la migración: es una tarea operativa, como cobrar o abonar).
+// ---------------------------------------------------------------------------
+
+export type LineaCompraInput = {
+  productoId: string;
+  cantidad: number;
+  costo: number; // centavos
+};
+
+export type RegistrarCompraOpciones = {
+  idempotencia?: string;
+  creadoEn?: string;
+};
+
+export async function registrarCompra(
+  proveedorId: string,
+  lineas: LineaCompraInput[],
+  opciones: RegistrarCompraOpciones = {},
+): Promise<Compra> {
+  await requireSesion();
+  if (lineas.length === 0) throw new Error("Agrega al menos un producto.");
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("registrar_compra", {
+    _proveedor_id: proveedorId,
+    _lineas: lineas.map((l) => ({
+      producto_id: l.productoId,
+      cantidad: l.cantidad,
+      costo: l.costo,
+    })),
+    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
+    _creado_en: opciones.creadoEn ?? null,
+  });
+
+  if (error) throw new Error(error.message);
+  revalidatePath("/proveedores");
+  revalidatePath(`/proveedores/${proveedorId}`);
+  revalidatePath("/catalogo");
+  return data as Compra;
+}
+
+export async function marcarCompraPagada(compraId: string, proveedorId: string): Promise<Compra> {
+  await requireSesion();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("marcar_compra_pagada", {
+    _compra_id: compraId,
+  });
+
+  if (error) throw new Error(error.message);
+  revalidatePath("/proveedores");
+  revalidatePath(`/proveedores/${proveedorId}`);
+  return data as Compra;
+}
