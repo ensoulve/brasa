@@ -114,6 +114,7 @@ export interface MovimientoInventario {
   tenant_id: string;
   producto_id: string;
   venta_id: string | null;
+  compra_id: string | null; // Sprint 9 — poblado cuando tipo='entrada' viene de una compra
   tipo: TipoMovimientoInventario;
   cantidad: number; // firmado: negativo en venta/merma
   motivo: string | null;
@@ -129,6 +130,21 @@ export interface Cliente {
   nombre: string;
   telefono: string | null;
   limite_credito: number | null; // centavos; null = sin límite
+  activo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+// ---- Proveedores y Compras (Sprint 9) ---------------------------------------
+// Espejo de Crédito: donde cliente/movimiento_cuenta son cuentas por COBRAR,
+// proveedor/compra son cuentas por PAGAR.
+
+export interface Proveedor {
+  id: string;
+  tenant_id: string;
+  nombre: string;
+  contacto: string | null;
+  telefono: string | null;
   activo: boolean;
   created_at: string;
   updated_at: string;
@@ -164,6 +180,42 @@ export interface SaldoCliente {
   limite_credito: number | null;
   activo: boolean;
   saldo: number; // centavos (cargos − abonos)
+}
+
+export type EstadoCompra = "pendiente" | "pagada";
+
+export interface Compra {
+  id: string;
+  tenant_id: string;
+  proveedor_id: string;
+  usuario_id: string | null; // quien recibió la mercancía
+  estado: EstadoCompra;
+  total: number; // centavos
+  idempotencia: string;
+  created_at: string;
+}
+
+export interface CompraLinea {
+  id: string;
+  compra_id: string;
+  tenant_id: string;
+  producto_id: string;
+  nombre: string;           // snapshot del nombre al momento de comprar
+  costo_unitario: number;   // centavos — costo de ESTA compra
+  cantidad: number;
+  importe: number;          // centavos
+  created_at: string;
+}
+
+// Fila de la vista saldo_proveedor (proveedor + total pendiente de pago).
+export interface SaldoProveedor {
+  proveedor_id: string;
+  tenant_id: string;
+  nombre: string;
+  contacto: string | null;
+  telefono: string | null;
+  activo: boolean;
+  saldo: number; // centavos — total en compras con estado 'pendiente'
 }
 
 // Pantalla principal según la familia del tenant (Plataforma_y_Verticales).
