@@ -6,7 +6,8 @@
 // justifique (más de una sucursal viéndolo a la vez, por ejemplo).
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatPeso } from "@/lib/catalogo/formato";
 import { resumenHoy, turnoActual, type ResumenHoy, type TurnoActualPanel } from "@/lib/panel/actions";
@@ -147,6 +148,14 @@ export function PanelClient({ resumenInicial, turnoInicial }: Props) {
           <p className="text-sm text-muted-foreground">No hay turno abierto en este momento.</p>
         )}
       </section>
+
+      <Link
+        href="/proveedores"
+        className="mono flex h-11 items-center justify-center gap-1.5 rounded-md border border-border text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      >
+        Ver proveedores
+        <ArrowRight className="size-3.5" />
+      </Link>
     </div>
   );
 }
