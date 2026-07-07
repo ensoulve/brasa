@@ -56,7 +56,8 @@ export interface Venta {
   estado: EstadoVenta;
   subtotal: number; // centavos
   total: number;    // centavos
-  turno_id: string | null; // Sprint 5 — null si no había turno abierto al momento del cobro
+  turno_id: string | null;   // Sprint 5 — null si no había turno abierto al momento del cobro
+  cliente_id: string | null; // Sprint 7 — a quién se fió (null si no es a crédito)
   created_at: string;
 }
 
@@ -67,6 +68,7 @@ export interface VentaLinea {
   producto_id: string | null;
   nombre: string;
   precio_unitario: number; // centavos
+  costo_unitario: number | null; // centavos — congelado al vender (Sprint 8); null en ventas previas a este cambio
   cantidad: number;
   importe: number;         // centavos
   created_at: string;
@@ -99,7 +101,8 @@ export interface Turno {
   conteo_efectivo: number | null;     // centavos; solo al cerrar
   efectivo_esperado: number | null;   // centavos; solo al cerrar
   diferencia: number | null;          // centavos; solo al cerrar
-  totales_forma_pago: Partial<Record<FormaPago, number>> | null; // centavos; solo al cerrar
+  totales_forma_pago: Partial<Record<FormaPago, number>> | null; // centavos; ventas por forma, solo al cerrar
+  total_abonos: Partial<Record<FormaPago, number>> | null;       // Sprint 7 — abonos por forma en el turno, solo al cerrar
   created_at: string;
 }
 
@@ -112,11 +115,108 @@ export interface MovimientoInventario {
   tenant_id: string;
   producto_id: string;
   venta_id: string | null;
+  compra_id: string | null; // Sprint 9 — poblado cuando tipo='entrada' viene de una compra
   tipo: TipoMovimientoInventario;
   cantidad: number; // firmado: negativo en venta/merma
   motivo: string | null;
   usuario_id: string | null;
   created_at: string;
+}
+
+// ---- Crédito (Sprint 7) -----------------------------------------------------
+
+export interface Cliente {
+  id: string;
+  tenant_id: string;
+  nombre: string;
+  telefono: string | null;
+  limite_credito: number | null; // centavos; null = sin límite
+  activo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+// ---- Proveedores y Compras (Sprint 9) ---------------------------------------
+// Espejo de Crédito: donde cliente/movimiento_cuenta son cuentas por COBRAR,
+// proveedor/compra son cuentas por PAGAR.
+
+export interface Proveedor {
+  id: string;
+  tenant_id: string;
+  nombre: string;
+  contacto: string | null;
+  telefono: string | null;
+  activo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+// 'reverso_abono' deshace un abono equivocado (suma de vuelta, como un cargo).
+export type TipoMovimientoCuenta = "cargo" | "abono" | "reverso_abono";
+
+// Libro de cuenta inmutable — el saldo se deriva de estos: cargo (+), abono (−),
+// reverso_abono (+, deshace el abono).
+export interface MovimientoCuenta {
+  id: string;
+  tenant_id: string;
+  cliente_id: string;
+  venta_id: string | null;   // poblado en 'cargo'
+  abono_id: string | null;   // reservado; hoy siempre null
+  turno_id: string | null;   // turno al que se atribuye (para el corte)
+  tipo: TipoMovimientoCuenta;
+  monto: number;             // centavos, siempre > 0 (el signo lo da `tipo`)
+  forma: FormaPago | null;   // solo en 'abono'/'reverso_abono'
+  cajero_id: string | null;
+  idempotencia: string | null;
+  revierte_a: string | null; // solo en 'reverso_abono': id del abono que deshace
+  created_at: string;
+}
+
+// Fila de la vista saldo_cliente (cliente + su saldo actual).
+export interface SaldoCliente {
+  cliente_id: string;
+  tenant_id: string;
+  nombre: string;
+  telefono: string | null;
+  limite_credito: number | null;
+  activo: boolean;
+  saldo: number; // centavos (cargos − abonos)
+}
+
+export type EstadoCompra = "pendiente" | "pagada";
+
+export interface Compra {
+  id: string;
+  tenant_id: string;
+  proveedor_id: string;
+  usuario_id: string | null; // quien recibió la mercancía
+  estado: EstadoCompra;
+  total: number; // centavos
+  idempotencia: string;
+  created_at: string;
+}
+
+export interface CompraLinea {
+  id: string;
+  compra_id: string;
+  tenant_id: string;
+  producto_id: string;
+  nombre: string;           // snapshot del nombre al momento de comprar
+  costo_unitario: number;   // centavos — costo de ESTA compra
+  cantidad: number;
+  importe: number;          // centavos
+  created_at: string;
+}
+
+// Fila de la vista saldo_proveedor (proveedor + total pendiente de pago).
+export interface SaldoProveedor {
+  proveedor_id: string;
+  tenant_id: string;
+  nombre: string;
+  contacto: string | null;
+  telefono: string | null;
+  activo: boolean;
+  saldo: number; // centavos — total en compras con estado 'pendiente'
 }
 
 // Pantalla principal según la familia del tenant (Plataforma_y_Verticales).

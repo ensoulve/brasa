@@ -150,7 +150,13 @@ export async function turnoActual(): Promise<TurnoActualPanel> {
   const cajeroNombre = Array.isArray(cajero) ? (cajero[0]?.nombre ?? null) : (cajero?.nombre ?? null);
 
   const resumen = await resumenTurno(turno);
-  const efectivoEsperado = turno.fondo_inicial + (resumen.totalesFormaPago.efectivo ?? 0);
+  // El efectivo esperado suma el efectivo de ventas Y los abonos en efectivo
+  // del turno (Sprint 7) — espejo de cerrar_turno(). Una venta a crédito no
+  // aporta efectivo.
+  const efectivoEsperado =
+    turno.fondo_inicial +
+    (resumen.totalesFormaPago.efectivo ?? 0) +
+    (resumen.totalesAbonos.efectivo ?? 0);
 
   return { turno, cajeroNombre, efectivoEsperado };
 }

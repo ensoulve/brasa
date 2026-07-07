@@ -124,6 +124,16 @@ export function ReciboTermico({ ticket }: Props) {
               </div>
             ))}
 
+            {/* Venta a crédito (Sprint 7): marca + cliente + saldo tras la venta. */}
+            {ticket.aCredito && (
+              <>
+                <Divisoria />
+                <div style={{ textAlign: "center", fontWeight: 700 }}>A CRÉDITO</div>
+                {ticket.clienteNombre && <Fila izq="Cliente" der={ticket.clienteNombre} />}
+                {ticket.saldoNuevo != null && <Fila izq="Saldo" der={formatPeso(ticket.saldoNuevo)} />}
+              </>
+            )}
+
             <Divisoria />
 
             <div style={{ textAlign: "center" }}>¡Gracias por su compra!</div>

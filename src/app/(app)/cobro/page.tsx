@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Clock } from "lucide-react";
 import { requireSesion } from "@/lib/auth/dal";
 import { listarProductos } from "@/lib/catalogo/actions";
+import { listarClientesConSaldo } from "@/lib/cliente/actions";
 import { turnoAbierto } from "@/lib/turno/actions";
 import { buttonVariants } from "@/components/ui/button";
 import { CobroClient } from "./_components/cobro-client";
@@ -19,9 +20,10 @@ export default async function CobroPage() {
   noStore();
   // En paralelo: ninguna de las tres depende de las otras (RLS ya filtra
   // por el tenant vía el JWT de la cookie).
-  const [sesion, productos, turno] = await Promise.all([
+  const [sesion, productos, clientes, turno] = await Promise.all([
     requireSesion(),
     listarProductos({ soloActivos: true }),
+    listarClientesConSaldo({ soloActivos: true }),
     turnoAbierto(),
   ]);
 
@@ -45,6 +47,7 @@ export default async function CobroPage() {
       {turno ? (
         <CobroClient
           productosIniciales={productos}
+          clientesIniciales={clientes}
           negocio={sesion.tenant.nombre}
           cajero={sesion.nombre}
         />

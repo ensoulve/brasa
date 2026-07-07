@@ -4,11 +4,17 @@
 // Escaneo = el cajero teclea/lee el código y presiona Enter (lector = teclado).
 // Búsqueda por nombre/marca/código sobre el catálogo ya cargado (sin red por
 // artículo, igual patrón que /catalogo) para cumplir la meta de ≤ 8 s.
+//
+// Sprint 7 (Crédito): "Crédito" es una forma de pago más. Exige elegir cliente,
+// muestra su saldo + límite, permite pagar una parte en efectivo (pago mixto) y
+// pide confirmación si la venta rebasa el límite. El RPC recalcula y revalida
+// todo del lado servidor (nunca confía en el total ni en el saldo del cliente).
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import {
   ScanLine, Search, Plus, Minus, X, Banknote, CreditCard,
-  ArrowLeftRight, Check, ArrowLeft, Printer, MessageSquare,
+  ArrowLeftRight, Check, ArrowLeft, Printer, MessageSquare, NotebookPen, UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -26,7 +32,8 @@ import { useAgenteImpresion } from "@/lib/impresion/use-agente-impresion";
 import { AgregarForm } from "../../catalogo/_components/agregar-form";
 import { AgenteImpresionIndicador } from "./agente-impresion-indicador";
 import { ReciboTermico } from "./recibo-termico";
-import type { FormaPago, Producto } from "@/lib/types";
+import type { FormaPago, Producto, SaldoCliente } from "@/lib/types";
+import type { FormaPagoCobro } from "@/lib/cobro/actions";
 
 // Da por caída la conexión si el servidor no responde en este tiempo — cubre
 // el caso "wifi conectado pero sin internet real", donde navigator.onLine
@@ -50,23 +57,35 @@ interface CarritoLinea {
 
 type Step = "carrito" | "pago" | "ticket";
 
-const FORMAS: { value: FormaPago; label: string; icon: typeof Banknote }[] = [
+// Formas de pago del cobro (incluye 'credito', que NO es un FormaPago del libro
+// `pago` — ver crear_venta()).
+const FORMAS: { value: FormaPagoCobro; label: string; icon: typeof Banknote }[] = [
   { value: "efectivo", label: "Efectivo", icon: Banknote },
   { value: "tarjeta", label: "Tarjeta", icon: CreditCard },
   { value: "transferencia", label: "Transferencia", icon: ArrowLeftRight },
+  { value: "credito", label: "Crédito", icon: NotebookPen },
 ];
+
+const FORMA_LABEL: Record<FormaPagoCobro, string> = {
+  efectivo: "Efectivo",
+  tarjeta: "Tarjeta",
+  transferencia: "Transferencia",
+  credito: "Crédito",
+};
 
 // Billetes comunes en México para el teclado rápido de "recibido".
 const BILLETES = [5000, 10000, 20000, 50000]; // centavos: $50, $100, $200, $500
 
 interface Props {
   productosIniciales: Producto[];
+  clientesIniciales: SaldoCliente[]; // con saldo (Sprint 7)
   negocio: string;       // sesion.tenant.nombre — header del ticket
   cajero: string | null; // sesion.nombre
 }
 
-export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
+export function CobroClient({ productosIniciales, clientesIniciales, negocio, cajero }: Props) {
   const [productos, setProductos]   = useState(productosIniciales);
+  const [clientes, setClientes]     = useState(clientesIniciales);
   const [carrito, setCarrito]       = useState<CarritoLinea[]>([]);
   const [query, setQuery]           = useState("");
   const [buscandoCodigo, setBuscandoCodigo] = useState(false);
@@ -74,30 +93,30 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
 
   const [step, setStep]             = useState<Step>("carrito");
-  const [pagoForma, setPagoForma]   = useState<FormaPago | null>(null);
+  const [pagoForma, setPagoForma]   = useState<FormaPagoCobro | null>(null);
   const [recibidoStr, setRecibidoStr] = useState("");
   const [pending, startTransition]  = useTransition();
   const [error, setError]           = useState<string | null>(null);
+
+  // ---- crédito (Sprint 7) ----------------------------------------------------
+  const [clienteSel, setClienteSel]     = useState<SaldoCliente | null>(null);
+  const [clienteQuery, setClienteQuery] = useState("");
+  const [abonoAhoraStr, setAbonoAhoraStr] = useState(""); // pago mixto: parte en efectivo
+  const [confirmarSobregiro, setConfirmarSobregiro] = useState(false);
+
   // El detalle de líneas para el ticket sale del propio `carrito` (no se
   // limpia hasta "Nueva venta"), así que aquí solo guardamos lo que cambia.
-  // `folio` es el de crear_venta() en el camino en línea, o un folio LOCAL-
-  // provisional (Sprint 4 · offline) cuando no hubo conexión — en ese caso
-  // `pendienteSync` avisa al cajero que falta subirla (se reconcilia sola).
   const [ticket, setTicket] = useState<{
     folio: string;
     total: number;
-    pago: PagoInput & { cambio: number | null };
+    pagos: PagoTicket[];
+    aCredito: boolean;
+    clienteNombre: string | null;
+    saldoNuevo: number | null;
     pendienteSync: boolean;
   } | null>(null);
 
   // Impresión (Sprint 6 · paso 1/6, ver docs/03-tecnico/Arquitectura_de_Impresion.md).
-  // `ultimoTicket` sobrevive a "Nueva venta" a propósito, para poder
-  // reimprimir aunque el cajero ya haya empezado la siguiente venta.
-  // `reciboActual`/`solicitudImpresion` son el estado que de verdad
-  // consume <ReciboTermico> + imprimir(): separarlos de `ultimoTicket`
-  // deja "reimprimir el mismo ticket dos veces" disparando el efecto de
-  // abajo cada vez (un contador que solo sube, no un objeto que podría
-  // seguir siendo el mismo por referencia).
   const [ultimoTicket, setUltimoTicket] = useState<TicketVenta | null>(null);
   const [reciboActual, setReciboActual] = useState<TicketVenta | null>(null);
   const [solicitudImpresion, setSolicitudImpresion] = useState(0);
@@ -112,11 +131,6 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
     window.open(url, "_blank");
   }
 
-  // Paso 4: si el agente local responde, se imprime silencioso y automático
-  // al cerrar la venta; si no, sigue el botón manual de siempre (el navegador
-  // no debe abrir un diálogo de impresión solo porque sí en cada venta).
-  // El SETUP del agente (conectar/elegir impresora) vive en Configuración; aquí
-  // solo se usa el estado de conexión para decidir auto-imprimir vs. navegador.
   const { conectado: agenteConectado, probarConexion: probarConexionAgente } = useAgenteImpresion();
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -126,14 +140,23 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
     setSolicitudImpresion((n) => n + 1);
   }
 
-  // Espera a que <ReciboTermico> ya haya pintado `reciboActual` antes de
-  // llamar imprimir() — si se llamara en el mismo tick que setReciboActual,
-  // el DOM podría no estar actualizado todavía.
   useEffect(() => {
     if (solicitudImpresion === 0) return;
     if (reciboActual) imprimir(reciboActual);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [solicitudImpresion]);
+
+  // Baja/actualiza el saldo local del cliente tras una venta a crédito, para
+  // que una segunda venta en la misma sesión vea el saldo ya movido (el
+  // servidor es la verdad; esto es solo para el UX inmediato).
+  function ajustarSaldoLocal(clienteId: string, delta: number) {
+    setClientes((prev) =>
+      prev.map((c) => (c.cliente_id === clienteId ? { ...c, saldo: c.saldo + delta } : c)),
+    );
+    setClienteSel((prev) =>
+      prev && prev.cliente_id === clienteId ? { ...prev, saldo: prev.saldo + delta } : prev,
+    );
+  }
 
   // ---- búsqueda en memoria (catálogo ya cargado) -----------------------------
   const resultados = useMemo(() => {
@@ -148,6 +171,18 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
       )
       .slice(0, 8);
   }, [productos, query]);
+
+  const clientesFiltrados = useMemo(() => {
+    const q = clienteQuery.trim().toLowerCase();
+    if (!q) return clientes.slice(0, 8);
+    return clientes
+      .filter(
+        (c) =>
+          c.nombre.toLowerCase().includes(q) ||
+          (c.telefono ?? "").includes(q),
+      )
+      .slice(0, 8);
+  }, [clientes, clienteQuery]);
 
   const totalCentavos = useMemo(
     () => carrito.reduce((acc, l) => acc + (l.producto.precio ?? 0) * l.cantidad, 0),
@@ -192,7 +227,7 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
           }
           return l;
         })
-        .filter((l) => l.cantidad > 0 || l.producto.vendido_por === "peso"), // don't auto-remove peso if 0, wait for blur
+        .filter((l) => l.cantidad > 0 || l.producto.vendido_por === "peso"),
     );
   }
 
@@ -241,8 +276,6 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
     if (!esBarcode && resultados.length > 0) { agregarProducto(resultados[0]); return; }
 
     if (esBarcode) {
-      // El catálogo en memoria pudo quedar desactualizado (alta desde otro
-      // dispositivo) — confirmamos contra el servidor antes de ofrecer alta.
       setBuscandoCodigo(true);
       const enServidor = await buscarPorBarcode(code, { soloActivos: true }).catch(() => null);
       setBuscandoCodigo(false);
@@ -268,35 +301,44 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
   // ---- pago -------------------------------------------------------------------
   const montoRecibido = recibidoStr ? parsePeso(recibidoStr) : null;
   const cambio = montoRecibido != null ? montoRecibido - totalCentavos : null;
+
+  const esCredito = pagoForma === "credito";
+  // Parte en efectivo de un pago a crédito (pago mixto). Vacío = 0 (todo a crédito).
+  const abonoAhora = esCredito && abonoAhoraStr.trim() ? (parsePeso(abonoAhoraStr) ?? 0) : 0;
+  const creditoMonto = esCredito ? totalCentavos - abonoAhora : 0;
+  const limiteCliente = clienteSel?.limite_credito ?? null;
+  const saldoNuevoCliente = (clienteSel?.saldo ?? 0) + creditoMonto;
+  const excedeLimite = esCredito && limiteCliente != null && saldoNuevoCliente > limiteCliente;
+  const abonoAhoraValido = abonoAhora >= 0 && abonoAhora <= totalCentavos;
+
   const puedeConfirmar =
     pagoForma != null &&
-    (pagoForma !== "efectivo" || (montoRecibido != null && montoRecibido >= totalCentavos));
+    (pagoForma === "efectivo"
+      ? montoRecibido != null && montoRecibido >= totalCentavos
+      : pagoForma === "credito"
+        ? clienteSel != null && abonoAhoraValido && (!excedeLimite || confirmarSobregiro)
+        : true); // tarjeta / transferencia
 
   function irACobrar() {
     setError(null);
     setPagoForma(null);
     setRecibidoStr("");
+    setClienteSel(null);
+    setClienteQuery("");
+    setAbonoAhoraStr("");
+    setConfirmarSobregiro(false);
     setStep("pago");
   }
 
   function confirmarCobro() {
     if (!pagoForma || !puedeConfirmar) return;
     setError(null);
-    const forma = pagoForma; // narrowed una sola vez — las funciones anidadas de abajo lo capturan ya no-nulo
+    const forma = pagoForma;
 
     const lineas: LineaCarritoInput[] = carrito.map((l) => ({
       producto_id: l.producto.id,
       cantidad: l.cantidad,
     }));
-    const pago: PagoInput = {
-      forma,
-      monto: totalCentavos,
-      recibido: forma === "efectivo" ? (montoRecibido ?? undefined) : undefined,
-    };
-    const pagoTicket = { ...pago, cambio: forma === "efectivo" ? cambio : null };
-
-    // Detalle de líneas para el recibo impreso: sale del carrito ya cobrado
-    // (no se recalcula), igual que el resto del ticket en pantalla.
     const lineasTicket: LineaTicket[] = carrito.map((l) => ({
       nombre: l.producto.nombre,
       cantidad: l.cantidad,
@@ -304,35 +346,68 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
       importe: Math.round((l.producto.precio ?? 0) * l.cantidad),
       vendidoPor: l.producto.vendido_por,
     }));
-    const pagosTicket: PagoTicket[] = [
-      { forma, monto: totalCentavos, recibido: pago.recibido ?? null, cambio: pagoTicket.cambio },
-    ];
+
+    // Construir los pagos (arreglo — soporta pago mixto).
+    let pagos: PagoInput[];
+    let pagosTicket: PagoTicket[];
+    let aCredito = false;
+    let clienteNombre: string | null = null;
+    let saldoNuevoTicket: number | null = null;
+    const opciones: { clienteId?: string; permitirSobregiro?: boolean; idempotencia?: string; creadoEn?: string } = {};
+
+    if (forma === "credito") {
+      const cliente = clienteSel!;
+      const efectivoParte = abonoAhora;
+      const creditoParte = totalCentavos - efectivoParte;
+      pagos = [];
+      pagosTicket = [];
+      if (efectivoParte > 0) {
+        pagos.push({ forma: "efectivo", monto: efectivoParte, recibido: efectivoParte });
+        pagosTicket.push({ forma: "efectivo", monto: efectivoParte, recibido: efectivoParte, cambio: 0 });
+      }
+      if (creditoParte > 0) {
+        pagos.push({ forma: "credito", monto: creditoParte });
+        aCredito = true;
+        clienteNombre = cliente.nombre;
+        saldoNuevoTicket = cliente.saldo + creditoParte;
+      }
+      opciones.clienteId = cliente.cliente_id;
+      opciones.permitirSobregiro = confirmarSobregiro;
+    } else {
+      const recibido = forma === "efectivo" ? (montoRecibido ?? undefined) : undefined;
+      pagos = [{ forma, monto: totalCentavos, recibido }];
+      pagosTicket = [{ forma, monto: totalCentavos, recibido: recibido ?? null, cambio: forma === "efectivo" ? cambio : null }];
+    }
+
+    const clienteIdParaSaldo = forma === "credito" ? clienteSel!.cliente_id : null;
+    const creditoParteParaSaldo = forma === "credito" ? totalCentavos - abonoAhora : 0;
 
     async function guardarLocalYMostrar() {
-      const pendiente = await encolarVenta(lineas, pago);
-      setTicket({ folio: pendiente.folioLocal, total: totalCentavos, pago: pagoTicket, pendienteSync: true });
+      const pendiente = await encolarVenta(lineas, pagos, {
+        clienteId: opciones.clienteId,
+        permitirSobregiro: opciones.permitirSobregiro,
+      });
+      setTicket({ folio: pendiente.folioLocal, total: totalCentavos, pagos: pagosTicket, aCredito, clienteNombre, saldoNuevo: saldoNuevoTicket, pendienteSync: true });
       const nuevoTicket = construirTicket({
         negocio,
         folio: pendiente.folioLocal,
         fecha: pendiente.creadoEn,
         cajero,
         lineas: lineasTicket,
-        // Sin folio/total confirmados por el servidor todavía (offline) —
-        // subtotal y total coinciden hoy con lo que armó el carrito
-        // (no hay descuentos/impuestos por separado, ver crear_venta()).
         subtotal: totalCentavos,
         total: totalCentavos,
         pagos: pagosTicket,
+        aCredito,
+        clienteNombre,
+        saldoNuevo: saldoNuevoTicket,
       });
       setUltimoTicket(nuevoTicket);
-      // Solo auto-imprime si el agente ya está confirmado conectado — si no,
-      // se queda con el botón manual (un window.print() no debe saltar solo).
       if (agenteConectado) dispararImpresion(nuevoTicket);
+      if (clienteIdParaSaldo && creditoParteParaSaldo > 0) ajustarSaldoLocal(clienteIdParaSaldo, creditoParteParaSaldo);
       setStep("ticket");
     }
 
     startTransition(async () => {
-      // Sin conexión de entrada: ni intentamos el viaje al servidor.
       if (!navigator.onLine) {
         try {
           await guardarLocalYMostrar();
@@ -343,22 +418,24 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
       }
 
       try {
-        const venta = await conTimeout(crearVenta(lineas, pago), TIMEOUT_RED_MS);
-        setTicket({ folio: venta.folio, total: venta.total, pago: pagoTicket, pendienteSync: false });
+        const venta = await conTimeout(crearVenta(lineas, pagos, opciones), TIMEOUT_RED_MS);
+        setTicket({ folio: venta.folio, total: venta.total, pagos: pagosTicket, aCredito, clienteNombre, saldoNuevo: saldoNuevoTicket, pendienteSync: false });
         const nuevoTicket = construirTicket({
           negocio,
           folio: venta.folio,
           fecha: venta.created_at,
           cajero,
           lineas: lineasTicket,
-          // Folio/total/subtotal reales del servidor — crear_venta() los
-          // recalcula desde public.producto; nunca se recalculan aquí.
           subtotal: venta.subtotal,
           total: venta.total,
           pagos: pagosTicket,
+          aCredito,
+          clienteNombre,
+          saldoNuevo: saldoNuevoTicket,
         });
         setUltimoTicket(nuevoTicket);
         if (agenteConectado) dispararImpresion(nuevoTicket);
+        if (clienteIdParaSaldo && creditoParteParaSaldo > 0) ajustarSaldoLocal(clienteIdParaSaldo, creditoParteParaSaldo);
         setStep("ticket");
       } catch (e) {
         if (esErrorDeRed(e)) {
@@ -379,6 +456,10 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
     setTicket(null);
     setPagoForma(null);
     setRecibidoStr("");
+    setClienteSel(null);
+    setClienteQuery("");
+    setAbonoAhoraStr("");
+    setConfirmarSobregiro(false);
     setTelefono("");
     setError(null);
     setConfirmarCancelar(false);
@@ -394,8 +475,6 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
         }
       `}</style>
 
-      {/* Siempre montado (oculto en pantalla, visible solo al imprimir) —
-          ver recibo-termico.tsx para el @media print que lo aísla. */}
       <ReciboTermico ticket={reciboActual} />
 
       <div className="cobro-grid flex flex-col gap-4">
@@ -652,7 +731,7 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {FORMAS.map(({ value, label, icon: Icon }) => (
                   <button
                     key={value}
@@ -715,6 +794,126 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
                 </div>
               )}
 
+              {pagoForma === "credito" && (
+                <div className="flex flex-col gap-3">
+                  {clientes.length === 0 ? (
+                    <div className="rounded-md border border-border bg-muted/40 px-3 py-3 text-sm text-muted-foreground">
+                      No hay clientes registrados.{" "}
+                      <Link href="/clientes" className="text-primary underline">Agrega uno en Clientes</Link>.
+                    </div>
+                  ) : clienteSel ? (
+                    <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium">{clienteSel.nombre}</p>
+                          {clienteSel.telefono && (
+                            <p className="mono text-[11px] text-muted-foreground">{clienteSel.telefono}</p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => { setClienteSel(null); setConfirmarSobregiro(false); }}
+                          className="mono shrink-0 text-[11px] text-primary hover:underline"
+                        >
+                          Cambiar
+                        </button>
+                      </div>
+                      <div className="flex items-baseline justify-between text-sm">
+                        <span className="text-muted-foreground">Saldo actual</span>
+                        <span className="mono tabular-nums">{formatPeso(clienteSel.saldo)}</span>
+                      </div>
+                      <div className="flex items-baseline justify-between text-sm">
+                        <span className="text-muted-foreground">Límite</span>
+                        <span className="mono tabular-nums">
+                          {limiteCliente != null ? formatPeso(limiteCliente) : "Sin límite"}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="relative">
+                      <UserRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        type="text"
+                        placeholder="Buscar cliente por nombre o teléfono…"
+                        value={clienteQuery}
+                        onChange={(e) => setClienteQuery(e.target.value)}
+                        className="h-11 pl-9"
+                        autoFocus
+                      />
+                      <div className="mt-1 max-h-52 overflow-y-auto rounded-lg border border-border bg-popover">
+                        {clientesFiltrados.length === 0 ? (
+                          <p className="px-3 py-2.5 text-xs text-muted-foreground">Sin coincidencias.</p>
+                        ) : (
+                          clientesFiltrados.map((c) => (
+                            <button
+                              key={c.cliente_id}
+                              type="button"
+                              onClick={() => { setClienteSel(c); setClienteQuery(""); setConfirmarSobregiro(false); }}
+                              className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent"
+                            >
+                              <span className="flex min-w-0 flex-col">
+                                <span className="truncate font-medium">{c.nombre}</span>
+                                <span className="mono text-[11px] text-muted-foreground">
+                                  Saldo {formatPeso(c.saldo)}
+                                  {c.limite_credito != null ? ` · límite ${formatPeso(c.limite_credito)}` : ""}
+                                </span>
+                              </span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {clienteSel && (
+                    <>
+                      <div className="flex flex-col gap-1.5">
+                        <label htmlFor="abono-ahora" className="text-xs text-muted-foreground">
+                          Paga ahora en efectivo (opcional)
+                        </label>
+                        <MoneyInput
+                          id="abono-ahora"
+                          value={abonoAhoraStr}
+                          onChange={setAbonoAhoraStr}
+                        />
+                        {!abonoAhoraValido && (
+                          <p className="text-[11px] text-destructive">
+                            El pago en efectivo no puede ser mayor al total.
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col gap-1 rounded-md bg-muted/50 px-3 py-2 text-sm">
+                        <div className="flex items-baseline justify-between">
+                          <span className="text-muted-foreground">A crédito</span>
+                          <span className="mono tabular-nums">{formatPeso(Math.max(creditoMonto, 0))}</span>
+                        </div>
+                        <div className="flex items-baseline justify-between">
+                          <span className="text-muted-foreground">Nuevo saldo</span>
+                          <span className={cn("mono tabular-nums", excedeLimite && "text-warning")}>
+                            {formatPeso(saldoNuevoCliente)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {excedeLimite && (
+                        <label className="flex cursor-pointer items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning select-none">
+                          <input
+                            type="checkbox"
+                            checked={confirmarSobregiro}
+                            onChange={(e) => setConfirmarSobregiro(e.target.checked)}
+                            className="mt-0.5 size-4 accent-primary"
+                          />
+                          <span>
+                            Esta venta rebasa el límite de crédito. Autorizo el sobregiro.
+                          </span>
+                        </label>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+
               {error && <ErrorBanner>{error}</ErrorBanner>}
 
               <Button
@@ -739,6 +938,12 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
                 </span>
               )}
 
+              {ticket.aCredito && (
+                <span className="mono rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-[11px] text-warning">
+                  A crédito
+                </span>
+              )}
+
               <div>
                 <p className="mono text-[11px] text-muted-foreground">Folio</p>
                 <p className="font-heading text-xl font-semibold">{ticket.folio}</p>
@@ -751,18 +956,33 @@ export function CobroClient({ productosIniciales, negocio, cajero }: Props) {
                 </span>
               </div>
 
-              {ticket.pago.forma === "efectivo" && (
-                <div className="flex w-full justify-between text-sm text-muted-foreground">
-                  <span>Recibido / Cambio</span>
+              {ticket.pagos.map((p, i) => (
+                <div key={i} className="flex w-full justify-between text-sm text-muted-foreground">
+                  <span>{FORMA_LABEL[p.forma]}</span>
                   <span className="mono tabular-nums">
-                    {formatPeso(ticket.pago.recibido ?? 0)} / {formatPeso(ticket.pago.cambio ?? 0)}
+                    {p.forma === "efectivo" && p.recibido != null
+                      ? `${formatPeso(p.recibido)} / ${formatPeso(p.cambio ?? 0)}`
+                      : formatPeso(p.monto)}
                   </span>
+                </div>
+              ))}
+
+              {ticket.aCredito && ticket.clienteNombre && (
+                <div className="flex w-full flex-col gap-1 border-t border-border pt-3 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Cliente</span>
+                    <span className="font-medium">{ticket.clienteNombre}</span>
+                  </div>
+                  {ticket.saldoNuevo != null && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Nuevo saldo</span>
+                      <span className="mono tabular-nums">{formatPeso(ticket.saldoNuevo)}</span>
+                    </div>
+                  )}
                 </div>
               )}
 
-              <p className="text-xs text-muted-foreground">
-                {FORMAS.find((f) => f.value === ticket.pago.forma)?.label} · IVA incluido
-              </p>
+              <p className="text-xs text-muted-foreground">IVA incluido</p>
 
               {ultimoTicket && (
                 <button
@@ -832,6 +1052,10 @@ function formatearTicketWhatsApp(ticket: TicketVenta): string {
         timeZone: "America/Mazatlan",
       }).format(fechaObj);
 
+  const formasPago = ticket.pagos.length > 0
+    ? ticket.pagos.map((p) => p.forma.charAt(0).toUpperCase() + p.forma.slice(1)).join(", ")
+    : "";
+
   return [
     `*${ticket.negocio}*`,
     "--------------------------------",
@@ -842,7 +1066,10 @@ function formatearTicketWhatsApp(ticket: TicketVenta): string {
     lineas,
     "--------------------------------",
     `*TOTAL: ${formatPeso(ticket.total)}*`,
-    `Forma de pago: ${ticket.pagos.map((p) => p.forma.charAt(0).toUpperCase() + p.forma.slice(1)).join(", ")}`,
+    formasPago ? `Forma de pago: ${formasPago}` : "",
+    ticket.aCredito ? "*A CRÉDITO*" : "",
+    ticket.aCredito && ticket.clienteNombre ? `Cliente: ${ticket.clienteNombre}` : "",
+    ticket.aCredito && ticket.saldoNuevo != null ? `Nuevo saldo: ${formatPeso(ticket.saldoNuevo)}` : "",
     "--------------------------------",
     "¡Gracias por su compra!"
   ].filter(Boolean).join("\n");

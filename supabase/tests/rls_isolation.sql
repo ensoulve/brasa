@@ -30,6 +30,49 @@ insert into public.producto (tenant_id, codigo_barras, nombre, precio, existenci
 insert into public.producto (tenant_id, codigo_barras, nombre, precio, existencia, vendido_por) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000002', 'Maíz a granel', 2500, 50, 'peso');
 
+-- Producto dedicado a Reportes/ganancia honesta (Sprint 8): con costo definido
+-- desde el alta, para probar que crear_venta() lo congela en
+-- venta_linea.costo_unitario y que un cambio posterior de producto.costo NO
+-- lo mueve retroactivamente.
+insert into public.producto (tenant_id, codigo_barras, nombre, precio, costo, existencia) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000004', 'Arroz 1kg', 2500, 1500, 50);
+
+-- Clientes de crédito (Sprint 7). Uno por concern para que los ledgers no se
+-- pisen entre pruebas: Juan (básico + abono), Pedro (tope), Ana (corte + reverso
+-- + liquidar), Rita (saldo a favor). Y uno del Tenant B para el aislamiento.
+insert into public.cliente (id, tenant_id, nombre, telefono, limite_credito, activo) values
+  ('ffffffff-ffff-ffff-ffff-fffffffffff1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Juan Fiado',   '6690000001', 10000, true),
+  ('ffffffff-ffff-ffff-ffff-fffffffffff3', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Pedro Limite', '6690000003', 5000,  true),
+  ('ffffffff-ffff-ffff-ffff-fffffffffff4', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Ana Corte',    null,         null,  true),
+  ('ffffffff-ffff-ffff-ffff-fffffffffff5', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Rita Favor',   null,         null,  true),
+  ('ffffffff-ffff-ffff-ffff-fffffffffffb', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Cliente B',    null,         null,  true);
+
+-- Usuario DUEÑO-ADMIN de Tienda A (endurecimiento del review): fixture para
+-- probar el gate de revertir_abono(). has_rol('dueno_admin') lee usuario_rol⋈rol
+-- filtrando por auth.uid() (= el "sub" del JWT) y current_tenant_id(); hay que
+-- armar la cadena auth.users -> perfil -> usuario_rol -> rol. auth.users solo
+-- exige `id`. Se inserta como owner (antes del set role) y el rollback lo revierte.
+insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000da');
+insert into public.perfil (id, tenant_id, nombre) values
+  ('00000000-0000-0000-0000-0000000000da', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Dueño A');
+insert into public.rol (tenant_id, clave, nombre) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'dueno_admin', 'Dueño / Admin');
+insert into public.usuario_rol (tenant_id, perfil_id, rol_id)
+  select 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000da', id
+    from public.rol
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and clave = 'dueno_admin';
+
+-- Producto dedicado a las pruebas de Proveedores/Compras (Sprint 9), con
+-- costo inicial conocido — no lo toca ninguna prueba de sprints anteriores.
+insert into public.producto (tenant_id, codigo_barras, nombre, precio, costo, existencia) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000003', 'Aceite 1L', 4500, 2000, 10);
+
+-- Proveedores de prueba (Sprint 9), uno por tenant, para las pruebas de
+-- aislamiento y de registrar_compra()/marcar_compra_pagada() de más abajo.
+insert into public.proveedor (tenant_id, nombre, telefono) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Distribuidora A', '5550001111'),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Distribuidora B', '5550002222');
+
 -- venta de prueba por tenant (cajero_id NULL: no hay un perfil real en este
 -- fixture). Inserción directa como owner, sin pasar por crear_venta().
 -- idempotencia explícita (en vez de dejar el default gen_random_uuid()) para
@@ -85,6 +128,7 @@ do $$
 declare
   v_propias int; v_de_b int; v_tenants int; v_prods int; v_prods_b int;
   v_ventas int; v_ventas_b int; v_lineas int; v_lineas_b int; v_pagos int; v_pagos_b int;
+  v_provs int; v_provs_b int;
 begin
   select count(*) into v_propias from public.sucursal;
   assert v_propias = 2, format('Tenant A debería ver 2 sucursales propias, vio %s', v_propias);
@@ -96,13 +140,22 @@ begin
   select count(*) into v_tenants from public.tenant;
   assert v_tenants = 1, format('Tenant A debería ver solo su tenant, vio %s', v_tenants);
 
-  -- producto: Tenant A ve 4 propios (incluido el dedicado a Sprint 5 y el de peso), cero del B.
+  -- producto: Tenant A ve 6 propios (Sprint 5 Frijol, peso Maíz, Sprint 8 Arroz
+  -- de Reportes, Sprint 9 Aceite de Proveedores, + 2 seed), cero del B.
   select count(*) into v_prods from public.producto;
-  assert v_prods = 4, format('Tenant A debería ver 4 productos propios, vio %s', v_prods);
+  assert v_prods = 6, format('Tenant A debería ver 6 productos propios, vio %s', v_prods);
 
   select count(*) into v_prods_b from public.producto
    where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
   assert v_prods_b = 0, format('FUGA: Tenant A vio %s producto(s) del Tenant B', v_prods_b);
+
+  -- proveedor (Sprint 9): Tenant A ve 1 propio, cero del B.
+  select count(*) into v_provs from public.proveedor;
+  assert v_provs = 1, format('Tenant A debería ver 1 proveedor propio, vio %s', v_provs);
+
+  select count(*) into v_provs_b from public.proveedor
+   where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  assert v_provs_b = 0, format('FUGA: Tenant A vio %s proveedor(es) del Tenant B', v_provs_b);
 
   -- venta / venta_linea / pago: Tenant A ve 1 propia, cero del B.
   select count(*) into v_ventas from public.venta;
@@ -119,6 +172,17 @@ begin
   assert v_pagos = 1, format('Tenant A debería ver 1 pago propio, vio %s', v_pagos);
   select count(*) into v_pagos_b from public.pago where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
   assert v_pagos_b = 0, format('FUGA: Tenant A vio %s pago(s) del Tenant B', v_pagos_b);
+end $$;
+
+-- ---- cliente: Tenant A ve sus 4 clientes, cero del B (Sprint 7) -------------
+do $$
+declare v_cli int; v_cli_b int;
+begin
+  select count(*) into v_cli from public.cliente;
+  assert v_cli = 4, format('Tenant A debería ver 4 clientes propios, vio %s', v_cli);
+  select count(*) into v_cli_b from public.cliente
+   where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  assert v_cli_b = 0, format('FUGA: Tenant A vio %s cliente(s) del Tenant B', v_cli_b);
 end $$;
 
 -- ---- venta solo se escribe vía crear_venta() (SECURITY DEFINER) -----------
@@ -311,6 +375,36 @@ begin
     insert into public.movimiento_inventario (tenant_id, producto_id, tipo, cantidad)
     values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', (select id from public.producto where codigo_barras = '7500000000001'), 'ajuste', 1);
     raise exception 'FUGA: un usuario autenticado pudo insertar en movimiento_inventario directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+end $$;
+
+-- ---- Sprint 7: movimiento_cuenta (libro de crédito) solo por RPC -----------
+-- Mismo candado que venta/movimiento_inventario: escritura directa bloqueada;
+-- solo crear_venta()/registrar_abono() (SECURITY DEFINER) pueden escribir.
+do $$
+begin
+  begin
+    insert into public.movimiento_cuenta (tenant_id, cliente_id, tipo, monto)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ffffffff-ffff-ffff-ffff-fffffffffff1', 'cargo', 500);
+    raise exception 'FUGA: un usuario autenticado pudo insertar en movimiento_cuenta directo (sin RPC)';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    update public.movimiento_cuenta set monto = 1
+     where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: un usuario autenticado pudo actualizar movimiento_cuenta directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    delete from public.movimiento_cuenta
+     where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: un usuario autenticado pudo borrar movimiento_cuenta directo';
   exception
     when insufficient_privilege then null; -- esperado
   end;
@@ -514,6 +608,675 @@ begin
     format('totales_forma_pago.efectivo debió ser 18125, fue %s', v_cerrado.totales_forma_pago ->> 'efectivo');
 end $$;
 
+-- ============================================================================
+-- Sprint 7 — CRÉDITO. Estos bloques corren DESPUÉS del corte de arriba (el
+-- turno de Sprint 5 ya cerró), así que sus ventas/abonos quedan fuera de ese
+-- corte y no perturban el 68125/18125. Cada cliente tiene su propio ledger.
+-- ============================================================================
+
+-- ---- 1. Venta a crédito: arma un cargo, cuadra, y NO genera fila en pago ----
+do $$
+declare
+  v_prod   uuid;
+  v_venta  public.venta;
+  v_cargos int;
+  v_pagos  int;
+  v_saldo  int;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000001'; -- Frijol $30
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 3000)),
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee01'::uuid, null,
+    'ffffffff-ffff-ffff-ffff-fffffffffff1'::uuid, false
+  ) into v_venta;
+
+  assert v_venta.cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff1',
+    format('la venta a crédito debió fijar cliente_id, fue %s', v_venta.cliente_id);
+  assert v_venta.total = 3000, format('la venta a crédito debió cobrar 3000, cobró %s', v_venta.total);
+
+  select count(*) into v_cargos from public.movimiento_cuenta
+   where venta_id = v_venta.id and tipo = 'cargo' and monto = 3000;
+  assert v_cargos = 1, format('debió quedar 1 cargo de 3000 ligado a la venta, hay %s', v_cargos);
+
+  select count(*) into v_pagos from public.pago where venta_id = v_venta.id;
+  assert v_pagos = 0, format('una venta 100%% crédito no debe generar filas en pago, hay %s', v_pagos);
+
+  select coalesce(sum(case when tipo = 'cargo' then monto else -monto end), 0) into v_saldo
+    from public.movimiento_cuenta where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff1';
+  assert v_saldo = 3000, format('el saldo de Juan debió ser 3000, fue %s', v_saldo);
+
+  -- Negativa: crédito sin cliente.
+  begin
+    select * from public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+      jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 3000)),
+      'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee02'::uuid
+    ) into v_venta;
+    raise exception 'FUGA: crear_venta permitió una venta a crédito sin cliente';
+  exception
+    when raise_exception then null; -- esperado
+  end;
+
+  -- Negativa: el pago (crédito) no cuadra con el subtotal.
+  begin
+    select * from public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),   -- subtotal 3000
+      jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 2000)),      -- crédito 2000
+      'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee03'::uuid, null,
+      'ffffffff-ffff-ffff-ffff-fffffffffff1'::uuid, false
+    ) into v_venta;
+    raise exception 'FUGA: crear_venta aceptó una venta a crédito que no cuadra con el subtotal';
+  exception
+    when raise_exception then null; -- esperado
+  end;
+end $$;
+
+-- ---- 1b. Límite de crédito: rechaza sobregiro salvo confirmación -----------
+do $$
+declare
+  v_prod  uuid;
+  v_venta public.venta;
+  v_saldo int;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000001';
+
+  -- Pedro tiene límite 5000; 2 Frijol = 6000 > 5000. Sin flag: rechaza.
+  begin
+    select * from public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 2)),
+      jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 6000)),
+      'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee04'::uuid, null,
+      'ffffffff-ffff-ffff-ffff-fffffffffff3'::uuid, false
+    ) into v_venta;
+    raise exception 'FUGA: crear_venta permitió exceder el límite de crédito sin confirmación';
+  exception
+    when raise_exception then null; -- esperado
+  end;
+
+  select coalesce(sum(case when tipo = 'cargo' then monto else -monto end), 0) into v_saldo
+    from public.movimiento_cuenta where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff3';
+  assert v_saldo = 0, format('un sobregiro rechazado no debió tocar el saldo de Pedro, quedó %s', v_saldo);
+
+  -- Con flag de sobregiro: sí procede.
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 2)),
+    jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 6000)),
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee05'::uuid, null,
+    'ffffffff-ffff-ffff-ffff-fffffffffff3'::uuid, true
+  ) into v_venta;
+
+  select coalesce(sum(case when tipo = 'cargo' then monto else -monto end), 0) into v_saldo
+    from public.movimiento_cuenta where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff3';
+  assert v_saldo = 6000, format('con sobregiro confirmado el saldo de Pedro debió ser 6000, fue %s', v_saldo);
+end $$;
+
+-- ---- 2. Abono: baja el saldo, y es idempotente -----------------------------
+do $$
+declare v_saldo int; v_veces int;
+begin
+  -- Juan quedó en 3000. Un abono de 1000 lo baja a 2000.
+  perform public.registrar_abono(
+    'ffffffff-ffff-ffff-ffff-fffffffffff1', 1000, 'efectivo', null,
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeea1'::uuid);
+
+  select coalesce(sum(case when tipo = 'cargo' then monto else -monto end), 0) into v_saldo
+    from public.movimiento_cuenta where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff1';
+  assert v_saldo = 2000, format('tras un abono de 1000 el saldo de Juan debió ser 2000, fue %s', v_saldo);
+
+  -- Reintento con la misma idempotencia: no duplica.
+  perform public.registrar_abono(
+    'ffffffff-ffff-ffff-ffff-fffffffffff1', 1000, 'efectivo', null,
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeea1'::uuid);
+  select count(*) into v_veces from public.movimiento_cuenta
+   where idempotencia = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeea1';
+  assert v_veces = 1, format('un abono reintentado con la misma idempotencia no debe duplicarse, hay %s', v_veces);
+
+  -- La vista saldo_cliente refleja el mismo saldo (2000) bajo RLS.
+  select saldo into v_saldo from public.saldo_cliente
+   where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff1';
+  assert v_saldo = 2000, format('saldo_cliente debió reportar 2000 para Juan, reportó %s', v_saldo);
+end $$;
+
+-- ---- 3. Corte: suma abonos en efectivo, NO la parte a crédito --------------
+-- Turno nuevo (el de Sprint 5 ya cerró). Dentro: una venta en efectivo (suma),
+-- una venta a crédito (NO suma efectivo) y un abono en efectivo (suma).
+do $$
+declare
+  v_turno   public.turno;
+  v_prod    uuid;
+  v_cerrado public.turno;
+begin
+  select * from public.abrir_turno(50000) into v_turno;
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000001';
+
+  -- Venta EN EFECTIVO (3000) — suma al esperado.
+  perform public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3000, 'recibido', 3000)),
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee06'::uuid);
+
+  -- Venta A CRÉDITO (3000) para Ana (sin límite) — NO suma efectivo.
+  perform public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 3000)),
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee07'::uuid, null,
+    'ffffffff-ffff-ffff-ffff-fffffffffff4'::uuid, false);
+
+  -- ABONO EN EFECTIVO (2000) de Ana — suma al esperado.
+  perform public.registrar_abono(
+    'ffffffff-ffff-ffff-ffff-fffffffffff4', 2000, 'efectivo', null,
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeea2'::uuid);
+
+  -- Esperado = fondo 50000 + venta efectivo 3000 + abono efectivo 2000 = 55000.
+  -- La venta a crédito (3000) NO entra.
+  select * from public.cerrar_turno(v_turno.id, 55000) into v_cerrado;
+
+  assert v_cerrado.efectivo_esperado = 55000,
+    format('esperado = 50000 + 3000 (venta efectivo) + 2000 (abono efectivo) = 55000; la venta a crédito NO suma. Fue %s', v_cerrado.efectivo_esperado);
+  assert v_cerrado.diferencia = 0, format('diferencia debió ser 0, fue %s', v_cerrado.diferencia);
+  assert (v_cerrado.totales_forma_pago ->> 'efectivo')::integer = 3000,
+    format('ventas en efectivo del turno debió ser 3000 (la venta a crédito no es un pago), fue %s', v_cerrado.totales_forma_pago ->> 'efectivo');
+  assert (v_cerrado.total_abonos ->> 'efectivo')::integer = 2000,
+    format('abonos en efectivo del turno debió ser 2000, fue %s', v_cerrado.total_abonos ->> 'efectivo');
+end $$;
+
+-- ============================================================================
+-- Sprint 7 (endurecimiento del review) — SALDO A FAVOR · REVERSO · LIQUIDAR.
+-- Corren después del corte de arriba (el turno de test 3 ya cerró). Marcar el
+-- estado del dinero de un cliente es corrección financiera: revertir_abono se
+-- gatea a dueño-admin y es reversible SIN reescribir un corte congelado.
+-- ============================================================================
+
+-- ---- (d−) Un CAJERO (sin rol dueño-admin) NO puede revertir un abono --------
+-- Seguimos en el contexto sin "sub" de arriba: auth.uid() es null, así que
+-- has_rol('dueno_admin') es false — representa al cajero.
+do $$
+declare
+  v_ana_abono uuid;
+  v_reversos  int;
+  v_fallo     boolean := false;
+begin
+  select id into v_ana_abono from public.movimiento_cuenta
+   where idempotencia = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeea2';  -- abono efectivo 2000 de Ana (test 3)
+
+  begin
+    perform public.revertir_abono(v_ana_abono);
+  exception
+    when others then v_fallo := true; -- esperado: gate de rol
+  end;
+  assert v_fallo, 'FUGA: un cajero (sin rol dueño-admin) pudo revertir un abono';
+
+  select count(*) into v_reversos from public.movimiento_cuenta
+   where tipo = 'reverso_abono' and revierte_a = v_ana_abono;
+  assert v_reversos = 0, format('un intento rechazado no debió crear un reverso, hay %s', v_reversos);
+end $$;
+
+-- ---- Cambio al usuario DUEÑO-ADMIN de Tienda A (mismo tenant) ---------------
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+-- ---- (a) Saldo a favor: abono > deuda se rechaza salvo confirmación --------
+do $$
+declare
+  v_prod  uuid;
+  v_saldo int;
+  v_fallo boolean := false;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000001';
+
+  -- Rita arranca en 0; una venta a crédito de 3000 le pone deuda.
+  perform public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 3000)),
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee08'::uuid, null,
+    'ffffffff-ffff-ffff-ffff-fffffffffff5'::uuid, false);
+
+  -- Abono de 5000 (2000 más que la deuda) SIN flag: rechaza.
+  begin
+    perform public.registrar_abono(
+      'ffffffff-ffff-ffff-ffff-fffffffffff5', 5000, 'efectivo', null,
+      'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeaf1'::uuid, false);
+  exception
+    when others then v_fallo := true; -- esperado: excepción de saldo a favor
+  end;
+  assert v_fallo, 'FUGA: registrar_abono dejó saldo a favor sin confirmación';
+
+  select saldo into v_saldo from public.saldo_cliente
+   where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff5';
+  assert v_saldo = 3000, format('un abono a favor rechazado no debió tocar el saldo de Rita, quedó %s', v_saldo);
+
+  -- Mismo abono CON confirmación: procede y deja saldo negativo (a favor).
+  perform public.registrar_abono(
+    'ffffffff-ffff-ffff-ffff-fffffffffff5', 5000, 'efectivo', null,
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeaf2'::uuid, true);
+
+  select saldo into v_saldo from public.saldo_cliente
+   where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff5';
+  assert v_saldo = -2000, format('con confirmación el saldo de Rita debió quedar -2000 (2000 a favor), fue %s', v_saldo);
+end $$;
+
+-- ---- (b) Revertir un abono: compensatorio, saldo vuelve, corte INTACTO -----
+-- (c) va incluido: no se puede revertir dos veces el mismo abono.
+do $$
+declare
+  v_ana_abono   uuid;
+  v_t3          uuid;   -- turno (cerrado) del abono original
+  v_t3_abonos   integer;
+  v_t3_esperado integer;
+  v_t4          public.turno;
+  v_rev         public.movimiento_cuenta;
+  v_saldo       integer;
+  v_conteo      integer;
+  v_fallo       boolean := false;
+begin
+  select id, turno_id into v_ana_abono, v_t3 from public.movimiento_cuenta
+   where idempotencia = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeea2';
+
+  -- Snapshot congelado del corte del abono original (test 3): efectivo 2000, esperado 55000.
+  select (total_abonos ->> 'efectivo')::integer, efectivo_esperado
+    into v_t3_abonos, v_t3_esperado
+    from public.turno where id = v_t3;
+  assert v_t3_abonos = 2000, format('precondición: el corte del abono debía tener efectivo 2000, tenía %s', v_t3_abonos);
+
+  -- Ana antes de revertir: cargo 3000 − abono 2000 = 1000.
+  select saldo into v_saldo from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff4';
+  assert v_saldo = 1000, format('precondición: saldo de Ana debía ser 1000, fue %s', v_saldo);
+
+  -- Turno NUEVO abierto al momento de revertir (el del abono ya cerró).
+  select * from public.abrir_turno(50000) into v_t4;
+
+  select * from public.revertir_abono(v_ana_abono) into v_rev;
+
+  -- El reverso es un compensatorio: mismo monto y forma, ligado al abono.
+  assert v_rev.tipo = 'reverso_abono', format('debió crear un reverso_abono, creó %s', v_rev.tipo);
+  assert v_rev.monto = 2000 and v_rev.forma = 'efectivo', 'el reverso debió copiar monto (2000) y forma (efectivo) del abono';
+  assert v_rev.revierte_a = v_ana_abono, 'el reverso debió apuntar (revierte_a) al abono original';
+
+  -- CLAVE: el reverso se atribuye al turno ABIERTO ahora (T4), NO al corte cerrado (T3).
+  assert v_rev.turno_id = v_t4.id,
+    format('el reverso debió atribuirse al turno abierto %s, se atribuyó a %s', v_t4.id, v_rev.turno_id);
+  assert v_rev.turno_id <> v_t3, 'el reverso jamás debe atribuirse al turno ya cerrado del abono';
+
+  -- El corte cerrado quedó CONGELADO (su snapshot no cambió).
+  select (total_abonos ->> 'efectivo')::integer, efectivo_esperado
+    into v_t3_abonos, v_t3_esperado
+    from public.turno where id = v_t3;
+  assert v_t3_abonos = 2000 and v_t3_esperado = 55000,
+    format('un corte cerrado no se reescribe: efectivo/esperado debían seguir 2000/55000, fueron %s/%s', v_t3_abonos, v_t3_esperado);
+
+  -- El saldo de Ana volvió al valor de ANTES del abono (3000).
+  select saldo into v_saldo from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff4';
+  assert v_saldo = 3000, format('tras revertir el abono de 2000, el saldo de Ana debió volver a 3000, fue %s', v_saldo);
+
+  -- (c) No se puede revertir dos veces el mismo abono.
+  begin
+    perform public.revertir_abono(v_ana_abono);
+  exception
+    when others then v_fallo := true; -- esperado (ya revertido / índice único)
+  end;
+  assert v_fallo, 'FUGA: se pudo revertir dos veces el mismo abono';
+
+  select count(*) into v_conteo from public.movimiento_cuenta
+   where tipo = 'reverso_abono' and revierte_a = v_ana_abono;
+  assert v_conteo = 1, format('debe existir exactamente 1 reverso del abono, hay %s', v_conteo);
+end $$;
+
+-- ---- (b-corte) El corte del turno actual NETEA el reverso (abono − reverso) -
+do $$
+declare
+  v_t4      uuid;
+  v_cerrado public.turno;
+begin
+  select id into v_t4 from public.turno
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and estado = 'abierto';
+
+  -- T4 solo tiene el reverso de 2000 en efectivo (salió del cajón para
+  -- devolvérselo al cliente). Esperado = fondo 50000 − 2000 = 48000.
+  select * from public.cerrar_turno(v_t4, 48000) into v_cerrado;
+
+  assert v_cerrado.efectivo_esperado = 48000,
+    format('el reverso de 2000 debió BAJAR el efectivo esperado a 48000 (50000 − 2000), fue %s', v_cerrado.efectivo_esperado);
+  assert v_cerrado.diferencia = 0, format('diferencia debió ser 0, fue %s', v_cerrado.diferencia);
+  assert (v_cerrado.total_abonos ->> 'efectivo')::integer = -2000,
+    format('total_abonos efectivo del turno debió ser -2000 (0 abonos − 2000 reverso), fue %s', v_cerrado.total_abonos ->> 'efectivo');
+end $$;
+
+-- ---- (e) Liquidar: abona el saldo EXACTO (servidor) y deja el saldo en 0 ---
+do $$
+declare v_saldo integer;
+begin
+  -- Como el server action liquidarCuenta: lee el saldo pendiente y abona ESE
+  -- monto exacto reusando registrar_abono (sin flag; igualar la deuda no deja
+  -- saldo a favor).
+  select saldo into v_saldo from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff4';
+  assert v_saldo = 3000, format('precondición: saldo de Ana debía ser 3000 antes de liquidar, fue %s', v_saldo);
+
+  perform public.registrar_abono(
+    'ffffffff-ffff-ffff-ffff-fffffffffff4', v_saldo, 'efectivo', null,
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeac1'::uuid, false);
+
+  select saldo into v_saldo from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff4';
+  assert v_saldo = 0, format('tras liquidar, el saldo de Ana debió quedar en 0, fue %s', v_saldo);
+end $$;
+
+-- ---- crear_venta() redondea el peso a 3 decimales ANTES de cobrar ----------
+-- (turno ya cerrado arriba, así que estas ventas quedan con turno_id null y
+-- no alteran el corte ya verificado).
+do $$
+declare
+  v_prod_peso uuid;
+  v_venta     public.venta;
+  v_cantidad  numeric;
+begin
+  select id into v_prod_peso from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000002';
+
+  -- 1. Positiva: 1.2344 kg debe redondear a 1.234 ANTES de calcular el importe
+  --    (2500 * 1.234 = 3085), no cobrar sobre el valor sin redondear
+  --    (2500 * 1.2344 = 3086) para luego guardar 1.234 desalineado.
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod_peso, 'cantidad', 1.2344)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3085, 'recibido', 3085)),
+    'dddddddd-dddd-dddd-dddd-ddddddddddd9'::uuid
+  ) into v_venta;
+  assert v_venta.total = 3085,
+    format('1.2344 kg a $25/kg debió redondear a 1.234 kg y cobrar 3085, cobró %s', v_venta.total);
+
+  select vl.cantidad into v_cantidad from public.venta_linea vl
+   where vl.venta_id = v_venta.id;
+  assert v_cantidad = 1.234,
+    format('venta_linea.cantidad debió quedar en 1.234 (redondeado), quedó %s', v_cantidad);
+
+  -- 2. Negativa: un peso que redondea a 0 kg (0.0004 kg) se rechaza
+  begin
+    select * from public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod_peso, 'cantidad', 0.0004)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 1, 'recibido', 1)),
+      'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee0'::uuid
+    ) into v_venta;
+    raise exception 'FUGA: crear_venta permitió un peso que redondea a 0 kg';
+  exception
+    when raise_exception then null; -- esperado
+  end;
+end $$;
+
+-- ---- Sprint 9: Proveedores y Compras (recibir mercancía) -------------------
+
+-- ---- candado: compra/compra_linea solo por RPC; existencia sigue cerrada --
+-- (registrar_compra() también fija producto.costo, pero esa columna sigue
+-- editable directo desde /catalogo por decisión consciente ya documentada —
+-- ver cabecera de 20260707000003_proveedores_compras.sql — así que NO se
+-- prueba aquí que el UPDATE directo de costo falle).
+do $$
+begin
+  begin
+    update public.producto set existencia = 999999
+     where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000003';
+    raise exception 'FUGA: un usuario autenticado pudo actualizar producto.existencia directo (candado de Sprint 5)';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    insert into public.compra (tenant_id, proveedor_id, estado, total)
+    values (
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      (select id from public.proveedor where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' limit 1),
+      'pendiente', 100
+    );
+    raise exception 'FUGA: un usuario autenticado pudo insertar en compra directo (sin pasar por registrar_compra())';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    update public.compra set estado = 'pagada'
+     where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: un usuario autenticado pudo actualizar compra directo (sin pasar por marcar_compra_pagada())';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  begin
+    insert into public.compra_linea (compra_id, tenant_id, producto_id, nombre, costo_unitario, cantidad, importe)
+    values (
+      gen_random_uuid(), 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      (select id from public.producto where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000003'),
+      'x', 100, 1, 100
+    );
+    raise exception 'FUGA: un usuario autenticado pudo insertar en compra_linea directo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+end $$;
+
+-- ---- Venta previa (fixture para la prueba de inmutabilidad histórica de más
+-- abajo): Aceite 1L a su precio de venta (4500), ANTES de que una compra
+-- cambie producto.costo. venta_linea.precio_unitario es el snapshot histórico
+-- que ya existe desde Sprint 3 — debe seguir igual después de la compra.
+do $$
+declare
+  v_producto_id uuid;
+  v_venta       public.venta;
+begin
+  select id into v_producto_id from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000003';
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_producto_id, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 4500, 'recibido', 4500)),
+    'dddddddd-dddd-dddd-dddd-ddddddddddd9'::uuid
+  ) into v_venta;
+end $$;
+
+-- ---- registrar_compra(): sube existencia, fija costo, dinero cuadra -------
+do $$
+declare
+  v_proveedor_id uuid;
+  v_producto_id  uuid;
+  v_compra       public.compra;
+  v_existencia   numeric;
+  v_costo        integer;
+  v_movs         int;
+  v_lineas       int;
+begin
+  select id into v_proveedor_id from public.proveedor
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and nombre = 'Distribuidora A';
+  select id into v_producto_id from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000003';
+
+  select * from public.registrar_compra(
+    v_proveedor_id,
+    jsonb_build_array(jsonb_build_object('producto_id', v_producto_id, 'cantidad', 20, 'costo', 2200)),
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee01'::uuid
+  ) into v_compra;
+
+  assert v_compra.estado = 'pendiente', format('registrar_compra() debió crear la compra en pendiente, quedó %s', v_compra.estado);
+  assert v_compra.total = 44000, format('total de la compra debió ser 44000 (2200 * 20), fue %s', v_compra.total);
+
+  -- existencia arrancó en 10, la venta previa de arriba (fixture de la
+  -- prueba de inmutabilidad) ya descontó 1 -> 9; esta compra suma 20 -> 29.
+  select existencia, costo into v_existencia, v_costo from public.producto where id = v_producto_id;
+  assert v_existencia = 29, format('existencia debió quedar en 29 (10 - 1 venta + 20 compra), quedó en %s', v_existencia);
+  assert v_costo = 2200, format('producto.costo debió actualizarse a 2200 (costo de esta compra), quedó en %s', v_costo);
+
+  select count(*) into v_lineas from public.compra_linea where compra_id = v_compra.id;
+  assert v_lineas = 1, format('debió quedar 1 compra_linea, hay %s', v_lineas);
+
+  select count(*) into v_movs from public.movimiento_inventario
+   where producto_id = v_producto_id and tipo = 'entrada' and compra_id = v_compra.id and cantidad = 20;
+  assert v_movs = 1, format('debió quedar 1 movimiento_inventario tipo=entrada cantidad=20 con compra_id, hay %s', v_movs);
+end $$;
+
+-- ---- registrar_compra() es idempotente: mismo _idempotencia = no duplicar -
+-- (mismo mecanismo que crear_venta/registrar_abono). El reintento no debe
+-- volver a sumar existencia ni crear una segunda compra.
+do $$
+declare
+  v_proveedor_id uuid;
+  v_producto_id  uuid;
+  v_compra       public.compra;
+  v_conteo       int;
+  v_existencia   numeric;
+begin
+  select id into v_proveedor_id from public.proveedor
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and nombre = 'Distribuidora A';
+  select id into v_producto_id from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000003';
+
+  select * from public.registrar_compra(
+    v_proveedor_id,
+    jsonb_build_array(jsonb_build_object('producto_id', v_producto_id, 'cantidad', 999, 'costo', 1)),
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee01'::uuid
+  ) into v_compra;
+
+  assert v_compra.total = 44000,
+    format('el reintento idempotente debió regresar la compra ya creada (total 44000), regresó %s', v_compra.total);
+
+  select count(*) into v_conteo from public.compra
+   where idempotencia = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee01';
+  assert v_conteo = 1, format('FUGA: debería existir exactamente 1 compra con esa idempotencia, hay %s', v_conteo);
+
+  select existencia into v_existencia from public.producto where id = v_producto_id;
+  assert v_existencia = 29,
+    format('el reintento idempotente NO debe volver a sumar existencia (seguiría en 29), quedó en %s', v_existencia);
+end $$;
+
+-- ---- Inmutabilidad histórica (punto (d) del prompt) ------------------------
+-- La compra de arriba (costo 2200) NO debe alterar el precio_unitario ya
+-- congelado de la venta anterior (4500, ver fixture de más arriba) ni
+-- crear/borrar líneas de esa venta.
+--
+-- NOTA: `venta_linea.costo_unitario` (el costo congelado AL VENDER) vive en
+-- la migración de Reportes (feat/reportes, sin mergear a `main` todavía — ver
+-- decisión 5 de cabecera de 20260707000003_proveedores_compras.sql). Esta
+-- prueba usa `precio_unitario`, el snapshot histórico que SÍ existe en
+-- `main` desde Sprint 3, como equivalente disponible; cuando Reportes se
+-- fusione, sumar aquí la misma aserción sobre costo_unitario.
+do $$
+declare
+  v_precio integer;
+  v_conteo int;
+begin
+  select vl.precio_unitario into v_precio
+    from public.venta_linea vl
+    join public.venta v on v.id = vl.venta_id
+   where v.idempotencia = 'dddddddd-dddd-dddd-dddd-ddddddddddd9';
+  assert v_precio = 4500,
+    format('precio_unitario de la venta previa no debe moverse tras una compra que cambia producto.costo, quedó en %s', v_precio);
+
+  select count(*) into v_conteo
+    from public.venta_linea vl
+    join public.venta v on v.id = vl.venta_id
+   where v.idempotencia = 'dddddddd-dddd-dddd-dddd-ddddddddddd9';
+  assert v_conteo = 1, format('no debió aparecer/desaparecer ninguna línea de esa venta, hay %s', v_conteo);
+end $$;
+
+-- ---- Inmutabilidad del snapshot de compra_linea ----------------------------
+-- Una SEGUNDA compra con un costo distinto no debe alterar el costo_unitario
+-- ya congelado de la PRIMERA compra_linea — mismo principio de "snapshot al
+-- momento", ahora dentro del propio esquema de compras (más directo que la
+-- prueba de arriba, que usa precio_unitario como equivalente disponible).
+do $$
+declare
+  v_proveedor_id   uuid;
+  v_producto_id    uuid;
+  v_primera_compra uuid;
+  v_costo_primera  integer;
+  v_compra2        public.compra;
+begin
+  select id into v_proveedor_id from public.proveedor
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and nombre = 'Distribuidora A';
+  select id into v_producto_id from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000003';
+  select id into v_primera_compra from public.compra
+   where idempotencia = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee01';
+
+  select * from public.registrar_compra(
+    v_proveedor_id,
+    jsonb_build_array(jsonb_build_object('producto_id', v_producto_id, 'cantidad', 5, 'costo', 3000)),
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee02'::uuid
+  ) into v_compra2;
+
+  select costo_unitario into v_costo_primera from public.compra_linea where compra_id = v_primera_compra;
+  assert v_costo_primera = 2200,
+    format('costo_unitario de la primera compra_linea no debe moverse al registrar una segunda compra con otro costo, quedó en %s', v_costo_primera);
+end $$;
+
+-- ---- marcar_compra_pagada(): pendiente -> pagada, no se puede dos veces ---
+do $$
+declare
+  v_primera_compra uuid;
+  v_pagada         public.compra;
+  v_fallo          boolean := false;
+begin
+  select id into v_primera_compra from public.compra
+   where idempotencia = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee01';
+
+  select * from public.marcar_compra_pagada(v_primera_compra) into v_pagada;
+  assert v_pagada.estado = 'pagada', format('marcar_compra_pagada() debió dejar la compra en pagada, quedó %s', v_pagada.estado);
+
+  begin
+    perform public.marcar_compra_pagada(v_primera_compra);
+  exception
+    when others then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: se pudo marcar como pagada una compra que ya estaba pagada';
+end $$;
+
+-- ---- Reportes: crear_venta() congela costo_unitario (ganancia honesta) -----
+-- (Sprint 8). El turno de arriba ya cerró, así que esta venta queda con
+-- turno_id null y no toca ningún corte ya verificado.
+do $$
+declare
+  v_prod  uuid;
+  v_venta public.venta;
+  v_costo integer;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000004'; -- Arroz, costo 1500
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 2)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 5000, 'recibido', 5000)),
+    'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee08'::uuid
+  ) into v_venta;
+
+  select costo_unitario into v_costo from public.venta_linea where venta_id = v_venta.id;
+  assert v_costo = 1500,
+    format('venta_linea.costo_unitario debió congelar el costo del producto (1500), fue %s', v_costo);
+
+  -- Sube el costo del producto DESPUÉS de la venta — el snapshot no debe moverse.
+  update public.producto set costo = 9999 where id = v_prod;
+
+  select costo_unitario into v_costo from public.venta_linea where venta_id = v_venta.id;
+  assert v_costo = 1500,
+    format('costo_unitario no debe cambiar retroactivamente al editar producto.costo; quedó en %s', v_costo);
+end $$;
+
 -- ---- Como usuario del TENANT B ---------------------------------------------
 reset role;
 select set_config(
@@ -527,6 +1290,7 @@ do $$
 declare
   v_propias int; v_de_a int; v_prods int; v_prods_a int;
   v_ventas int; v_ventas_a int; v_lineas int; v_lineas_a int; v_pagos int; v_pagos_a int;
+  v_provs int; v_provs_a int; v_compras int; v_compras_a int;
 begin
   select count(*) into v_propias from public.sucursal;
   assert v_propias = 1, format('Tenant B debería ver 1 sucursal propia, vio %s', v_propias);
@@ -543,6 +1307,22 @@ begin
    where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   assert v_prods_a = 0, format('FUGA: Tenant B vio %s producto(s) del Tenant A', v_prods_a);
 
+  -- proveedor / compra (Sprint 9): Tenant B ve 1 proveedor propio y 0 compras
+  -- propias (nunca recibió mercancía), cero de A en ambas tablas.
+  select count(*) into v_provs from public.proveedor;
+  assert v_provs = 1, format('Tenant B debería ver 1 proveedor propio, vio %s', v_provs);
+
+  select count(*) into v_provs_a from public.proveedor
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  assert v_provs_a = 0, format('FUGA: Tenant B vio %s proveedor(es) del Tenant A', v_provs_a);
+
+  select count(*) into v_compras from public.compra;
+  assert v_compras = 0, format('Tenant B no debería tener compras propias, vio %s', v_compras);
+
+  select count(*) into v_compras_a from public.compra
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  assert v_compras_a = 0, format('FUGA: Tenant B vio %s compra(s) del Tenant A', v_compras_a);
+
   -- venta / venta_linea / pago: Tenant B ve 1 propia, cero del A.
   select count(*) into v_ventas from public.venta;
   assert v_ventas = 1, format('Tenant B debería ver 1 venta propia, vio %s', v_ventas);
@@ -558,6 +1338,18 @@ begin
   assert v_pagos = 1, format('Tenant B debería ver 1 pago propio, vio %s', v_pagos);
   select count(*) into v_pagos_a from public.pago where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   assert v_pagos_a = 0, format('FUGA: Tenant B vio %s pago(s) del Tenant A', v_pagos_a);
+end $$;
+
+-- ---- cliente / movimiento_cuenta: Tenant B aislado del A (Sprint 7) ---------
+do $$
+declare v_cli int; v_mov int;
+begin
+  select count(*) into v_cli from public.cliente;
+  assert v_cli = 1, format('Tenant B debería ver 1 cliente propio, vio %s', v_cli);
+
+  -- Tenant A generó varios movimientos de cuenta; B no debe ver ninguno.
+  select count(*) into v_mov from public.movimiento_cuenta;
+  assert v_mov = 0, format('FUGA: Tenant B vio %s movimiento(s) de cuenta (ninguno es suyo)', v_mov);
 end $$;
 
 -- ---- Sin tenant (sesión sin claim): no debe ver nada -----------------------

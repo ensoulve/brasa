@@ -82,7 +82,7 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
       try {
         const nuevo = await abrirTurno(fondo);
         setTurno(nuevo);
-        setResumen({ numVentas: 0, totalVentas: 0, totalesFormaPago: {}, ventasSinTurno: 0 });
+        setResumen({ numVentas: 0, totalVentas: 0, totalesFormaPago: {}, totalesAbonos: {}, ventasSinTurno: 0 });
         setFondoStr("");
         setStep("resumen");
       } catch (e) {
@@ -189,6 +189,18 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
             </div>
           )}
 
+          {resumen && Object.keys(resumen.totalesAbonos).length > 0 && (
+            <div className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
+              <span className="mono text-[10px] uppercase text-muted-foreground">Abonos de crédito</span>
+              {(Object.entries(resumen.totalesAbonos) as [FormaPago, number][]).map(([forma, monto]) => (
+                <div key={forma} className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>{FORMAS_LABEL[forma]}</span>
+                  <span className="mono tabular-nums">{formatPeso(monto)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
           {resumen && resumen.ventasSinTurno > 0 && (
             <p className="mt-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
               {resumen.ventasSinTurno} venta{resumen.ventasSinTurno !== 1 ? "s" : ""} en este rango de tiempo sin turno asignado.
@@ -257,6 +269,12 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
           {(Object.entries(turnoCerrado.totales_forma_pago ?? {}) as [FormaPago, number][]).map(([forma, monto]) => (
             <div key={forma} className="flex items-baseline justify-between text-sm">
               <span className="text-muted-foreground">{FORMAS_LABEL[forma]}</span>
+              <span className="mono tabular-nums">{formatPeso(monto)}</span>
+            </div>
+          ))}
+          {(Object.entries(turnoCerrado.total_abonos ?? {}) as [FormaPago, number][]).map(([forma, monto]) => (
+            <div key={`abono-${forma}`} className="flex items-baseline justify-between text-sm">
+              <span className="text-muted-foreground">Abono {FORMAS_LABEL[forma].toLowerCase()}</span>
               <span className="mono tabular-nums">{formatPeso(monto)}</span>
             </div>
           ))}
