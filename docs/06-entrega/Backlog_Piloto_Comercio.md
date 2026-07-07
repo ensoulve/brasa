@@ -88,11 +88,11 @@
 - [x] **Panel del dueño (PWA en celular):** ventas del día (zona horaria Mazatlán) y corte en tiempo casi real.
 - [x] Verificar todo en **claro y oscuro** y en pantalla de celular (incluido el responsive de los selectores de impresora y WhatsApp).
 
-## Sprint 7 — Respaldo offsite + observabilidad (E7)  → *Confiabilidad*
+## Sprint 7 — Respaldo offsite + observabilidad (E7)  → *Confiabilidad* ✅ TERMINADO PARCIALMENTE (6-jul-2026)
 **Meta:** cumplir "no se pierde la info" y enterarnos si algo falla.
 
-- [ ] **`pg_dump` horario a Cloudflare R2** (offsite) + **ping diario anti-pausa** del Free.
-- [ ] **Prueba de restauración** (restaurar el dump en un proyecto limpio). *(DoD: restauración exitosa documentada.)*
+- [x] **`pg_dump` horario a Cloudflare R2** (offsite) + **ping diario anti-pausa** del Free.
+- [x] **Prueba de restauración** (restaurar el dump en un proyecto limpio). *(DoD: restauración exitosa documentada.)*
 - [ ] **Monitoreo/health-check** + alerta a Jesús (WhatsApp/correo) si se cae.
 - [ ] **Telemetría** mínima: tiempo de cobro, ventas offline sincronizadas (ver [../03-tecnico/Telemetria_y_DevOps.md](../03-tecnico/Telemetria_y_DevOps.md)).
 

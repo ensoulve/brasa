@@ -35,6 +35,7 @@ Reglas: <restricciones compactas>, commit a <rama>. No push a `main` sin mi OK."
 - `tsc --noEmit` + `npm run build` + `npm run db:test` en verde (es nuestro stack; SunSave usa `tsc --strict` + `lint`).
 - Si toca **dinero/inventario**: escritura solo vía función `SECURITY DEFINER` revocando el grant directo (regla de `AGENTS.md`), y su prueba negativa en `rls_isolation.sql`.
 - Responsive: patrón `<style>` + media query, **nunca** prefijos `sm:`/`md:`/`lg:` (no se generan en este proyecto). Touch targets ≥44px en controles operativos.
+- **Verificación (presupuesto, 7-jul):** la corrección se prueba con **tests** (`db:test`/aserciones de dinero, inventario, idempotencia y rol); las **capturas de pantalla solo confirman render y camino feliz, ≤5 por feature**; la matriz rol × claro/oscuro × responsive se verifica **leyendo el componente**, no fotografiando cada combinación. No hace falta detallar esto en cada prompt: Code aplica por default el **"Protocolo de verificación" de `AGENTS.md`**. Solo escríbelo si esta feature necesita **más o menos** que el default (p. ej. "verifica también el flujo offline en navegador", o "sin navegador, solo tests").
 - Commit a la rama del sprint/PR; **no push/merge a `main` sin el OK de Jesús** (deploy automático a producción).
 
 ---

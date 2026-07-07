@@ -127,7 +127,7 @@ CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… npm run deploy
 ## 7. Seguridad y mantenimiento
 
 - **Rotar secretos** que pasaron por chat al provisionar (API token de Cloudflare, contraseña de la BD, secret key de Supabase). La publishable key no es secreta.
-- **Respaldo offsite** (`pg_dump` horario a R2) y observabilidad: **Sprint 7** (aún no construido).
+- **Respaldo offsite** (`pg_dump` horario a R2) y observabilidad: **Sprint 7** (Respaldos operativos; ver [Respaldos_y_Restauracion.md](Respaldos_y_Restauracion.md)).
 - **Subir a Supabase Pro + PITR** al 2º cliente de paga o al prometer RPO ≤ 5 min (ver [Decision_Tecnica_Base_de_Datos.md](Decision_Tecnica_Base_de_Datos.md)).
 
 ---

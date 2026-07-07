@@ -30,9 +30,9 @@ La app **detecta** si el agente está presente (health-check al `localhost`): si
 ## 3. Diseño del agente
 
 ### 3.1 Stack
-- **Node.js + [`node-thermal-printer`](https://www.npmjs.com/package/node-thermal-printer)** (mantenida a ene-2026): ESC/POS, USB + red (TCP) + Bluetooth, `openCashDrawer()`, corte, códigos de barras/QR, buffer. Reusa el TypeScript que ya usa el equipo.
-- Empaquetado como **binario de Windows** (Node SEA / `pkg`) que corre como **servicio de auto-arranque** ([`node-windows`](https://github.com/coreybutler/node-windows) o NSSM), con un ícono de bandeja de estado y una **página de configuración servida localmente** (`http://127.0.0.1:PORT/`).
-- **Windows primero** (el mostrador del papá y casi todo Comercio corre Windows, hoy en Eleventa). macOS/Linux después — el mismo código Node, distinto empaquetado.
+- **Go 1.20** (elegido por su soporte extendido hasta Windows 7, crítico para terminales antiguas): Permite compilar un binario estático ligero, sin dependencias de runtime (ni Node ni .NET).
+- Empaquetado como **servicio de Windows de auto-arranque** mediante Inno Setup y `golang.org/x/sys/windows/svc`. Cuenta con autodetección USB mediante winspool e impresión a red mediante sockets TCP (RAW:9100). Generación ESC-POS propia byte-a-byte.
+- **Windows primero** (el mostrador del papá y casi todo Comercio corre Windows, hoy en Eleventa). macOS/Linux después — portando el acceso a impresión al CUPS local.
 
 ### 3.2 Transporte navegador ↔ agente: **loopback `127.0.0.1`** (decisión crítica)
 El agente escucha en **`127.0.0.1:PORT` (loopback)**, NO en la IP de la LAN. Esto es clave por el nuevo **Local Network Access de Chrome** (v141, 30-sep-2025): una página HTTPS que llama a una **IP privada** (`192.168.x.x`) o a un dominio `.local` dispara un **prompt de permiso** y checks de mixed-content. Pero **`127.0.0.1/8` y `::1` son "potentially trustworthy"** y están **exentos** — una página HTTPS puede llamar a `http://127.0.0.1:PORT` **sin prompt ni bloqueo de mixed-content**. Al escuchar en loopback, esquivamos por completo ese problema. La app hace `POST` del trabajo (JSON) al agente; WebSocket para estado/heartbeat.
@@ -62,7 +62,9 @@ El agente puede tener **varias impresoras configuradas** (cocina, barra, parrill
 |---|---|---|
 | **[PrintNode](https://www.printnode.com/)** (agente + relay en la nube, ~$10+/mes) | ❌ **Descartado** | Rutea los trabajos **por la nube** → se cae con el internet. **Rompe nuestro requisito offline** (el POS debe imprimir sin internet, [Arquitectura_Tecnica.md](Arquitectura_Tecnica.md) §6). Además costo por seat recurrente. |
 | **[QZ Tray](https://qz.io/)** (LGPL, gratis) | ❌ **Descartado** | Viable técnicamente (ESC/POS, loopback), pero exige **Java 11+** en cada PC (instalación pesada para una tienda chica) y un **certificado de pago renovable** (1–5 años) para impresión **silenciosa**; y aun así habría que construir encima la autodetección y el ruteo por área. No encaja para una plataforma vendida a muchos changarros. |
-| **Agente propio (Node)** | ✅ **Elegido** | **Offline nativo** (es local, imprime sin internet), **sin Java**, **sin licencia por certificado**, control total (autodetección, ruteo por área, nuestra marca y onboarding), **reusable** en todos los clientes (la inversión se amortiza). Es IP de plataforma. El costo es el build inicial — justificado. |
+| **Agente propio (Go)** | ✅ **Elegido** | **Offline nativo** (es local, imprime sin internet), **sin Java**, **sin licencia por certificado**, control total (autodetección, ruteo por área, nuestra marca y onboarding), **reusable** en todos los clientes, compatible con Windows 7 nativamente. Es IP de plataforma. El costo es el build inicial — justificado. |
+
+*(Nota histórica: Inicialmente se prototipó en Node.js, pero se reescribió a Go para soportar sistemas operativos antiguos como Windows 7 de manera robusta sin depender de un entorno de ejecución).*
 
 **Raspberry Pi vs. app de escritorio (decisión que estaba abierta en Arquitectura §7): app de escritorio.** El mostrador ya tiene una PC (Windows) corriendo el navegador; un agente en esa misma PC evita hardware extra, costo y logística. La Raspberry Pi queda como opción para negocios sin PC siempre encendida (p. ej. una impresora de cocina aislada), no como el camino default.
 

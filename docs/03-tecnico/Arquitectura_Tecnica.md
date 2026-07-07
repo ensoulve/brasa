@@ -49,7 +49,7 @@
 |---|---|---|
 | **Frontend / PWA** | **Next.js (App Router) + React**, Tailwind, service worker + IndexedDB | ENSOULVE ya domina Next.js; PWA cubre todos los dispositivos; IndexedDB da el offline |
 | **Lenguaje** | **TypeScript** (para el producto) | Un sistema con dinero y multi-tenant necesita tipos; reduce bugs. *(La web de ENSOULVE es JS; aquí conviene TS.)* |
-| **Backend / API** | Next.js Server Actions + Route Handlers; servicio Node aparte para realtime/impresión/voz | Menos piezas; el servicio aparte aísla lo que necesita conexión persistente |
+| **Backend / API** | Next.js Server Actions + Route Handlers; servicio Go aparte para impresión | Menos piezas; el servicio aparte aísla lo que necesita conexión persistente local |
 | **Base de datos** | **PostgreSQL** | Relacional, transaccional (clave para cuentas/cobros), maduro |
 | **Realtime + Auth + Storage** | **Supabase** (Postgres administrado + Realtime + Auth + Storage + RLS) **o** Postgres propio + Ably/Pusher | Supabase da multi-tenant con **Row-Level Security**, realtime y auth de una; acelera el MVP |
 | **Offline/sync** | Service Worker + IndexedDB + **cola de sincronización** con resolución de conflictos | Cumple P0-10; la caja sigue vendiendo sin internet |
@@ -92,7 +92,7 @@
 
 > 🖨️ **Arquitectura completa y decidida en [Arquitectura_de_Impresion.md](Arquitectura_de_Impresion.md)** (agente local propio + fallback por navegador). Resumen abajo.
 
-- **Agente de impresión local (decidido):** un programa de escritorio propio (Node) que corre en la PC del mostrador, escucha en **loopback `127.0.0.1`** (para esquivar el Local Network Access de Chrome) y traduce los trabajos de la nube a **ESC-POS** — por **USB** (spooler RAW de Windows) o **red** (TCP:9100), con **cajón de dinero** e impresión **silenciosa**. Fallback por navegador (`window.print`) para quien no instale el agente.
+- **Agente de impresión local (decidido):** un programa de escritorio propio (Go) que corre en la PC del mostrador, escucha en **loopback `127.0.0.1`** (para esquivar el Local Network Access de Chrome) y traduce los trabajos de la nube a **ESC-POS** — por **USB** (spooler RAW de Windows) o **red** (TCP:9100), con **cajón de dinero** e impresión **silenciosa**. Fallback por navegador (`window.print`) para quien no instale el agente.
 - **Ruteo por área:** cada comanda se imprime en su **área de impresión** (cocina, barra, parrilla) — igual que SR; el payload lleva `area` desde el día 1.
 - **Respaldo:** si el KDS es la pantalla principal, la impresora es respaldo; ambos conviven.
 - **Offline:** el agente es local → imprime **sin internet** (por eso se descartó PrintNode, que rutea por la nube).
