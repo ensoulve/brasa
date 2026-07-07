@@ -17,9 +17,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 export function SyncIndicator() {
-  const { online, pendientes, sincronizando, reintentarAhora } = useSincronizacion();
+  const { online, pendientes, abonosPendientes, sincronizando, reintentarAhora } = useSincronizacion();
 
-  if (online && pendientes.length === 0) return null;
+  // Total pendiente = ventas + abonos (Sprint 7): un abono guardado offline
+  // también debe mantener visible el indicador aunque no haya ventas.
+  const totalPendiente = pendientes.length + abonosPendientes;
+
+  if (online && totalPendiente === 0) return null;
 
   return (
     <>
@@ -40,10 +44,10 @@ export function SyncIndicator() {
           )}
           aria-label={
             online
-              ? `${pendientes.length} venta${pendientes.length === 1 ? "" : "s"} pendiente${pendientes.length === 1 ? "" : "s"} de sincronizar`
+              ? `${totalPendiente} operacion${totalPendiente === 1 ? "" : "es"} pendiente${totalPendiente === 1 ? "" : "s"} de sincronizar`
               : "Sin conexión"
           }
-          title={online ? "Ventas pendientes de sincronizar" : "Sin conexión"}
+          title={online ? "Operaciones pendientes de sincronizar" : "Sin conexión"}
         >
           {online ? (
             <RefreshCw className={cn("size-3.5", sincronizando && "animate-spin")} />
@@ -51,7 +55,7 @@ export function SyncIndicator() {
             <WifiOff className="size-3.5" />
           )}
           <span className="sync-text">
-            {online ? `${pendientes.length} pendiente${pendientes.length === 1 ? "" : "s"}` : "Sin conexión"}
+            {online ? `${totalPendiente} pendiente${totalPendiente === 1 ? "" : "s"}` : "Sin conexión"}
           </span>
         </DropdownMenuTrigger>
 
@@ -82,6 +86,12 @@ export function SyncIndicator() {
                 </div>
               ))}
             </div>
+          )}
+
+          {abonosPendientes > 0 && (
+            <p className="px-1.5 py-2 text-xs text-muted-foreground">
+              {abonosPendientes} abono{abonosPendientes === 1 ? "" : "s"} de crédito por sincronizar.
+            </p>
           )}
 
           <DropdownMenuSeparator />

@@ -6,10 +6,14 @@
 // archivo es solo el wrapper genérico de acceso a la base.
 
 const DB_NOMBRE = "ensoulve-brasa-offline";
-const DB_VERSION = 1;
+// v2 (Sprint 7): agrega la cola de abonos y normaliza las ventas pendientes
+// viejas (que traían `pago` singular) a `pagos` (arreglo), para soportar pago
+// mixto y crédito sin perder ventas encoladas antes de la actualización.
+const DB_VERSION = 2;
 
 export const STORE_PENDIENTES = "ventas_pendientes";
 export const STORE_CONTADOR = "contador_folio_local";
+export const STORE_ABONOS = "abonos_pendientes";
 
 function solicitud<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -24,13 +28,36 @@ function abrirDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NOMBRE, DB_VERSION);
-    req.onupgradeneeded = () => {
+    req.onupgradeneeded = (ev) => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_PENDIENTES)) {
         db.createObjectStore(STORE_PENDIENTES, { keyPath: "idempotencia" });
       }
       if (!db.objectStoreNames.contains(STORE_CONTADOR)) {
         db.createObjectStore(STORE_CONTADOR, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(STORE_ABONOS)) {
+        db.createObjectStore(STORE_ABONOS, { keyPath: "idempotencia" });
+      }
+
+      // Migración v1 -> v2: las ventas encoladas con el esquema viejo traían
+      // `pago` (singular). Se normalizan a `pagos: [pago]` DENTRO de la
+      // transacción de versión, de modo que toda fila quede v2 antes de que
+      // cualquier lectura/reintento la toque — así una venta cobrada offline
+      // justo antes de actualizar no se pierde ni truena procesarCola().
+      if (ev.oldVersion < 2 && db.objectStoreNames.contains(STORE_PENDIENTES)) {
+        const store = req.transaction!.objectStore(STORE_PENDIENTES);
+        store.openCursor().onsuccess = (e) => {
+          const cursor = (e.target as IDBRequest<IDBCursorWithValue>).result;
+          if (!cursor) return;
+          const v = cursor.value as Record<string, unknown>;
+          if (v.pago !== undefined && v.pagos === undefined) {
+            v.pagos = [v.pago];
+            delete v.pago;
+            cursor.update(v);
+          }
+          cursor.continue();
+        };
       }
     };
     req.onsuccess = () => resolve(req.result);

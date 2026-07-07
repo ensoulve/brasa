@@ -220,16 +220,34 @@ func validarTicket(cuerpo interface{}) (TicketVenta, error) {
 		return TicketVenta{}, fmt.Errorf("Campo \"abrirCajon\" debe ser booleano.")
 	}
 
+	// Crédito (Sprint 7): campos OPCIONALES. Ausentes = venta normal (aCredito
+	// false, punteros nil). No se exigen para no romper tickets normales ni los
+	// golden.
+	aCredito, _ := m["aCredito"].(bool)
+	var clienteNombre *string
+	if m["clienteNombre"] != nil {
+		if s, ok := m["clienteNombre"].(string); ok && len(s) > 0 {
+			clienteNombre = &s
+		}
+	}
+	saldoNuevo, err := opcionalEntero(m["saldoNuevo"], "saldoNuevo")
+	if err != nil {
+		return TicketVenta{}, err
+	}
+
 	return TicketVenta{
-		Area:       area,
-		Negocio:    negocio,
-		Folio:      folio,
-		Fecha:      fecha,
-		Cajero:     cajero,
-		Lineas:     lineas,
-		Subtotal:   subtotal,
-		Total:      total,
-		Pagos:      pagos,
-		AbrirCajon: abrir,
+		Area:          area,
+		Negocio:       negocio,
+		Folio:         folio,
+		Fecha:         fecha,
+		Cajero:        cajero,
+		Lineas:        lineas,
+		Subtotal:      subtotal,
+		Total:         total,
+		Pagos:         pagos,
+		AbrirCajon:    abrir,
+		ACredito:      aCredito,
+		ClienteNombre: clienteNombre,
+		SaldoNuevo:    saldoNuevo,
 	}, nil
 }

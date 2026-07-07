@@ -6,10 +6,12 @@
 // justifique (más de una sucursal viéndolo a la vez, por ejemplo).
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { RefreshCw, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatPeso } from "@/lib/catalogo/formato";
 import { resumenHoy, turnoActual, type ResumenHoy, type TurnoActualPanel } from "@/lib/panel/actions";
+import { cuentasPorCobrar, type CuentasPorCobrar } from "@/lib/cliente/actions";
 import type { FormaPago } from "@/lib/types";
 
 const INTERVALO_MS = 25_000;
@@ -29,11 +31,13 @@ const FORMAS_LABEL: Record<FormaPago, string> = {
 interface Props {
   resumenInicial: ResumenHoy;
   turnoInicial: TurnoActualPanel;
+  porCobrarInicial: CuentasPorCobrar;
 }
 
-export function PanelClient({ resumenInicial, turnoInicial }: Props) {
+export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial }: Props) {
   const [resumen, setResumen] = useState(resumenInicial);
   const [turno, setTurno] = useState(turnoInicial);
+  const [porCobrar, setPorCobrar] = useState(porCobrarInicial);
   // null hasta el primer efecto en el cliente: si arrancara en new Date() se
   // desincroniza del render del servidor (mismo tipo de hydration mismatch
   // que ya mordió con el service worker — ver AGENTS.md).
@@ -43,10 +47,15 @@ export function PanelClient({ resumenInicial, turnoInicial }: Props) {
 
   const refrescar = useCallback(() => {
     startTransition(async () => {
-      const [nuevoResumen, nuevoTurno] = await Promise.all([resumenHoy(), turnoActual()]);
+      const [nuevoResumen, nuevoTurno, nuevoPorCobrar] = await Promise.all([
+        resumenHoy(),
+        turnoActual(),
+        cuentasPorCobrar(),
+      ]);
       if (!montadoRef.current) return;
       setResumen(nuevoResumen);
       setTurno(nuevoTurno);
+      setPorCobrar(nuevoPorCobrar);
       setActualizadoEn(new Date());
     });
   }, []);
@@ -145,6 +154,49 @@ export function PanelClient({ resumenInicial, turnoInicial }: Props) {
           </dl>
         ) : (
           <p className="text-sm text-muted-foreground">No hay turno abierto en este momento.</p>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-border bg-card p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="mono text-[11px] text-muted-foreground">Cuentas por cobrar</h2>
+          <Link
+            href="/clientes"
+            className="mono flex items-center gap-1 text-[11px] text-primary transition-colors hover:underline"
+          >
+            Ver clientes
+            <ArrowRight className="size-3" />
+          </Link>
+        </div>
+
+        <div className="mt-3 flex items-baseline justify-between">
+          <span className="text-sm text-muted-foreground">Total adeudado</span>
+          <span className={cn("font-heading text-2xl font-semibold tabular-nums", porCobrar.totalSaldo > 0 && "text-warning")}>
+            {formatPeso(porCobrar.totalSaldo)}
+          </span>
+        </div>
+
+        {porCobrar.clientes.length === 0 ? (
+          <p className="mt-2 text-xs text-muted-foreground">Nadie debe en este momento.</p>
+        ) : (
+          <ul className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
+            {porCobrar.clientes.slice(0, 5).map((c) => (
+              <li key={c.cliente_id}>
+                <Link
+                  href={`/clientes/${c.cliente_id}`}
+                  className="flex items-center justify-between gap-2 rounded-md px-1 py-1 text-sm transition-colors hover:bg-accent"
+                >
+                  <span className="truncate">{c.nombre}</span>
+                  <span className="mono shrink-0 tabular-nums text-muted-foreground">{formatPeso(c.saldo)}</span>
+                </Link>
+              </li>
+            ))}
+            {porCobrar.clientes.length > 5 && (
+              <li className="px-1 pt-1 text-[11px] text-muted-foreground">
+                y {porCobrar.clientes.length - 5} más…
+              </li>
+            )}
+          </ul>
         )}
       </section>
     </div>

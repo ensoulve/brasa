@@ -1,15 +1,20 @@
 import { requireRol } from "@/lib/auth/dal";
 import { resumenHoy, turnoActual } from "@/lib/panel/actions";
+import { cuentasPorCobrar } from "@/lib/cliente/actions";
 import { PanelClient } from "./_components/panel-client";
 
 // Panel del dueño (Sprint 6 · E6) — solo lectura, solo dueño-admin.
 export default async function PanelPage() {
   // requireRol es un candado de permisos, no una fuente de datos — corre
   // primero (mismo patrón que /configuracion) para no disparar trabajo de
-  // base si un cajero no autorizado cae aquí. Las 2 consultas de datos sí
+  // base si un cajero no autorizado cae aquí. Las 3 consultas de datos sí
   // son independientes entre sí y van en paralelo.
   const sesion = await requireRol("dueno_admin");
-  const [resumen, turno] = await Promise.all([resumenHoy(), turnoActual()]);
+  const [resumen, turno, porCobrar] = await Promise.all([
+    resumenHoy(),
+    turnoActual(),
+    cuentasPorCobrar(),
+  ]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -22,7 +27,7 @@ export default async function PanelPage() {
         </h1>
       </div>
 
-      <PanelClient resumenInicial={resumen} turnoInicial={turno} />
+      <PanelClient resumenInicial={resumen} turnoInicial={turno} porCobrarInicial={porCobrar} />
     </div>
   );
 }

@@ -56,7 +56,8 @@ export interface Venta {
   estado: EstadoVenta;
   subtotal: number; // centavos
   total: number;    // centavos
-  turno_id: string | null; // Sprint 5 — null si no había turno abierto al momento del cobro
+  turno_id: string | null;   // Sprint 5 — null si no había turno abierto al momento del cobro
+  cliente_id: string | null; // Sprint 7 — a quién se fió (null si no es a crédito)
   created_at: string;
 }
 
@@ -99,7 +100,8 @@ export interface Turno {
   conteo_efectivo: number | null;     // centavos; solo al cerrar
   efectivo_esperado: number | null;   // centavos; solo al cerrar
   diferencia: number | null;          // centavos; solo al cerrar
-  totales_forma_pago: Partial<Record<FormaPago, number>> | null; // centavos; solo al cerrar
+  totales_forma_pago: Partial<Record<FormaPago, number>> | null; // centavos; ventas por forma, solo al cerrar
+  total_abonos: Partial<Record<FormaPago, number>> | null;       // Sprint 7 — abonos por forma en el turno, solo al cerrar
   created_at: string;
 }
 
@@ -117,6 +119,48 @@ export interface MovimientoInventario {
   motivo: string | null;
   usuario_id: string | null;
   created_at: string;
+}
+
+// ---- Crédito (Sprint 7) -----------------------------------------------------
+
+export interface Cliente {
+  id: string;
+  tenant_id: string;
+  nombre: string;
+  telefono: string | null;
+  limite_credito: number | null; // centavos; null = sin límite
+  activo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type TipoMovimientoCuenta = "cargo" | "abono";
+
+// Libro de cuenta inmutable — el saldo se deriva de estos (cargos − abonos).
+export interface MovimientoCuenta {
+  id: string;
+  tenant_id: string;
+  cliente_id: string;
+  venta_id: string | null;   // poblado en 'cargo'
+  abono_id: string | null;   // reservado; hoy siempre null
+  turno_id: string | null;   // turno al que se atribuye (para el corte)
+  tipo: TipoMovimientoCuenta;
+  monto: number;             // centavos, siempre > 0 (el signo lo da `tipo`)
+  forma: FormaPago | null;   // solo en 'abono'
+  cajero_id: string | null;
+  idempotencia: string | null;
+  created_at: string;
+}
+
+// Fila de la vista saldo_cliente (cliente + su saldo actual).
+export interface SaldoCliente {
+  cliente_id: string;
+  tenant_id: string;
+  nombre: string;
+  telefono: string | null;
+  limite_credito: number | null;
+  activo: boolean;
+  saldo: number; // centavos (cargos − abonos)
 }
 
 // Pantalla principal según la familia del tenant (Plataforma_y_Verticales).
