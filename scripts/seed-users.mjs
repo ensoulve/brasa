@@ -15,14 +15,26 @@ if (!url || !secretKey) {
   process.exit(2);
 }
 
+if (url.includes(".supabase.co") && process.env.I_KNOW_THIS_IS_PROD !== "true") {
+  console.error("⚠️  ¡Peligro! El URL apunta a la nube.");
+  console.error("Para sobreescribir usuarios en producción, corre el comando con: I_KNOW_THIS_IS_PROD=true");
+  process.exit(1);
+}
+
+const seedPassword = process.env.SEED_ADMIN_PASSWORD;
+if (!seedPassword) {
+  console.error("Falta la variable SEED_ADMIN_PASSWORD. Defínela para establecer la contraseña de los usuarios de prueba.");
+  process.exit(2);
+}
+
 const admin = createClient(url, secretKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
-// Usuarios demo del piloto. Cambia las contraseñas tras el primer arranque.
+// Usuarios demo del piloto.
 const USERS = [
-  { email: "dueno@ensoulve.local",  password: "BrasaPiloto#2026", nombre: "Dueño Piloto",  rol: "dueno_admin" },
-  { email: "cajero@ensoulve.local", password: "BrasaPiloto#2026", nombre: "Cajero Piloto", rol: "cajero" },
+  { email: "dueno@ensoulve.local",  password: seedPassword, nombre: "Dueño Piloto",  rol: "dueno_admin" },
+  { email: "cajero@ensoulve.local", password: seedPassword, nombre: "Cajero Piloto", rol: "cajero" },
 ];
 
 async function findUserByEmail(email) {
