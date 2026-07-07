@@ -45,3 +45,12 @@ Este documento detalla las acciones correctivas aplicadas a partir de los hallaz
 * **Acciones**:
   - Se eliminó el prefijo `md:text-sm` del archivo `src/components/ui/input.tsx`.
   - Se dejó el tamaño fijo en `text-base` de forma global para prevenir la falla del compilador con clases responsivas y para evitar el zoom automático en los dispositivos iOS al interactuar con el campo de texto.
+
+## 7. Falta validación explícita de rol en RPC `abrir_turno`
+* **Hallazgo**: La función SQL `abrir_turno` exigía el tenant pero no validaba que el usuario activo tuviera el rol operativo necesario (`cajero` o `dueno_admin`), permitiendo a usuarios con otros roles (o sin rol válido) abrir un turno.
+* **Rama**: `fix/rpc-abrir-turno-rol`
+* **Acciones**:
+  - Se creó una nueva migración `20260707000001_abrir_turno_rol.sql` que inyecta la validación de rol `has_rol('cajero') or has_rol('dueno_admin')` lanzando `insufficient_privilege` si falla.
+  - Se actualizaron las pruebas automatizadas en `rls_isolation.sql` para poblar correctamente las tablas `auth.users`, `perfil`, `rol` y `usuario_rol` de prueba.
+  - Se agregó una prueba negativa automatizada garantizando que si un usuario autenticado pero sin rol intenta invocar `abrir_turno`, recibe el error esperado (`insufficient_privilege`).
+  - Se verificó que todas las aserciones de aislamiento pasan exitosamente localmente.
