@@ -3,6 +3,8 @@
 *Documento de planeación. Fecha: 25 de junio de 2026.* Hecho con `product-management:sprint-planning`.
 **Base:** `PRD_ENSOULVE_Brasa.md` (P0/P1/P2), `Plan_de_Fases_y_Tiempos.md`, `Sitemap_y_Roles_Permisos.md`.
 
+> ⚠️ **Este backlog es del vertical Restaurante (Lalo's)** — sigue siendo válido, pero por la decisión del 28-jun-2026 **ya NO es lo primero que se construye**: el vertical Comercio/Mostrador (piloto del papá de Jesús) va primero. Ningún sprint de este documento ha arrancado todavía. El backlog **en construcción activa ahora mismo** es [Backlog_Piloto_Comercio.md](Backlog_Piloto_Comercio.md) — Sprints 1–7 del MVP y la ola fast-follow (Crédito, Reportes, Proveedores/Compras) ya están **mergeados y en producción**; estado real siempre en [../_meta/ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md).
+
 **Supuestos de capacidad:** equipo chico (**1–2 desarrolladores**, ENSOULVE), **sprints de 2 semanas**, planeando al **70–80%** de capacidad (deja buffer para imprevistos y soporte). Ajustar si entra más gente.
 
 ---

@@ -93,8 +93,8 @@ Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Traba
 
 ### `06-entrega/` — Entrega y ejecución
 - [Plan_de_Fases_y_Tiempos.md](06-entrega/Plan_de_Fases_y_Tiempos.md) — fases y cronograma.
-- [Backlog_y_Sprints.md](06-entrega/Backlog_y_Sprints.md) — épicas, sprints, DoD.
-- [Backlog_Piloto_Comercio.md](06-entrega/Backlog_Piloto_Comercio.md) — 🛒 **plan de construcción del piloto v1** (épicas → sprints → DoD) para Claude Code.
+- [Backlog_y_Sprints.md](06-entrega/Backlog_y_Sprints.md) — épicas, sprints, DoD del vertical **Restaurante** (aún no arranca — ver nota al inicio del documento).
+- [Backlog_Piloto_Comercio.md](06-entrega/Backlog_Piloto_Comercio.md) — 🛒 **plan de construcción del piloto v1** (épicas → sprints → DoD) para Claude Code. Sprints 1–7 del MVP + la ola fast-follow (Crédito, Reportes, Proveedores/Compras) **ya mergeados y en producción**.
 - [Levantamiento_Tienda_Piloto.md](06-entrega/Levantamiento_Tienda_Piloto.md) — 🛒 **checklist de visita** a la tienda del papá (responde las preguntas abiertas del PRD de Comercio).
 - [Operacion_GTM_QA_Riesgos.md](06-entrega/Operacion_GTM_QA_Riesgos.md) — onboarding, go-to-market, QA, riesgos.
 - [Migracion_desde_SR.md](06-entrega/Migracion_desde_SR.md) — pasar a un cliente de Soft Restaurant sin dolor.
@@ -122,4 +122,4 @@ Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Traba
 
 ---
 
-*Última actualización del índice: 28 de junio de 2026 (orden de construcción: Comercio primero).*
+*Última actualización del índice: 7 de julio de 2026 (ola fast-follow de Comercio — Crédito, Reportes, Proveedores/Compras — mergeada a `main` y en producción; ver [ESTADO_DEL_PROYECTO.md](_meta/ESTADO_DEL_PROYECTO.md)).*
