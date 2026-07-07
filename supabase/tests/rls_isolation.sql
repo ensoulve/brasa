@@ -53,6 +53,25 @@ insert into public.folio_contador (tenant_id, siguiente) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 1),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 1);
 
+-- Setup de usuarios y roles para probar el acceso a RPCs (Sprint 7)
+insert into auth.users (id) values 
+  ('00000000-0000-0000-0000-00000000000a'),
+  ('00000000-0000-0000-0000-00000000000b')
+on conflict do nothing;
+
+insert into public.perfil (id, tenant_id, nombre) values 
+  ('00000000-0000-0000-0000-00000000000a', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Cajero A'),
+  ('00000000-0000-0000-0000-00000000000b', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sin Rol')
+on conflict do nothing;
+
+insert into public.rol (id, tenant_id, clave, nombre) values
+  ('11111111-2222-3333-4444-555555555555', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cajero', 'Cajero A')
+on conflict do nothing;
+
+insert into public.usuario_rol (tenant_id, perfil_id, rol_id) values 
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-00000000000a', '11111111-2222-3333-4444-555555555555')
+on conflict do nothing;
+
 -- ---- Como usuario del TENANT A ---------------------------------------------
 -- Se fija el claim como owner y luego se cambia al rol authenticated (RLS aplica).
 select set_config(
@@ -322,6 +341,25 @@ begin
 
   assert (select existencia from public.producto where id = v_id) = 0,
     'un producto recién creado por el alta debe nacer con existencia 0';
+end $$;
+
+-- ---- abrir_turno(): requiere rol cajero o dueno_admin ----------------------
+do $$
+begin
+  -- Cambiamos a un usuario sin rol (usuario B)
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000b","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+  
+  begin
+    perform public.abrir_turno(50000);
+    raise exception 'FUGA: abrir_turno permitió abrir turno sin rol operativo';
+  exception
+    when insufficient_privilege then null; -- esperado
+  end;
+
+  -- Regresamos al usuario A (cajero)
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+  
+  assert public.has_rol('cajero') = true, 'FUGA: el setup del test falló y el usuario A no tiene el rol cajero';
 end $$;
 
 -- ---- abrir_turno(): funciona, y bloquea un segundo turno concurrente -------
