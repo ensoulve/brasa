@@ -19,9 +19,19 @@
 --                             total a la cuenta del cliente), respeta el límite
 --                             salvo sobregiro confirmado, permite pago mixto.
 --   * registrar_abono()     — el cliente paga contra su saldo (efectivo/tarjeta/
---                             transferencia).
+--                             transferencia). Un abono que dejaría saldo A FAVOR
+--                             (abono > deuda) se rechaza salvo confirmación
+--                             (_permitir_saldo_a_favor) — espejo del sobregiro.
+--   * revertir_abono()      — deshace un abono equivocado (el "DEV ABONO" de
+--                             Eleventa) SIN romper la inmutabilidad del libro:
+--                             registra un movimiento COMPENSATORIO
+--                             (tipo='reverso_abono', revierte_a = id del abono),
+--                             nunca borra ni edita la fila original. Solo
+--                             dueño-admin; se atribuye al turno ABIERTO al
+--                             momento de revertir, jamás al corte ya cerrado.
 --   * cerrar_turno()        — el efectivo esperado suma los ABONOS en efectivo
---                             del turno; una venta a crédito NO suma efectivo.
+--                             del turno NETOS de sus reversos; una venta a
+--                             crédito NO suma efectivo.
 --
 -- DECISIONES (leer antes de tocar):
 --
@@ -47,6 +57,27 @@
 --    tropiezo documentado en 20260701000001/20260702000001). El cuerpo nuevo
 --    reincorpora el redondeo de peso a 3 decimales (venía en la rama de
 --    limpieza aún sin fusionar) para ser correcto por sí solo.
+--    Lo mismo aplica a `registrar_abono` (pasa de 5 a 6 args al agregar
+--    _permitir_saldo_a_favor): DROP de la firma de 5 antes del CREATE.
+--
+-- 4) Confirmar el sobrepago + reverso de abono (endurecimiento del review):
+--    * Saldo a favor. Un abono mayor a la deuda dejaría el saldo negativo (el
+--      negocio le queda debiendo al cliente). Casi siempre es un error de dedo,
+--      así que registrar_abono lo RECHAZA salvo _permitir_saldo_a_favor=true —
+--      exactamente como crear_venta rechaza el sobregiro salvo confirmación. La
+--      UI muestra una confirmación de un paso antes de reenviar con el flag.
+--    * Reverso. Un abono equivocado NO se borra (el libro es inmutable, mismo
+--      candado que venta/movimiento_inventario): revertir_abono() escribe un
+--      movimiento COMPENSATORIO tipo='reverso_abono', mismo monto y forma,
+--      revierte_a = id del abono original, que SUMA de vuelta al saldo. Es una
+--      corrección financiera supervisada → gate a dueño-admin (igual que la
+--      reversa de compras y ajustar_inventario). Un índice único sobre
+--      revierte_a impide revertir dos veces el mismo abono (además del chequeo
+--      explícito, para el mensaje claro). CLAVE PARA EL CORTE: el reverso se
+--      atribuye al turno ABIERTO al momento de revertir (por hora real, como ya
+--      resuelven crear_venta/registrar_abono), NUNCA al turno del abono original
+--      —un corte congelado no se reescribe retroactivamente— y cerrar_turno
+--      netea abonos − reversos por forma.
 -- ============================================================================
 
 -- --------------------------------------------------------------------------
@@ -99,16 +130,25 @@ create table if not exists public.movimiento_cuenta (
   venta_id     uuid references public.venta(id),  -- poblado en 'cargo' desde crear_venta
   abono_id     uuid,                               -- reservado (no hay tabla abono aparte; un abono es esta misma fila). Se deja null.
   turno_id     uuid references public.turno(id),   -- turno al que se atribuye (para el corte)
-  tipo         text not null check (tipo in ('cargo', 'abono')),
+  tipo         text not null check (tipo in ('cargo', 'abono', 'reverso_abono')),
   monto        integer not null check (monto > 0),  -- centavos, siempre > 0
-  forma        text check (forma in ('efectivo', 'tarjeta', 'transferencia')), -- solo abono; null en cargo
+  forma        text check (forma in ('efectivo', 'tarjeta', 'transferencia')), -- solo abono/reverso; null en cargo
   cajero_id    uuid references public.perfil(id),
   idempotencia uuid,
+  -- Solo en 'reverso_abono': apunta al abono que deshace. NULL en cargo/abono.
+  -- El reverso es inmutable como el resto del libro: NO edita el abono original.
+  revierte_a   uuid references public.movimiento_cuenta(id),
   created_at   timestamptz not null default now(),
-  -- Invariante: un cargo no lleva forma; un abono sí (una de las 3 válidas).
+  -- Invariante: un cargo no lleva forma; un abono/reverso sí (una de las 3
+  -- válidas — el reverso hereda la forma del abono para netear bien el corte).
   constraint movimiento_cuenta_forma_por_tipo check (
     (tipo = 'cargo' and forma is null) or
-    (tipo = 'abono' and forma in ('efectivo', 'tarjeta', 'transferencia'))
+    (tipo in ('abono', 'reverso_abono') and forma in ('efectivo', 'tarjeta', 'transferencia'))
+  ),
+  -- Invariante: revierte_a solo lo lleva un reverso, y un reverso siempre lo lleva.
+  constraint movimiento_cuenta_revierte_a_por_tipo check (
+    (tipo = 'reverso_abono' and revierte_a is not null) or
+    (tipo <> 'reverso_abono' and revierte_a is null)
   )
 );
 create index if not exists idx_movcuenta_cliente
@@ -117,6 +157,10 @@ create index if not exists idx_movcuenta_turno
   on public.movimiento_cuenta (turno_id) where turno_id is not null;
 create unique index if not exists idx_movcuenta_idempotencia
   on public.movimiento_cuenta (tenant_id, idempotencia) where idempotencia is not null;
+-- Un abono se revierte a lo más una vez (candado a nivel de índice, además del
+-- chequeo explícito en revertir_abono para dar un mensaje claro).
+create unique index if not exists idx_movcuenta_revierte_a
+  on public.movimiento_cuenta (revierte_a) where revierte_a is not null;
 
 alter table public.movimiento_cuenta enable row level security;
 grant select on public.movimiento_cuenta to authenticated;
@@ -157,7 +201,8 @@ with (security_invoker = on) as
     c.telefono       as telefono,
     c.limite_credito as limite_credito,
     c.activo         as activo,
-    coalesce(sum(case when mc.tipo = 'cargo' then mc.monto else -mc.monto end), 0)::integer as saldo
+    -- cargo (+) y reverso_abono (+, deshace el abono) suman; abono (−) resta.
+    coalesce(sum(case when mc.tipo = 'abono' then -mc.monto else mc.monto end), 0)::integer as saldo
   from public.cliente c
   left join public.movimiento_cuenta mc
     on mc.cliente_id = c.id and mc.tenant_id = c.tenant_id
@@ -404,13 +449,18 @@ grant execute on function public.crear_venta(uuid, jsonb, jsonb, uuid, timestamp
 
 -- ==========================================================================
 -- registrar_abono() — el cliente paga contra su saldo. Única puerta de abono.
+-- DROP (cambia de 5 a 6 args al agregar _permitir_saldo_a_favor; Postgres no
+-- reemplaza al cambiar la aridad, crea sobrecarga — ver DECISIÓN 3) + CREATE.
 -- ==========================================================================
+drop function if exists public.registrar_abono(uuid, integer, text, timestamptz, uuid);
+
 create or replace function public.registrar_abono(
-  _cliente_id   uuid,
-  _monto        integer,
-  _forma        text,
-  _creado_en    timestamptz default null,
-  _idempotencia uuid default null
+  _cliente_id             uuid,
+  _monto                  integer,
+  _forma                  text,
+  _creado_en              timestamptz default null,
+  _idempotencia           uuid default null,
+  _permitir_saldo_a_favor boolean default false
 )
 returns public.movimiento_cuenta
 language plpgsql
@@ -418,11 +468,13 @@ security definer
 set search_path = public
 as $$
 declare
-  v_tenant_id uuid := public.current_tenant_id();
-  v_creado_en timestamptz := coalesce(_creado_en, now());
-  v_turno_id  uuid;
-  v_cliente   public.cliente%rowtype;
-  v_mov       public.movimiento_cuenta;
+  v_tenant_id    uuid := public.current_tenant_id();
+  v_creado_en    timestamptz := coalesce(_creado_en, now());
+  v_turno_id     uuid;
+  v_cliente      public.cliente%rowtype;
+  v_saldo_actual integer;
+  v_a_favor      integer;
+  v_mov          public.movimiento_cuenta;
 begin
   if v_tenant_id is null then
     raise exception 'Sin tenant en la sesión.';
@@ -435,6 +487,8 @@ begin
   end if;
 
   -- Reintento idempotente (abono offline): mismo _idempotencia = no duplicar.
+  -- ANTES de tocar saldo — un reintento de un abono ya escrito lo regresa tal
+  -- cual, sin re-evaluar el saldo a favor (ya ocurrió).
   if _idempotencia is not null then
     select * into v_mov from public.movimiento_cuenta
      where tenant_id = v_tenant_id and idempotencia = _idempotencia;
@@ -443,10 +497,31 @@ begin
     end if;
   end if;
 
+  -- Bloquea la fila del cliente (serializa abonos concurrentes del mismo
+  -- cliente, igual que crear_venta con el crédito) para que el chequeo de
+  -- saldo a favor lea un saldo estable.
   select * into v_cliente from public.cliente
-   where id = _cliente_id and tenant_id = v_tenant_id and activo = true;
+   where id = _cliente_id and tenant_id = v_tenant_id and activo = true
+   for update;
   if not found then
     raise exception 'Cliente no encontrado o inactivo.';
+  end if;
+
+  -- Saldo a favor: si el abono excede la deuda, el saldo quedaría negativo (el
+  -- negocio le quedaría debiendo). Casi siempre es error de dedo → se rechaza
+  -- salvo confirmación (espejo del _permitir_sobregiro de crear_venta).
+  select coalesce(sum(case when tipo = 'abono' then -monto else monto end), 0)
+    into v_saldo_actual
+    from public.movimiento_cuenta
+   where tenant_id = v_tenant_id and cliente_id = _cliente_id;
+
+  if _monto > v_saldo_actual and not _permitir_saldo_a_favor then
+    v_a_favor := _monto - v_saldo_actual;
+    -- RAISE de plpgsql no soporta precisión printf (%.2f dejaría ".2f" literal):
+    -- se formatea el peso con to_char y se usa '$%' ('$' literal + placeholder).
+    raise exception 'Este abono deja $% a favor del cliente "%" (abono $% mayor al saldo pendiente $%).',
+      to_char(v_a_favor / 100.0, 'FM999999990.00'), v_cliente.nombre,
+      to_char(_monto / 100.0, 'FM999999990.00'), to_char(v_saldo_actual / 100.0, 'FM999999990.00');
   end if;
 
   -- Turno como en crear_venta (por cajero + ventana real, prefiere abierto).
@@ -470,13 +545,84 @@ begin
 end;
 $$;
 
-grant execute on function public.registrar_abono(uuid, integer, text, timestamptz, uuid) to authenticated;
+grant execute on function public.registrar_abono(uuid, integer, text, timestamptz, uuid, boolean) to authenticated;
+
+-- ==========================================================================
+-- revertir_abono() — deshace un abono equivocado sin romper la inmutabilidad
+-- del libro: registra un movimiento COMPENSATORIO (tipo='reverso_abono') que
+-- suma de vuelta al saldo. Solo dueño-admin (corrección financiera
+-- supervisada). Se atribuye al turno ABIERTO al revertir, nunca al corte ya
+-- cerrado del abono original. No se puede revertir dos veces el mismo abono.
+-- ==========================================================================
+create or replace function public.revertir_abono(_movimiento_id uuid)
+returns public.movimiento_cuenta
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tenant_id uuid := public.current_tenant_id();
+  v_creado_en timestamptz := now();
+  v_abono     public.movimiento_cuenta;
+  v_turno_id  uuid;
+  v_ya        integer;
+  v_rev       public.movimiento_cuenta;
+begin
+  if v_tenant_id is null then
+    raise exception 'Sin tenant en la sesión.';
+  end if;
+  if not public.has_rol('dueno_admin') then
+    raise exception 'Solo el dueño-admin puede revertir un abono.';
+  end if;
+
+  select * into v_abono from public.movimiento_cuenta
+   where id = _movimiento_id and tenant_id = v_tenant_id;
+  if not found then
+    raise exception 'Movimiento no encontrado.';
+  end if;
+  if v_abono.tipo <> 'abono' then
+    raise exception 'Solo se puede revertir un abono (este movimiento es "%").', v_abono.tipo;
+  end if;
+
+  -- No revertir dos veces el mismo abono (además, el índice único sobre
+  -- revierte_a lo garantiza ante una carrera).
+  select count(*) into v_ya from public.movimiento_cuenta
+   where tenant_id = v_tenant_id and tipo = 'reverso_abono' and revierte_a = _movimiento_id;
+  if v_ya > 0 then
+    raise exception 'Este abono ya fue revertido.';
+  end if;
+
+  -- Turno del reverso = el ABIERTO al momento de revertir (hora real = now()).
+  -- Como now() nunca cae dentro de un turno ya cerrado (cierre < now()), el
+  -- reverso jamás se atribuye a un corte congelado: cae en el turno abierto o,
+  -- si no hay ninguno, en null.
+  select id into v_turno_id
+    from public.turno
+   where tenant_id = v_tenant_id
+     and cajero_id is not distinct from auth.uid()
+     and v_creado_en >= apertura
+     and (cierre is null or v_creado_en <= cierre)
+   order by (cierre is null) desc, apertura desc
+   limit 1;
+
+  insert into public.movimiento_cuenta
+    (tenant_id, cliente_id, turno_id, tipo, monto, forma, cajero_id, revierte_a, created_at)
+  values
+    (v_tenant_id, v_abono.cliente_id, v_turno_id, 'reverso_abono', v_abono.monto, v_abono.forma,
+     auth.uid(), _movimiento_id, v_creado_en)
+  returning * into v_rev;
+
+  return v_rev;
+end;
+$$;
+
+grant execute on function public.revertir_abono(uuid) to authenticated;
 
 -- ==========================================================================
 -- cerrar_turno() — misma firma (CREATE OR REPLACE en su lugar). Ahora el
--- efectivo esperado suma también los ABONOS en efectivo del turno, y se congela
--- total_abonos por aparte. Una venta a crédito no aporta efectivo (su cargo es
--- tipo='cargo', excluido; solo se suman abonos).
+-- efectivo esperado suma también los ABONOS en efectivo del turno NETOS de sus
+-- reversos, y se congela total_abonos por aparte. Una venta a crédito no aporta
+-- efectivo (su cargo es tipo='cargo', excluido; solo abonos − reversos).
 -- ==========================================================================
 create or replace function public.cerrar_turno(_turno_id uuid, _conteo_efectivo integer)
 returns public.turno
@@ -522,12 +668,15 @@ begin
        group by p.forma
     ) t;
 
-  -- Abonos por forma (atribuidos a este turno vía movimiento_cuenta.turno_id).
+  -- Abonos por forma NETOS de reversos (atribuidos a este turno vía
+  -- movimiento_cuenta.turno_id). Un reverso resta: si un abono en efectivo de
+  -- este turno se revirtió (o se revierte uno de otro turno estando este
+  -- abierto), el efectivo salió del cajón y baja el esperado.
   select coalesce(jsonb_object_agg(forma, total), '{}'::jsonb) into v_abonos
     from (
-      select mc.forma, sum(mc.monto) as total
+      select mc.forma, sum(case when mc.tipo = 'abono' then mc.monto else -mc.monto end) as total
         from public.movimiento_cuenta mc
-       where mc.turno_id = _turno_id and mc.tipo = 'abono'
+       where mc.turno_id = _turno_id and mc.tipo in ('abono', 'reverso_abono')
        group by mc.forma
     ) t;
 

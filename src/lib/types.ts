@@ -134,9 +134,11 @@ export interface Cliente {
   updated_at: string;
 }
 
-export type TipoMovimientoCuenta = "cargo" | "abono";
+// 'reverso_abono' deshace un abono equivocado (suma de vuelta, como un cargo).
+export type TipoMovimientoCuenta = "cargo" | "abono" | "reverso_abono";
 
-// Libro de cuenta inmutable — el saldo se deriva de estos (cargos − abonos).
+// Libro de cuenta inmutable — el saldo se deriva de estos: cargo (+), abono (−),
+// reverso_abono (+, deshace el abono).
 export interface MovimientoCuenta {
   id: string;
   tenant_id: string;
@@ -146,9 +148,10 @@ export interface MovimientoCuenta {
   turno_id: string | null;   // turno al que se atribuye (para el corte)
   tipo: TipoMovimientoCuenta;
   monto: number;             // centavos, siempre > 0 (el signo lo da `tipo`)
-  forma: FormaPago | null;   // solo en 'abono'
+  forma: FormaPago | null;   // solo en 'abono'/'reverso_abono'
   cajero_id: string | null;
   idempotencia: string | null;
+  revierte_a: string | null; // solo en 'reverso_abono': id del abono que deshace
   created_at: string;
 }
 

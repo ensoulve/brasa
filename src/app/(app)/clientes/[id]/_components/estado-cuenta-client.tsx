@@ -3,16 +3,24 @@
 // y el abono (dinero-verdad, pasa por el RPC registrar_abono; offline se encola
 // con idempotencia igual que una venta). "Recordar por WhatsApp" arma un wa.me
 // con el saldo — el mismo patrón que el ticket digital del cobro.
+//
+// Endurecimiento del review:
+//  * Saldo a favor: si el abono excede la deuda, se pide una confirmación de un
+//    paso antes de reenviar con el flag (espejo del sobregiro de una venta).
+//  * Liquidar: abona el saldo EXACTO (el monto lo calcula el servidor) — quita
+//    la causa común de sobrepago.
+//  * Revertir: un abono equivocado se deshace (solo dueño-admin) con un
+//    movimiento compensatorio; el original queda intacto en el historial.
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowLeft, Banknote, CreditCard, ArrowLeftRight, MessageSquare, Check } from "lucide-react";
+import { ArrowLeft, Banknote, CreditCard, ArrowLeftRight, MessageSquare, Check, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
-import { registrarAbono, type EstadoDeCuenta } from "@/lib/cliente/actions";
+import { registrarAbono, revertirAbono, liquidarCuenta, type EstadoDeCuenta } from "@/lib/cliente/actions";
 import { encolarAbono, esErrorDeRed } from "@/lib/offline/cola";
 import type { FormaPago, MovimientoCuenta } from "@/lib/types";
 
@@ -41,12 +49,18 @@ const FORMA_LABEL: Record<FormaPago, string> = {
 
 type MovimientoLocal = MovimientoCuenta & { pendiente?: boolean };
 
+// cargo (+) y reverso_abono (+, deshace el abono) suman; abono (−) resta.
+function signoMovimiento(tipo: MovimientoCuenta["tipo"]): 1 | -1 {
+  return tipo === "abono" ? -1 : 1;
+}
+
 interface Props {
   estadoInicial: EstadoDeCuenta;
   negocio: string;
+  esDueno: boolean;
 }
 
-export function EstadoCuentaClient({ estadoInicial, negocio }: Props) {
+export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
   const { cliente } = estadoInicial;
   const [movimientos, setMovimientos] = useState<MovimientoLocal[]>(estadoInicial.movimientos);
   const [saldo, setSaldo] = useState(estadoInicial.saldo);
@@ -57,24 +71,51 @@ export function EstadoCuentaClient({ estadoInicial, negocio }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
 
+  // Confirmación de saldo a favor (un paso): guarda cuántos centavos quedarían
+  // a favor mientras espera el "Confirmar" del cajero.
+  const [aFavorPend, setAFavorPend] = useState<number | null>(null);
+  // Qué abono se está revirtiendo (para deshabilitar solo su botón).
+  const [revirtiendoId, setRevirtiendoId] = useState<string | null>(null);
+
   const monto = montoStr.trim() ? parsePeso(montoStr) : null;
   const puedeAbonar = monto != null && monto > 0;
 
-  function aplicarLocal(mov: MovimientoLocal) {
+  // Abonos ya revertidos: sus reversos apuntan a ellos vía revierte_a. Un abono
+  // revertido ya no ofrece el botón de revertir.
+  const revertidos = useMemo(
+    () =>
+      new Set(
+        movimientos
+          .filter((m) => m.tipo === "reverso_abono" && m.revierte_a)
+          .map((m) => m.revierte_a as string),
+      ),
+    [movimientos],
+  );
+
+  function aplicarAbonoLocal(mov: MovimientoLocal) {
     setMovimientos((prev) => [mov, ...prev]);
     setSaldo((prev) => prev - mov.monto); // un abono baja el saldo
     setMontoStr("");
+    setAFavorPend(null);
     setOk(true);
     setTimeout(() => setOk(false), 2500);
   }
 
-  function abonar() {
+  // Paso 1: valida y, si el abono deja saldo a favor, pide confirmación en vez
+  // de registrar. Paso 2 (confirmar) reentra con permitir=true.
+  function abonar(permitir = false) {
     if (!puedeAbonar || monto == null) return;
     setError(null);
+
+    if (!permitir && monto > saldo) {
+      setAFavorPend(monto - saldo); // dispara la confirmación de un paso
+      return;
+    }
+
+    setAFavorPend(null);
     const idempotencia = crypto.randomUUID();
     const creadoEn = new Date().toISOString();
 
-    // Fila optimista para el historial (offline o mientras vuelve el servidor).
     const sintetico: MovimientoLocal = {
       id: idempotencia,
       tenant_id: cliente.tenant_id,
@@ -87,12 +128,13 @@ export function EstadoCuentaClient({ estadoInicial, negocio }: Props) {
       forma,
       cajero_id: null,
       idempotencia,
+      revierte_a: null,
       created_at: creadoEn,
     };
 
     async function encolar() {
-      await encolarAbono(cliente.id, monto!, forma);
-      aplicarLocal({ ...sintetico, pendiente: true });
+      await encolarAbono(cliente.id, monto!, forma, { permitirSaldoAFavor: permitir });
+      aplicarAbonoLocal({ ...sintetico, pendiente: true });
     }
 
     startTransition(async () => {
@@ -102,16 +144,54 @@ export function EstadoCuentaClient({ estadoInicial, negocio }: Props) {
       }
       try {
         const mov = await conTimeout(
-          registrarAbono(cliente.id, monto, forma, { idempotencia, creadoEn }),
+          registrarAbono(cliente.id, monto, forma, { idempotencia, creadoEn, permitirSaldoAFavor: permitir }),
           TIMEOUT_RED_MS,
         );
-        aplicarLocal(mov as MovimientoLocal);
+        aplicarAbonoLocal(mov as MovimientoLocal);
       } catch (e) {
         if (esErrorDeRed(e)) {
           try { await encolar(); } catch { setError("No se pudo guardar el abono localmente."); }
           return;
         }
         setError(e instanceof Error ? e.message : "Error al registrar el abono.");
+      }
+    });
+  }
+
+  // Liquidar: abona el saldo EXACTO. El servidor calcula el monto desde
+  // saldo_cliente (no el cliente). Online-only: sin conexión, el cajero puede
+  // teclear el importe a mano.
+  function liquidar() {
+    if (saldo <= 0) return;
+    setError(null);
+    if (!navigator.onLine) {
+      setError("Para liquidar necesitas conexión. Sin internet, registra el abono a mano.");
+      return;
+    }
+    startTransition(async () => {
+      try {
+        const mov = await conTimeout(liquidarCuenta(cliente.id, forma), TIMEOUT_RED_MS);
+        aplicarAbonoLocal(mov as MovimientoLocal);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Error al liquidar la cuenta.");
+      }
+    });
+  }
+
+  // Revertir un abono (solo dueño-admin): registra el reverso compensatorio y
+  // suma de vuelta al saldo. El abono original queda intacto en el historial.
+  function revertir(abono: MovimientoLocal) {
+    setError(null);
+    setRevirtiendoId(abono.id);
+    startTransition(async () => {
+      try {
+        const rev = await revertirAbono(abono.id, cliente.id);
+        setMovimientos((prev) => [rev as MovimientoLocal, ...prev]);
+        setSaldo((prev) => prev + rev.monto); // el reverso deshace el abono
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Error al revertir el abono.");
+      } finally {
+        setRevirtiendoId(null);
       }
     });
   }
@@ -125,6 +205,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio }: Props) {
   }, [cliente.telefono, cliente.nombre, negocio, saldo]);
 
   const sobreLimite = cliente.limite_credito != null && saldo > cliente.limite_credito;
+  const aFavor = saldo < 0;
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
@@ -147,9 +228,9 @@ export function EstadoCuentaClient({ estadoInicial, negocio }: Props) {
             </p>
           </div>
           <div className="text-right">
-            <p className="mono text-[11px] text-muted-foreground">Saldo</p>
+            <p className="mono text-[11px] text-muted-foreground">{aFavor ? "Saldo a favor" : "Saldo"}</p>
             <p className={cn("font-heading text-3xl font-semibold tabular-nums", saldo > 0 && "text-warning")}>
-              {formatPeso(saldo)}
+              {formatPeso(Math.abs(saldo))}
             </p>
           </div>
         </div>
@@ -175,7 +256,20 @@ export function EstadoCuentaClient({ estadoInicial, negocio }: Props) {
 
       {/* Abonar */}
       <section className="rounded-xl border border-border bg-card p-5">
-        <h3 className="mb-3 font-heading text-base font-semibold">Registrar abono</h3>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-heading text-base font-semibold">Registrar abono</h3>
+          {saldo > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              disabled={pending}
+              onClick={liquidar}
+            >
+              Liquidar {formatPeso(saldo)}
+            </Button>
+          )}
+        </div>
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-3 gap-2">
             {FORMAS.map(({ value, label, icon: Icon }) => (
@@ -206,7 +300,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio }: Props) {
                 inputMode="decimal"
                 placeholder="0.00"
                 value={montoStr}
-                onChange={(e) => setMontoStr(e.target.value)}
+                onChange={(e) => { setMontoStr(e.target.value); setAFavorPend(null); }}
                 onKeyDown={(e) => { if (e.key === "Enter" && puedeAbonar) abonar(); }}
                 className="h-11 pl-7 font-mono"
               />
@@ -216,13 +310,36 @@ export function EstadoCuentaClient({ estadoInicial, negocio }: Props) {
           {error && <ErrorBanner>{error}</ErrorBanner>}
           {ok && (
             <p className="flex items-center gap-1.5 text-sm text-primary">
-              <Check className="size-4" /> Abono registrado.
+              <Check className="size-4" /> Movimiento registrado.
             </p>
           )}
 
-          <Button onClick={abonar} disabled={!puedeAbonar || pending} className="h-11 w-fit">
-            {pending ? "Registrando…" : "Registrar abono"}
-          </Button>
+          {aFavorPend != null ? (
+            // Confirmación de un paso: el abono deja saldo a favor del cliente.
+            <div className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/10 p-3">
+              <p className="text-sm text-foreground">
+                Este abono deja <span className="font-semibold">{formatPeso(aFavorPend)}</span> a favor del cliente.
+                ¿Confirmar?
+              </p>
+              <div className="flex gap-2">
+                <Button onClick={() => abonar(true)} disabled={pending} className="h-11 w-fit">
+                  {pending ? "Registrando…" : "Confirmar abono a favor"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => setAFavorPend(null)}
+                  disabled={pending}
+                  className="h-11 w-fit"
+                >
+                  Cancelar
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button onClick={() => abonar()} disabled={!puedeAbonar || pending} className="h-11 w-fit">
+              {pending ? "Registrando…" : "Registrar abono"}
+            </Button>
+          )}
         </div>
       </section>
 
@@ -237,31 +354,57 @@ export function EstadoCuentaClient({ estadoInicial, negocio }: Props) {
           </p>
         ) : (
           <ul className="divide-y divide-border">
-            {movimientos.map((m) => (
-              <li key={m.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">
-                    {m.tipo === "cargo" ? "Cargo (venta a crédito)" : `Abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`}
-                    {m.pendiente && (
-                      <span className="ml-2 mono text-[10px] text-primary uppercase">Pendiente</span>
+            {movimientos.map((m) => {
+              const esReverso = m.tipo === "reverso_abono";
+              const puedeRevertir =
+                esDueno && m.tipo === "abono" && !m.pendiente && !revertidos.has(m.id);
+              return (
+                <li key={m.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">
+                      {m.tipo === "cargo"
+                        ? "Cargo (venta a crédito)"
+                        : esReverso
+                          ? `Reverso de abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`
+                          : `Abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`}
+                      {m.pendiente && (
+                        <span className="ml-2 mono text-[10px] text-primary uppercase">Pendiente</span>
+                      )}
+                      {m.tipo === "abono" && revertidos.has(m.id) && (
+                        <span className="ml-2 mono text-[10px] text-muted-foreground uppercase">Revertido</span>
+                      )}
+                    </p>
+                    <p className="mono text-[11px] text-muted-foreground">
+                      {new Date(m.created_at).toLocaleString("es-MX", {
+                        day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+                      })}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span
+                      className={cn(
+                        "mono text-sm font-medium tabular-nums",
+                        m.tipo === "abono" ? "text-primary" : esReverso ? "text-muted-foreground" : "text-foreground",
+                      )}
+                    >
+                      {signoMovimiento(m.tipo) > 0 ? "+" : "−"}{formatPeso(m.monto)}
+                    </span>
+                    {puedeRevertir && (
+                      <Button
+                        variant="ghost"
+                        className="h-11 gap-1.5 text-muted-foreground"
+                        disabled={pending && revirtiendoId === m.id}
+                        onClick={() => revertir(m)}
+                        title="Deshacer este abono"
+                      >
+                        <Undo2 className="size-4" />
+                        {pending && revirtiendoId === m.id ? "Revirtiendo…" : "Revertir"}
+                      </Button>
                     )}
-                  </p>
-                  <p className="mono text-[11px] text-muted-foreground">
-                    {new Date(m.created_at).toLocaleString("es-MX", {
-                      day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-                    })}
-                  </p>
-                </div>
-                <span
-                  className={cn(
-                    "mono shrink-0 text-sm font-medium tabular-nums",
-                    m.tipo === "cargo" ? "text-foreground" : "text-primary",
-                  )}
-                >
-                  {m.tipo === "cargo" ? "+" : "−"}{formatPeso(m.monto)}
-                </span>
-              </li>
-            ))}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
