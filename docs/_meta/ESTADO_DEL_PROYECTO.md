@@ -30,6 +30,10 @@ Detalle: [00-equipo/Modelo_de_Trabajo.md](../00-equipo/Modelo_de_Trabajo.md).
 
 > **Última sesión (6-jul-2026):** **Sprints 6 y 7, y Venta por Peso finalizados y en producción.** Estado real ahora mismo:
 > - **Venta a granel / por peso (v1):** PR #19. Soporte completo en base de datos, UI de catálogo (unidades o kg), ingreso con decimales en carrito, redondeos seguros en servidor y reflejo de sufijos `kg` físicos en el ticket del Agente Go.
+> - **Siguiente ola - Fast Follow COMPLETADOS y MERGEADOS a `main`:**
+>   - **Crédito (Fiado):** PR #21 (con PR #20). Venta a crédito de clientes, abonos, límite, recordatorio de WhatsApp.
+>   - **Reportes:** PR de `feat/reportes`. Tablero de dueño-admin, ganancia con 3 estados, más vendidos.
+>   - **Proveedores / Compras:** PR #23. Recepción de mercancía, cuentas por pagar.
 > - **Sprint 6 (Impresión y WhatsApp) — COMPLETADO y desplegado:**
 >   - **Panel del dueño ([PR #9](https://github.com/ensoulve/brasa/pull/9)):** `/panel` en vivo.
 >   - **Agente de impresión en Go (`agente-go/`)**: Todo el circuito USB/Red, instalador Inno Setup (`ensoulve-agente-impresion-setup.exe`), auto-emparejamiento, y soporte de ancho configurable (58/80 mm) listos y en producción.
