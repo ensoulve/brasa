@@ -54,3 +54,11 @@ Este documento detalla las acciones correctivas aplicadas a partir de los hallaz
   - Se actualizaron las pruebas automatizadas en `rls_isolation.sql` para poblar correctamente las tablas `auth.users`, `perfil`, `rol` y `usuario_rol` de prueba.
   - Se agregó una prueba negativa automatizada garantizando que si un usuario autenticado pero sin rol intenta invocar `abrir_turno`, recibe el error esperado (`insufficient_privilege`).
   - Se verificó que todas las aserciones de aislamiento pasan exitosamente localmente.
+
+## 8. Fallo en tests de `agente-go` por Go ausente en el PATH
+* **Hallazgo**: El comando `go test ./...` en `agente-go` fallaba porque el ejecutable de Go no estaba configurado globalmente en el PATH del sistema (usando en su lugar un toolchain portable para compilar).
+* **Rama**: `fix/agente-go-test-path`
+* **Acciones**:
+  - Se creó un script de PowerShell (`agente-go/test.ps1`) que replica la lógica de resolución del toolchain portable (`C:\Users\jesus\go-sdk\go\bin\go.exe`) utilizada por `build.ps1`.
+  - Se agregó el script `test:agente` al `package.json` raíz (`"test:agente": "powershell -ExecutionPolicy Bypass -File agente-go/test.ps1"`).
+  - Se verificó que `npm run test:agente` ejecuta exitosamente todas las pruebas (incluidas `mock-impresora` y `agente`) sin depender de configuración global adicional.
