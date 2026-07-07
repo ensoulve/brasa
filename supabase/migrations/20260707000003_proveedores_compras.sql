@@ -24,22 +24,28 @@
 --                       ESTA compra (el "costo actual" = último costo de
 --                       reposición) y deja rastro en movimiento_inventario
 --                       tipo='entrada' con compra_id poblado.
---   * marcar_compra_pagada() — RPC SECURITY DEFINER: pendiente -> pagada.
+--   * marcar_compra_pagada() / marcar_compra_pendiente() — RPC SECURITY
+--                       DEFINER, SOLO dueño-admin: cambian el estado de la
+--                       cuenta por pagar (pendiente <-> pagada). La segunda
+--                       revierte un error de la primera.
 --   * saldo_proveedor — vista espejo de saldo_cliente: total pendiente por
 --                       proveedor (suma de compra.total en estado 'pendiente').
 --
 -- DECISIONES (leer antes de tocar):
 --
--- 1) Rol de registrar_compra()/marcar_compra_pagada(): SIN gate a
---    dueño-admin, a propósito. Recibir mercancía es una tarea operativa del
---    día a día (como cobrar o registrar un abono — crear_venta/
---    registrar_abono tampoco lo tienen); solo la ALTA/EDICIÓN del catálogo de
---    proveedores (configuración, no operación diaria) se restringe a
---    dueño-admin, por instrucción explícita. ajustar_inventario() sí exige
---    dueño-admin, pero es para CORRECCIONES manuales (merma/ajuste/entrada
---    suelta sin respaldo de compra) — un caso más propenso a error que
---    requiere más supervisión; registrar_compra() siempre queda respaldado
---    por una compra+proveedor trazable, así que no hereda ese gate.
+-- 1) Rol: DOS niveles distintos, a propósito.
+--    * registrar_compra() — SIN gate a dueño-admin. Recibir mercancía es una
+--      tarea operativa del día a día (como cobrar o registrar un abono —
+--      crear_venta/registrar_abono tampoco lo tienen), y siempre queda
+--      respaldada por una compra+proveedor trazable.
+--    * marcar_compra_pagada() / marcar_compra_pendiente() — SÍ gate a
+--      dueño-admin (mismo patrón que ajustar_inventario). Marcar una cuenta
+--      por pagar como pagada NO es operación de mostrador: es una ASERCIÓN
+--      FINANCIERA ("este dinero ya salió") que decide el dueño, no el cajero
+--      que recibió la caja. Por eso también es REVERSIBLE (marcar_compra_
+--      pendiente): un click equivocado se deshace sin reescribir historia.
+--    * ALTA/EDICIÓN del catálogo de proveedores — dueño-admin (configuración
+--      de back-office), vía la política RLS de la tabla, no por RPC.
 --
 -- 2) producto.costo sigue siendo editable directo vía /catalogo (grant de
 --    columna ya existente desde Sprint 2/6 — decisión consciente documentada
@@ -320,6 +326,8 @@ grant execute on function public.registrar_compra(uuid, jsonb, uuid, timestamptz
 
 -- ==========================================================================
 -- marcar_compra_pagada() — pendiente -> pagada. Única puerta de ese cambio.
+-- Solo dueño-admin (es una aserción financiera, no operación de mostrador —
+-- ver decisión 1 de cabecera).
 -- ==========================================================================
 create or replace function public.marcar_compra_pagada(_compra_id uuid)
 returns public.compra
@@ -333,6 +341,9 @@ declare
 begin
   if v_tenant_id is null then
     raise exception 'Sin tenant en la sesión.';
+  end if;
+  if not public.has_rol('dueno_admin') then
+    raise exception 'Solo el dueño-admin puede marcar una compra como pagada.';
   end if;
 
   select * into v_compra from public.compra
@@ -354,3 +365,46 @@ end;
 $$;
 
 grant execute on function public.marcar_compra_pagada(uuid) to authenticated;
+
+-- ==========================================================================
+-- marcar_compra_pendiente() — pagada -> pendiente. Deshace un error de
+-- marcar_compra_pagada(). Solo dueño-admin (misma aserción financiera, en
+-- reversa). No reescribe historia: la compra y sus líneas quedan intactas,
+-- solo vuelve a contar como cuenta por pagar.
+-- ==========================================================================
+create or replace function public.marcar_compra_pendiente(_compra_id uuid)
+returns public.compra
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tenant_id uuid := public.current_tenant_id();
+  v_compra    public.compra;
+begin
+  if v_tenant_id is null then
+    raise exception 'Sin tenant en la sesión.';
+  end if;
+  if not public.has_rol('dueno_admin') then
+    raise exception 'Solo el dueño-admin puede revertir el pago de una compra.';
+  end if;
+
+  select * into v_compra from public.compra
+   where id = _compra_id and tenant_id = v_tenant_id;
+  if not found then
+    raise exception 'Compra no encontrada.';
+  end if;
+  if v_compra.estado = 'pendiente' then
+    raise exception 'Esta compra ya está pendiente.';
+  end if;
+
+  update public.compra
+     set estado = 'pendiente'
+   where id = _compra_id
+  returning * into v_compra;
+
+  return v_compra;
+end;
+$$;
+
+grant execute on function public.marcar_compra_pendiente(uuid) to authenticated;
