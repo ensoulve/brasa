@@ -41,6 +41,22 @@ insert into public.proveedor (tenant_id, nombre, telefono) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Distribuidora A', '5550001111'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Distribuidora B', '5550002222');
 
+-- Usuario DUEÑO-ADMIN de Tienda A (Sprint 9, corrección de review): fixture
+-- para probar el gate de rol de marcar_compra_pagada()/marcar_compra_pendiente().
+-- has_rol('dueno_admin') lee usuario_rol⋈rol filtrando por auth.uid() (= el
+-- "sub" del JWT) y current_tenant_id(); hay que armar la cadena completa
+-- auth.users -> perfil -> usuario_rol -> rol. auth.users solo exige `id` (el
+-- resto tiene default). Todo se revierte con el rollback final.
+insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000da');
+insert into public.perfil (id, tenant_id, nombre) values
+  ('00000000-0000-0000-0000-0000000000da', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Dueño A');
+insert into public.rol (tenant_id, clave, nombre) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'dueno_admin', 'Dueño / Admin');
+insert into public.usuario_rol (tenant_id, perfil_id, rol_id)
+  select 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000da', id
+    from public.rol
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and clave = 'dueno_admin';
+
 -- venta de prueba por tenant (cajero_id NULL: no hay un perfil real en este
 -- fixture). Inserción directa como owner, sin pasar por crear_venta().
 -- idempotencia explícita (en vez de dejar el default gen_random_uuid()) para
@@ -700,25 +716,98 @@ begin
     format('costo_unitario de la primera compra_linea no debe moverse al registrar una segunda compra con otro costo, quedó en %s', v_costo_primera);
 end $$;
 
--- ---- marcar_compra_pagada(): pendiente -> pagada, no se puede dos veces ---
+-- ---- marcar_compra_pagada() / marcar_compra_pendiente(): gate de rol -------
+-- (Sprint 9, corrección de review). Marcar una cuenta por pagar como pagada es
+-- una ASERCIÓN FINANCIERA del dueño ("este dinero ya salió"), no operación de
+-- mostrador → gate a dueño-admin, y REVERSIBLE para deshacer un error.
+
+-- (a) Un usuario SIN rol dueño-admin NO puede marcar pagada ni revertir. El
+--     contexto de tenant A viene sin "sub" desde la prueba de _creado_en, así
+--     que auth.uid() es null y has_rol('dueno_admin') es false — representa a
+--     un cajero (o a cualquiera sin ese rol).
 do $$
 declare
-  v_primera_compra uuid;
-  v_pagada         public.compra;
-  v_fallo          boolean := false;
+  v_compra1 uuid;
+  v_fallo   boolean := false;
 begin
-  select id into v_primera_compra from public.compra
+  select id into v_compra1 from public.compra
    where idempotencia = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee01';
 
-  select * from public.marcar_compra_pagada(v_primera_compra) into v_pagada;
-  assert v_pagada.estado = 'pagada', format('marcar_compra_pagada() debió dejar la compra en pagada, quedó %s', v_pagada.estado);
-
   begin
-    perform public.marcar_compra_pagada(v_primera_compra);
+    perform public.marcar_compra_pagada(v_compra1);
+  exception
+    when others then v_fallo := true; -- esperado: excepción de rol
+  end;
+  assert v_fallo, 'FUGA: un usuario sin rol dueño-admin (cajero) pudo marcar una compra como pagada';
+
+  v_fallo := false;
+  begin
+    perform public.marcar_compra_pendiente(v_compra1);
+  exception
+    when others then v_fallo := true; -- esperado: mismo gate
+  end;
+  assert v_fallo, 'FUGA: un usuario sin rol dueño-admin (cajero) pudo revertir una compra';
+end $$;
+
+-- (b)+(c) Cambiamos el JWT al usuario dueño-admin fixture (mismo tenant A);
+-- ahora has_rol('dueno_admin') es true. Se verifica: marcar pagada baja el
+-- saldo por el total; no se puede pagar dos veces; revertir DEVUELVE EL SALDO
+-- del proveedor al valor previo al pago; no se puede revertir dos veces.
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+
+do $$
+declare
+  v_prov         uuid;
+  v_compra1      uuid;
+  v_saldo_antes  integer;
+  v_saldo_pagada integer;
+  v_saldo_revert integer;
+  v_res          public.compra;
+  v_fallo        boolean := false;
+begin
+  select id into v_prov from public.proveedor
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and nombre = 'Distribuidora A';
+  select id into v_compra1 from public.compra
+   where idempotencia = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee01';
+
+  select saldo into v_saldo_antes from public.saldo_proveedor where proveedor_id = v_prov;
+
+  -- (b) dueño-admin SÍ marca pagada; el saldo pendiente baja por el total (44000).
+  select * from public.marcar_compra_pagada(v_compra1) into v_res;
+  assert v_res.estado = 'pagada', format('marcar_compra_pagada() debió dejar la compra en pagada, quedó %s', v_res.estado);
+
+  select saldo into v_saldo_pagada from public.saldo_proveedor where proveedor_id = v_prov;
+  assert v_saldo_pagada = v_saldo_antes - 44000,
+    format('el saldo debió bajar 44000 al pagar (de %s a %s), quedó en %s', v_saldo_antes, v_saldo_antes - 44000, v_saldo_pagada);
+
+  -- no se puede marcar pagada dos veces
+  begin
+    perform public.marcar_compra_pagada(v_compra1);
   exception
     when others then v_fallo := true;
   end;
   assert v_fallo, 'FUGA: se pudo marcar como pagada una compra que ya estaba pagada';
+
+  -- (c) revertir devuelve el saldo al valor previo al pago.
+  select * from public.marcar_compra_pendiente(v_compra1) into v_res;
+  assert v_res.estado = 'pendiente', format('marcar_compra_pendiente() debió dejar la compra en pendiente, quedó %s', v_res.estado);
+
+  select saldo into v_saldo_revert from public.saldo_proveedor where proveedor_id = v_prov;
+  assert v_saldo_revert = v_saldo_antes,
+    format('revertir debió devolver el saldo al valor previo (%s), quedó en %s', v_saldo_antes, v_saldo_revert);
+
+  -- no se puede revertir una compra que ya está pendiente
+  v_fallo := false;
+  begin
+    perform public.marcar_compra_pendiente(v_compra1);
+  exception
+    when others then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: se pudo revertir a pendiente una compra que ya estaba pendiente';
 end $$;
 
 -- ---- Como usuario del TENANT B ---------------------------------------------

@@ -1,6 +1,6 @@
 import { unstable_noStore as noStore } from "next/cache";
 import { notFound } from "next/navigation";
-import { requireSesion } from "@/lib/auth/dal";
+import { requireSesion, tieneRol } from "@/lib/auth/dal";
 import { obtenerProveedorDetalle } from "@/lib/proveedor/actions";
 import { listarProductos } from "@/lib/catalogo/actions";
 import { ProveedorDetalleClient } from "./_components/proveedor-detalle-client";
@@ -34,7 +34,11 @@ export default async function ProveedorDetallePage({
         </h1>
       </div>
 
-      <ProveedorDetalleClient detalleInicial={detalle} productosIniciales={productos} />
+      <ProveedorDetalleClient
+        detalleInicial={detalle}
+        productosIniciales={productos}
+        esDueno={tieneRol(sesion, "dueno_admin")}
+      />
     </div>
   );
 }

@@ -163,9 +163,10 @@ export async function actualizarProveedor(
 }
 
 // ---------------------------------------------------------------------------
-// Recibir mercancía y marcar pagada — dinero/inventario-verdad: pasan por RPC
-// SECURITY DEFINER (candado). Sin gate de rol (ver decisión 1 en la cabecera
-// de la migración: es una tarea operativa, como cobrar o abonar).
+// Recibir mercancía — dinero/inventario-verdad: pasa por RPC SECURITY DEFINER
+// (candado). SIN gate de rol (ver decisión 1 en la cabecera de la migración:
+// es una tarea operativa, como cobrar o abonar). El estado de pago (marcar
+// pagada/pendiente) SÍ es dueño-admin — ver más abajo.
 // ---------------------------------------------------------------------------
 
 export type LineaCompraInput = {
@@ -206,10 +207,28 @@ export async function registrarCompra(
   return data as Compra;
 }
 
+// Marcar pagada / revertir a pendiente — SOLO dueño-admin (aserción financiera
+// "este dinero ya salió", no operación de mostrador). requireRol es defensa en
+// profundidad: la RPC (SECURITY DEFINER) ya exige has_rol('dueno_admin') en la
+// base, así que un cajero es rechazado aunque llame la Server Action directo.
 export async function marcarCompraPagada(compraId: string, proveedorId: string): Promise<Compra> {
-  await requireSesion();
+  await requireRol("dueno_admin");
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("marcar_compra_pagada", {
+    _compra_id: compraId,
+  });
+
+  if (error) throw new Error(error.message);
+  revalidatePath("/proveedores");
+  revalidatePath(`/proveedores/${proveedorId}`);
+  return data as Compra;
+}
+
+// Deshace un "marcar pagada" equivocado (pagada -> pendiente). También dueño-admin.
+export async function marcarCompraPendiente(compraId: string, proveedorId: string): Promise<Compra> {
+  await requireRol("dueno_admin");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("marcar_compra_pendiente", {
     _compra_id: compraId,
   });
 

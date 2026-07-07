@@ -7,7 +7,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Package, Plus, Search, Truck, X } from "lucide-react";
+import { ArrowLeft, Check, Package, Plus, Search, Truck, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
@@ -16,9 +16,15 @@ import { formatPeso, parseCantidad, parsePeso } from "@/lib/catalogo/formato";
 import {
   registrarCompra,
   marcarCompraPagada,
+  marcarCompraPendiente,
   type ProveedorDetalle,
 } from "@/lib/proveedor/actions";
 import type { Compra, Producto } from "@/lib/types";
+
+// El historial de compras puede crecer sin techo — se renderiza en tajadas
+// (mismo patrón que /catalogo: PAGINA + "Mostrar más"), no todas las filas de
+// golpe. El buscador del carrito ya corta a 8 aparte.
+const PAGINA = 50;
 
 interface CarritoLinea {
   producto: Producto;
@@ -29,21 +35,31 @@ interface CarritoLinea {
 interface Props {
   detalleInicial: ProveedorDetalle;
   productosIniciales: Producto[];
+  esDueno: boolean;
 }
 
-export function ProveedorDetalleClient({ detalleInicial, productosIniciales }: Props) {
+export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esDueno }: Props) {
   const { proveedor } = detalleInicial;
   const [compras, setCompras] = useState<Compra[]>(detalleInicial.compras);
   const [saldo, setSaldo]     = useState(detalleInicial.saldo);
+  const [visibles, setVisibles] = useState(PAGINA);
 
   const [productos] = useState(productosIniciales);
   const [carrito, setCarrito] = useState<CarritoLinea[]>([]);
   const [query, setQuery]     = useState("");
 
+  // Idempotencia acuñada UNA vez por intento de recepción (no por llamada al
+  // servidor): un commit + caída de red se reintenta con la MISMA clave, así
+  // registrar_compra() regresa la compra ya creada sin duplicarla. Se renueva
+  // solo tras un éxito (la siguiente compra es un intento distinto).
+  const [idempotencia, setIdempotencia] = useState(() => crypto.randomUUID());
+
   const [pending, startTransition]   = useTransition();
-  const [pagandoId, setPagandoId]    = useState<string | null>(null);
+  const [procesandoId, setProcesandoId] = useState<string | null>(null);
   const [error, setError]           = useState<string | null>(null);
   const [ok, setOk]                 = useState(false);
+
+  const comprasMostradas = useMemo(() => compras.slice(0, visibles), [compras, visibles]);
 
   const resultados = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -108,10 +124,13 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales }: P
 
     startTransition(async () => {
       try {
-        const compra = await registrarCompra(proveedor.id, lineas);
+        const compra = await registrarCompra(proveedor.id, lineas, { idempotencia });
         setCompras((prev) => [compra, ...prev]);
         setSaldo((prev) => prev + compra.total);
         setCarrito([]);
+        // Éxito: la próxima recepción es un intento nuevo -> clave nueva. Si
+        // hubo error, NO se renueva, para que el reintento reuse la misma.
+        setIdempotencia(crypto.randomUUID());
         setOk(true);
         setTimeout(() => setOk(false), 2500);
       } catch (e) {
@@ -120,9 +139,11 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales }: P
     });
   }
 
+  // Marcar pagada / revertir a pendiente — solo dueño-admin (la Server Action
+  // y la RPC lo exigen; aquí además ocultamos los botones para el cajero).
   function pagar(compraId: string) {
     setError(null);
-    setPagandoId(compraId);
+    setProcesandoId(compraId);
     startTransition(async () => {
       try {
         const actualizada = await marcarCompraPagada(compraId, proveedor.id);
@@ -131,7 +152,23 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales }: P
       } catch (e) {
         setError(e instanceof Error ? e.message : "Error al marcar la compra como pagada.");
       } finally {
-        setPagandoId(null);
+        setProcesandoId(null);
+      }
+    });
+  }
+
+  function revertir(compraId: string) {
+    setError(null);
+    setProcesandoId(compraId);
+    startTransition(async () => {
+      try {
+        const actualizada = await marcarCompraPendiente(compraId, proveedor.id);
+        setCompras((prev) => prev.map((c) => (c.id === compraId ? actualizada : c)));
+        setSaldo((prev) => prev + actualizada.total);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Error al revertir la compra a pendiente.");
+      } finally {
+        setProcesandoId(null);
       }
     });
   }
@@ -288,40 +325,68 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales }: P
             <p className="text-sm text-muted-foreground">Sin compras registradas todavía.</p>
           </div>
         ) : (
-          <ul className="divide-y divide-border">
-            {compras.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">
-                    {new Date(c.created_at).toLocaleString("es-MX", {
-                      day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-                    })}
-                  </p>
-                  <span
-                    className={cn(
-                      "mono text-[10px] uppercase",
-                      c.estado === "pendiente" ? "text-warning" : "text-muted-foreground",
-                    )}
-                  >
-                    {c.estado === "pendiente" ? "Pendiente" : "Pagada"}
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  <span className="mono text-sm font-medium tabular-nums">{formatPeso(c.total)}</span>
-                  {c.estado === "pendiente" && (
-                    <Button
-                      variant="outline"
-                      className="h-11"
-                      disabled={pending && pagandoId === c.id}
-                      onClick={() => pagar(c.id)}
+          <>
+            <ul className="divide-y divide-border">
+              {comprasMostradas.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">
+                      {new Date(c.created_at).toLocaleString("es-MX", {
+                        day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+                      })}
+                    </p>
+                    <span
+                      className={cn(
+                        "mono text-[10px] uppercase",
+                        c.estado === "pendiente" ? "text-warning" : "text-muted-foreground",
+                      )}
                     >
-                      {pending && pagandoId === c.id ? "Marcando…" : "Marcar pagada"}
-                    </Button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
+                      {c.estado === "pendiente" ? "Pendiente" : "Pagada"}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="mono text-sm font-medium tabular-nums">{formatPeso(c.total)}</span>
+                    {/* Estado de pago = decisión del dueño (aserción financiera): el
+                        cajero ve el historial pero no las acciones de pago. */}
+                    {esDueno && c.estado === "pendiente" && (
+                      <Button
+                        variant="outline"
+                        className="h-11"
+                        disabled={pending && procesandoId === c.id}
+                        onClick={() => pagar(c.id)}
+                      >
+                        {pending && procesandoId === c.id ? "Marcando…" : "Marcar pagada"}
+                      </Button>
+                    )}
+                    {esDueno && c.estado === "pagada" && (
+                      <Button
+                        variant="ghost"
+                        className="h-11 gap-1.5 text-muted-foreground"
+                        disabled={pending && procesandoId === c.id}
+                        onClick={() => revertir(c.id)}
+                        title="Deshacer: volver a pendiente"
+                      >
+                        <Undo2 className="size-4" />
+                        {pending && procesandoId === c.id ? "Revirtiendo…" : "Revertir"}
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {compras.length > comprasMostradas.length && (
+              <div className="flex justify-center border-t border-border p-3">
+                <Button
+                  variant="outline"
+                  onClick={() => setVisibles((v) => v + PAGINA)}
+                  className="h-10"
+                >
+                  Mostrar más ({compras.length - comprasMostradas.length} restantes)
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>
