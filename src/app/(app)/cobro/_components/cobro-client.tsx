@@ -33,6 +33,8 @@ import { useAgenteImpresion } from "@/lib/impresion/use-agente-impresion";
 import { AgregarForm } from "../../catalogo/_components/agregar-form";
 import { AgenteImpresionIndicador } from "./agente-impresion-indicador";
 import { ReciboTermico } from "./recibo-termico";
+import { KeyHint } from "@/components/ui/key-hint";
+import { ATAJOS_COBRO } from "@/lib/cobro/atajos";
 import type { Producto, SaldoCliente } from "@/lib/types";
 import type { FormaPagoCobro } from "@/lib/cobro/actions";
 
@@ -556,41 +558,50 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     inputRef.current?.focus();
   }
 
-  // ---- teclado global (Sprint 8, paridad Eleventa §9.1) ----------------------
-  // Solo teclas F (y ESC) — nunca letras/números — así "una F actúa siempre"
-  // sin robarle tecleo a los inputs (código, recibido, búsqueda de cliente):
-  // ninguna F ni ESC insertan texto, así que interceptarlas en window nunca
-  // rompe lo que el cajero esté escribiendo, sin importar qué tenga el foco.
+  // ---- teclado global (Sprint 8/9, paridad Eleventa §9.1 — mapa final) ------
+  // Solo F-keys/Enter/Escape — nunca letras/números — así "una tecla actúa
+  // siempre" sin robarle tecleo a los inputs (código, recibido, búsqueda de
+  // cliente): ninguna de estas inserta texto, así que interceptarlas en
+  // window nunca rompe lo que el cajero esté escribiendo, sin importar qué
+  // tenga el foco.
   //
-  // F12 = "Cobrar" en Eleventa. En una PESTAÑA normal de Chrome/Firefox, F12
-  // lo intercepta el navegador para abrir DevTools ANTES de que la página
-  // pueda hacer nada útil con preventDefault (no es un "default action" del
-  // DOM, es un atajo de la ventana en sí) — confirmado en Chrome real. PERO:
-  // verificado también en la PWA INSTALADA (modo standalone, como opera la
-  // tienda de verdad — manifest.json: display "standalone", start_url
-  // "/cobro") — ahí Chrome no tiene DevTools amarrado a F12 (no hay pestaña
-  // de navegador de por medio), así que SÍ llega limpio a este handler. F12
-  // es entonces la tecla real de producción (memoria muscular de Eleventa);
-  // F8 queda de respaldo/depuración para cuando se prueba en una pestaña
-  // normal de desarrollo, donde F12 sigue abriendo DevTools.
+  // F1 y F3 quedaron FUERA del mapa: confirmado en la PWA instalada (modo
+  // standalone, no en pestaña) que el navegador se los queda para Ayuda/
+  // Buscar antes de que lleguen aquí — ni con preventDefault se recuperan
+  // (no es un "default action" del DOM, es un atajo de la ventana). F12 SÍ
+  // llega limpio en la PWA instalada (confirmado — es la tecla real de
+  // producción, memoria muscular de Eleventa); F8 queda de respaldo/
+  // depuración para cuando se prueba en una pestaña normal, donde F12 sigue
+  // abriendo DevTools. F2/F4/F7 también confirmados libres.
+  //
+  // Mapa final (ver también src/lib/cobro/atajos.ts, fuente única de verdad
+  // de tecla + hint visible):
+  //   Carrito → F12/F8 Cobrar · F4 Catálogo · F7 Clientes
+  //   Pago    → Enter Cobrar e imprimir · F2 Cobrar sin imprimir · Esc Cancelar
+  //
+  // Enter se maneja SOLO aquí (no en el onEnter del MoneyInput de "recibido")
+  // porque ese input no hace stopPropagation — el keydown también burbujea a
+  // window, y manejarlo en los dos lados dispararía confirmarCobro() dos
+  // veces por el mismo tecleo (dos ventas). Centralizarlo aquí además hace
+  // que Enter confirme para CUALQUIER forma de pago (antes solo funcionaba
+  // para efectivo).
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (step === "pago") {
-        if (e.key === "F1") { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(true); return; }
-        if (e.key === "F2") { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(false); return; }
-        if (e.key === "Escape") { e.preventDefault(); setStep("carrito"); return; }
+        if (e.key === ATAJOS_COBRO.cobrarEImprimir.tecla) { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(true); return; }
+        if (e.key === ATAJOS_COBRO.cobrarSinImprimir.tecla) { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(false); return; }
+        if (e.key === ATAJOS_COBRO.cancelarPago.tecla) { e.preventDefault(); setStep("carrito"); return; }
         return;
       }
 
       if (step === "carrito" && !altaBarcode) {
-        if (e.key === "F8" || e.key === "F12") {
+        if (e.key === "F8" || e.key === ATAJOS_COBRO.cobrar.tecla) {
           e.preventDefault();
           if (carrito.length > 0) irACobrar();
           return;
         }
-        if (e.key === "F2") { e.preventDefault(); router.push("/clientes"); return; }
-        if (e.key === "F3") { e.preventDefault(); router.push("/catalogo"); return; }
-        if (e.key === "F1") { e.preventDefault(); return; } // ya estamos en Cobro — no-op a propósito
+        if (e.key === ATAJOS_COBRO.catalogo.tecla) { e.preventDefault(); router.push("/catalogo"); return; }
+        if (e.key === ATAJOS_COBRO.clientes.tecla) { e.preventDefault(); router.push("/clientes"); return; }
       }
     }
 
@@ -599,7 +610,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     // confirmarCobro/irACobrar no están memoizadas (se redefinen en cada
     // render cerrando sobre el estado actual) — se incluyen a propósito para
     // que el listener SIEMPRE se re-suscriba con la versión fresca; omitirlas
-    // dejaría un cierre viejo (ej. recibidoStr desactualizado) atendiendo F1/F2.
+    // dejaría un cierre viejo (ej. recibidoStr desactualizado) atendiendo Enter/F2.
   }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, router, confirmarCobro, irACobrar]);
 
   return (
@@ -815,9 +826,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               <Button
                 onClick={irACobrar}
                 disabled={carrito.length === 0}
-                className="h-12 w-full text-base"
+                className="h-12 w-full gap-2 text-base"
               >
-                Cobrar
+                Cobrar <KeyHint>{ATAJOS_COBRO.cobrar.label}</KeyHint>
               </Button>
 
               {carrito.length > 0 && (
@@ -856,7 +867,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
                 <ArrowLeft className="size-4" />
-                Volver al ticket
+                Volver al ticket <KeyHint>{ATAJOS_COBRO.cancelarPago.label}</KeyHint>
               </button>
 
               <div className="flex items-baseline justify-between">
@@ -897,7 +908,6 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     id="recibido"
                     value={recibidoStr}
                     onChange={setRecibidoStr}
-                    onEnter={() => { if (puedeConfirmar) confirmarCobro(); }}
                   />
                   <div className="flex flex-wrap gap-1.5">
                     {BILLETES.map((b) => (
@@ -1059,8 +1069,19 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 disabled={!puedeConfirmar || pending}
                 className="h-12 w-full gap-2 text-base"
               >
-                {pending ? "Cobrando…" : "Confirmar cobro"}
+                {pending ? "Cobrando…" : (
+                  <>Cobrar e imprimir <KeyHint>{ATAJOS_COBRO.cobrarEImprimir.label}</KeyHint></>
+                )}
               </Button>
+
+              <button
+                type="button"
+                onClick={() => confirmarCobro(false)}
+                disabled={!puedeConfirmar || pending}
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-md text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+              >
+                Cobrar sin imprimir <KeyHint>{ATAJOS_COBRO.cobrarSinImprimir.label}</KeyHint>
+              </button>
             </>
           )}
 
