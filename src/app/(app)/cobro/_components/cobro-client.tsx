@@ -562,13 +562,17 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // ninguna F ni ESC insertan texto, así que interceptarlas en window nunca
   // rompe lo que el cajero esté escribiendo, sin importar qué tenga el foco.
   //
-  // F12 = "Cobrar" en Eleventa, pero Chrome/Firefox lo interceptan para abrir
-  // DevTools ANTES de que la página pueda hacer nada útil con preventDefault
-  // (no es un "default action" del DOM, es un atajo del navegador en sí) — se
-  // probó en Chrome real y, en efecto, abre DevTools sin importar el handler.
-  // Mnemónico confiable elegido en su lugar: F8 (libre en Chrome/Firefox, sin
-  // choque con nuestro propio mapa de teclas). Jesús: si prefieres otra tecla
-  // para "Cobrar", es un cambio de una línea.
+  // F12 = "Cobrar" en Eleventa. En una PESTAÑA normal de Chrome/Firefox, F12
+  // lo intercepta el navegador para abrir DevTools ANTES de que la página
+  // pueda hacer nada útil con preventDefault (no es un "default action" del
+  // DOM, es un atajo de la ventana en sí) — confirmado en Chrome real. PERO:
+  // verificado también en la PWA INSTALADA (modo standalone, como opera la
+  // tienda de verdad — manifest.json: display "standalone", start_url
+  // "/cobro") — ahí Chrome no tiene DevTools amarrado a F12 (no hay pestaña
+  // de navegador de por medio), así que SÍ llega limpio a este handler. F12
+  // es entonces la tecla real de producción (memoria muscular de Eleventa);
+  // F8 queda de respaldo/depuración para cuando se prueba en una pestaña
+  // normal de desarrollo, donde F12 sigue abriendo DevTools.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (step === "pago") {
