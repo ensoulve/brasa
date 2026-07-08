@@ -12,6 +12,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ScanLine, Search, Plus, Minus, X, Banknote, CreditCard,
   ArrowLeftRight, Check, ArrowLeft, Printer, MessageSquare, NotebookPen, UserRound,
@@ -49,6 +50,20 @@ function conTimeout<T>(promesa: Promise<T>, ms: number): Promise<T> {
   ]);
 }
 
+// "cantidad*código" (Sprint 8, paridad Eleventa §9.1: ej. "5*7501055300114"
+// agrega 5 piezas de un jalón). Solo enteros positivos antes del "*" —
+// decimales (peso) no matchean esta regex a propósito, caen al camino normal
+// de código/texto de abajo y truenan como "no encontrado" (el peso se sigue
+// capturando como hoy: agregar el producto y teclear los kg en su renglón).
+const CANTIDAD_CODIGO_RE = /^(\d+)\s*\*\s*(.+)$/;
+
+function parseCantidadCodigo(raw: string): { cantidad: number; codigo: string; conMultiplicador: boolean } {
+  const texto = raw.trim();
+  const m = texto.match(CANTIDAD_CODIGO_RE);
+  if (!m) return { cantidad: 1, codigo: texto, conMultiplicador: false };
+  return { cantidad: parseInt(m[1], 10), codigo: m[2].trim(), conMultiplicador: true };
+}
+
 interface CarritoLinea {
   producto: Producto;
   cantidad: number;
@@ -84,6 +99,7 @@ interface Props {
 }
 
 export function CobroClient({ productosIniciales, clientesIniciales, negocio, cajero }: Props) {
+  const router = useRouter();
   const [productos, setProductos]   = useState(productosIniciales);
   const [clientes, setClientes]     = useState(clientesIniciales);
   const [carrito, setCarrito]       = useState<CarritoLinea[]>([]);
@@ -134,6 +150,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   const { conectado: agenteConectado, probarConexion: probarConexionAgente } = useAgenteImpresion();
 
   const inputRef = useRef<HTMLInputElement>(null);
+  // Botones de forma de pago (Sprint 8): foco nativo real (roving), no un
+  // "resaltado" solo visual — así Enter/Espacio confirman por comportamiento
+  // nativo del <button> y el anillo de foco es el mismo que usa el resto del
+  // sistema de diseño, sin reinventar accesibilidad a mano.
+  const formaBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   function dispararImpresion(ticketAImprimir: TicketVenta) {
     setReciboActual(ticketAImprimir);
@@ -159,8 +180,13 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   }
 
   // ---- búsqueda en memoria (catálogo ya cargado) -----------------------------
+  // El prefijo "cantidad*" (Sprint 8) se despoja ANTES de filtrar, para que
+  // escribir "5*coca" siga mostrando sugerencias de "coca" en vez de nada.
+  // La dependencia del memo sigue siendo "query" (el estado en sí, no un
+  // valor derivado) para que el compilador de React pueda preservar la
+  // memoización; el parseo se repite adentro, es barato.
   const resultados = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = parseCantidadCodigo(query).codigo.toLowerCase();
     if (!q) return [];
     return productos
       .filter(
@@ -171,6 +197,8 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       )
       .slice(0, 8);
   }, [productos, query]);
+
+  const { cantidad: cantidadTecleada, conMultiplicador } = parseCantidadCodigo(query);
 
   const clientesFiltrados = useMemo(() => {
     const q = clienteQuery.trim().toLowerCase();
@@ -194,7 +222,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   );
 
   // ---- carrito ----------------------------------------------------------------
-  function agregarProducto(p: Producto) {
+  // cantidadExtra (Sprint 8): cuántas piezas agrega esta llamada — 1 por
+  // default (escaneo/clic normal), o n cuando viene de "cantidad*código". No
+  // aplica a productos por peso (su cantidad siempre se captura en kg en el
+  // renglón, nunca por este atajo — ver parseCantidadCodigo).
+  function agregarProducto(p: Producto, cantidadExtra: number = 1) {
     if (p.precio == null) {
       setError(`"${p.nombre}" no tiene precio fijado — edítalo en Catálogo antes de venderlo.`);
       return;
@@ -205,16 +237,28 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       if (existe) {
         return prev.map((l) => {
           if (l.producto.id === p.id) {
-            const num = p.vendido_por === "peso" ? l.cantidad : l.cantidad + 1;
+            const num = p.vendido_por === "peso" ? l.cantidad : l.cantidad + cantidadExtra;
             return { ...l, cantidad: num, cantidadStr: String(num) };
           }
           return l;
         });
       }
-      return [...prev, { producto: p, cantidad: p.vendido_por === "peso" ? 0 : 1, cantidadStr: p.vendido_por === "peso" ? "" : "1" }];
+      return [...prev, { producto: p, cantidad: p.vendido_por === "peso" ? 0 : cantidadExtra, cantidadStr: p.vendido_por === "peso" ? "" : String(cantidadExtra) }];
     });
     setQuery("");
     inputRef.current?.focus();
+  }
+
+  // Guardia compartida: la sintaxis "cantidad*código" no aplica a productos
+  // por peso (su cantidad son kg, no piezas) — usado en handleSubmitScan y en
+  // el clic del dropdown de sugerencias.
+  function intentarAgregarConCantidad(p: Producto, cantidad: number, conMultiplicador: boolean): boolean {
+    if (conMultiplicador && p.vendido_por === "peso") {
+      setError(`"${p.nombre}" se vende por peso — agrégalo y captura los kg en su renglón (no uses "cantidad*código").`);
+      return false;
+    }
+    agregarProducto(p, cantidad);
+    return true;
   }
 
   function cambiarCantidad(productoId: string, delta: number) {
@@ -265,15 +309,27 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
   // ---- escaneo / búsqueda -------------------------------------------------------
   async function handleSubmitScan() {
-    const code = query.trim();
-    if (!code) return;
+    const raw = query.trim();
+    if (!raw) return;
     setError(null);
 
+    // "cantidad*código" (Sprint 8) — ej. "5*7501055300114". Si el prefijo no
+    // parsea a un entero positivo con algo después del "*", se avisa en vez
+    // de tragárselo en silencio (evita, p. ej., "0*7501..." agregando 0 piezas).
+    const { cantidad, codigo: code, conMultiplicador } = parseCantidadCodigo(raw);
+    if (conMultiplicador && (cantidad <= 0 || !code)) {
+      setError(`Escribe "cantidad*código" (ej. 5*7501055300114).`);
+      return;
+    }
+
     const exacto = productos.find((p) => p.codigo_barras === code);
-    if (exacto) { agregarProducto(exacto); return; }
+    if (exacto) { intentarAgregarConCantidad(exacto, cantidad, conMultiplicador); return; }
 
     const esBarcode = esCodigoBarras(code);
-    if (!esBarcode && resultados.length > 0) { agregarProducto(resultados[0]); return; }
+    if (!esBarcode && resultados.length > 0) {
+      intentarAgregarConCantidad(resultados[0], cantidad, conMultiplicador);
+      return;
+    }
 
     if (esBarcode) {
       setBuscandoCodigo(true);
@@ -281,7 +337,13 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       setBuscandoCodigo(false);
       if (enServidor) {
         setProductos((prev) => [...prev, enServidor]);
-        agregarProducto(enServidor);
+        intentarAgregarConCantidad(enServidor, cantidad, conMultiplicador);
+        return;
+      }
+      if (conMultiplicador) {
+        // El alta rápida por código nuevo asume una pieza (flujo normal); no
+        // tiene sentido ofrecerla a medio "cantidad*código" sin producto aún.
+        setError(`No se encontró "${code}" en el catálogo.`);
         return;
       }
       setAltaBarcode(code);
@@ -330,7 +392,34 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     setStep("pago");
   }
 
-  function confirmarCobro() {
+  // Foco por default al entrar al paso "pago" (Sprint 8): el primer botón de
+  // forma de pago recibe el foco real, para que flechas+Enter funcionen sin
+  // que el cajero tenga que tocar Tab primero.
+  useEffect(() => {
+    if (step === "pago") formaBtnRefs.current[0]?.focus();
+  }, [step]);
+
+  // Navegación por flechas en la rejilla 2x2 de forma de pago (Sprint 8,
+  // paridad Eleventa: "tecla o flechas+Enter"). Mueve el foco NATIVO al
+  // siguiente botón — Enter/Espacio ya disparan su onClick por comportamiento
+  // estándar de <button>, no hace falta código aparte para "confirmar".
+  function handleFormaKeyDown(e: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    const cols = 2;
+    let next = index;
+    if (e.key === "ArrowRight") next = (index + 1) % FORMAS.length;
+    else if (e.key === "ArrowLeft") next = (index - 1 + FORMAS.length) % FORMAS.length;
+    else if (e.key === "ArrowDown") next = (index + cols) % FORMAS.length;
+    else if (e.key === "ArrowUp") next = (index - cols + FORMAS.length) % FORMAS.length;
+    else return;
+    e.preventDefault();
+    formaBtnRefs.current[next]?.focus();
+  }
+
+  // imprimir (Sprint 8, F1/F2 al finalizar): true = cobra e imprime (default,
+  // botón "Confirmar cobro" y F1); false = cobra SIN disparar la impresión
+  // automática (F2) — el ticket sigue disponible para reimprimir a mano desde
+  // el paso siguiente, solo se salta el auto-print de este momento.
+  function confirmarCobro(imprimir: boolean = true) {
     if (!pagoForma || !puedeConfirmar) return;
     setError(null);
     const forma = pagoForma;
@@ -402,7 +491,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         saldoNuevo: saldoNuevoTicket,
       });
       setUltimoTicket(nuevoTicket);
-      if (agenteConectado) dispararImpresion(nuevoTicket);
+      if (imprimir && agenteConectado) dispararImpresion(nuevoTicket);
       if (clienteIdParaSaldo && creditoParteParaSaldo > 0) ajustarSaldoLocal(clienteIdParaSaldo, creditoParteParaSaldo);
       setStep("ticket");
     }
@@ -434,7 +523,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           saldoNuevo: saldoNuevoTicket,
         });
         setUltimoTicket(nuevoTicket);
-        if (agenteConectado) dispararImpresion(nuevoTicket);
+        if (imprimir && agenteConectado) dispararImpresion(nuevoTicket);
         if (clienteIdParaSaldo && creditoParteParaSaldo > 0) ajustarSaldoLocal(clienteIdParaSaldo, creditoParteParaSaldo);
         setStep("ticket");
       } catch (e) {
@@ -466,6 +555,48 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     setStep("carrito");
     inputRef.current?.focus();
   }
+
+  // ---- teclado global (Sprint 8, paridad Eleventa §9.1) ----------------------
+  // Solo teclas F (y ESC) — nunca letras/números — así "una F actúa siempre"
+  // sin robarle tecleo a los inputs (código, recibido, búsqueda de cliente):
+  // ninguna F ni ESC insertan texto, así que interceptarlas en window nunca
+  // rompe lo que el cajero esté escribiendo, sin importar qué tenga el foco.
+  //
+  // F12 = "Cobrar" en Eleventa, pero Chrome/Firefox lo interceptan para abrir
+  // DevTools ANTES de que la página pueda hacer nada útil con preventDefault
+  // (no es un "default action" del DOM, es un atajo del navegador en sí) — se
+  // probó en Chrome real y, en efecto, abre DevTools sin importar el handler.
+  // Mnemónico confiable elegido en su lugar: F8 (libre en Chrome/Firefox, sin
+  // choque con nuestro propio mapa de teclas). Jesús: si prefieres otra tecla
+  // para "Cobrar", es un cambio de una línea.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (step === "pago") {
+        if (e.key === "F1") { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(true); return; }
+        if (e.key === "F2") { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(false); return; }
+        if (e.key === "Escape") { e.preventDefault(); setStep("carrito"); return; }
+        return;
+      }
+
+      if (step === "carrito" && !altaBarcode) {
+        if (e.key === "F8" || e.key === "F12") {
+          e.preventDefault();
+          if (carrito.length > 0) irACobrar();
+          return;
+        }
+        if (e.key === "F2") { e.preventDefault(); router.push("/clientes"); return; }
+        if (e.key === "F3") { e.preventDefault(); router.push("/catalogo"); return; }
+        if (e.key === "F1") { e.preventDefault(); return; } // ya estamos en Cobro — no-op a propósito
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // confirmarCobro/irACobrar no están memoizadas (se redefinen en cada
+    // render cerrando sobre el estado actual) — se incluyen a propósito para
+    // que el listener SIEMPRE se re-suscriba con la versión fresca; omitirlas
+    // dejaría un cierre viejo (ej. recibidoStr desactualizado) atendiendo F1/F2.
+  }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, router, confirmarCobro, irACobrar]);
 
   return (
     <>
@@ -534,7 +665,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() => agregarProducto(p)}
+                      onClick={() => intentarAgregarConCantidad(p, cantidadTecleada, conMultiplicador)}
                       className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent"
                     >
                       <span className="flex flex-col">
@@ -732,13 +863,16 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                {FORMAS.map(({ value, label, icon: Icon }) => (
+                {FORMAS.map(({ value, label, icon: Icon }, i) => (
                   <button
                     key={value}
+                    ref={(el) => { formaBtnRefs.current[i] = el; }}
                     type="button"
                     onClick={() => setPagoForma(value)}
+                    onKeyDown={(e) => handleFormaKeyDown(e, i)}
                     className={cn(
                       "flex h-16 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors",
+                      "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
                       pagoForma === value
                         ? "border-primary bg-accent text-foreground"
                         : "border-border text-muted-foreground hover:bg-accent",
@@ -917,7 +1051,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               {error && <ErrorBanner>{error}</ErrorBanner>}
 
               <Button
-                onClick={confirmarCobro}
+                onClick={() => confirmarCobro(true)}
                 disabled={!puedeConfirmar || pending}
                 className="h-12 w-full gap-2 text-base"
               >
