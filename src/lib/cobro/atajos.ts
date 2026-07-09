@@ -9,25 +9,37 @@
 // standalone, no en pestaña de navegador) que Chrome se los queda para
 // Ayuda/Buscar antes de que lleguen a esta app — ni con preventDefault se
 // recuperan, no es un "default action" del DOM sino un atajo de la ventana.
-// F2/F4/F7/F8/F9 sí llegan limpios (verificado); F12 también (ver el
-// comentario junto al listener en cobro-client.tsx). Que la tecla LLEGUE no
-// implica que la acción de HOY sea la definitiva — ver el mapa objetivo de
-// abajo para las colisiones ya identificadas con Eleventa.
+// F2/F8/F9 sí llegan limpios (verificado); F12 también (ver el comentario
+// junto al listener en cobro-client.tsx). Que la tecla LLEGUE no implica que
+// la acción de HOY sea la definitiva — ver el mapa objetivo de abajo para
+// las colisiones ya identificadas con Eleventa.
+//
+// F4 (Catálogo) y F7 (Clientes) YA NO son atajos de teclado (corrección de
+// accesibilidad, decisión de Jesús): la navegación entre secciones va por
+// Tab, estándar WAI-ARIA — Tab entre elementos que enlazan PÁGINAS, flechas
+// solo DENTRO de un widget (rejilla de forma de pago, carrito, dropdowns).
+// Mezclar F-keys de navegación global con eso confunde el modelo de foco. La
+// nav (`app-shell.tsx`) ya son `<Link>` reales: alcanzables por Tab en orden
+// izquierda→derecha, Enter/Espacio activan, foco visible por las mismas
+// clases `focus-visible` que ya trae `buttonVariants`. Quedan libres para
+// Eleventa (ver mapa de abajo).
 //
 // ============================================================================
 // MAPA OBJETIVO ELEVENTA (roadmap — ninguna de estas F-keys dispara nada TODAVÍA
 // salvo F12). Consultar ANTES de asignar una F-key nueva en un sprint futuro,
 // para no volver a pisar algo nuestro sin querer (como pasó con F9/cancelarVenta,
-// ver abajo). "Estado" es si ya se probó que la tecla llega limpia hasta esta
-// app en la PWA INSTALADA (no en pestaña de dev) — F1/F3 nunca lo harán.
+// y con F4/F7 de navegación, ver abajo). "Estado" es si ya se probó que la
+// tecla llega limpia hasta esta app en la PWA INSTALADA (no en pestaña de
+// dev) — F1/F3 nunca lo harán.
 //
 //   Tecla │ Acción en Eleventa      │ Sprint │ Estado
 //   ──────┼─────────────────────────┼────────┼───────────────────────────────
 //   F1    │ Ir a Ventas             │ —      │ Bloqueada por el navegador (confirmado)
 //   F3    │ Productos (catálogo)    │ —      │ Bloqueada por el navegador (confirmado)
+//   F4    │ Inventario              │ —      │ Libre (recién liberada) — sin probar;
+//         │                         │        │   hoy el inventario vive en /catalogo
 //   F6    │ Pendiente / apartado    │ S11    │ Sin probar (nunca asignada aquí)
-//   F7    │ Entradas                │ S12    │ Sin probar la acción nueva —
-//         │                         │        │   hoy F7 = Clientes, a reconciliar
+//   F7    │ Entradas                │ S12    │ Libre (recién liberada) — sin probar
 //   F8    │ Salidas                 │ S12    │ Sin probar la acción nueva —
 //         │                         │        │   hoy F8 = Cobrar (respaldo), a reconciliar
 //   F9    │ Verificador de precios  │ S13    │ Libre (recién liberada, ver abajo)
@@ -54,10 +66,12 @@ export interface Atajo {
 
 export const ATAJOS_COBRO = {
   // ---- navegación ------------------------------------------------------------
-  catalogo: { tecla: "F4", label: "F4", descripcion: "Ir a Catálogo", contexto: "navegacion" },
-  // ⚠️ A RECONCILIAR EN S11/S12: Eleventa usa F7 para "Entradas" (S12) — ver
-  // el mapa objetivo arriba. Se queda en Clientes hasta que Jesús decida.
-  clientes: { tecla: "F7", label: "F7", descripcion: "Ir a Clientes", contexto: "navegacion" },
+  // Catálogo y Clientes YA NO tienen F-key (corrección de accesibilidad,
+  // decisión de Jesús): la nav entre secciones es por Tab (WAI-ARIA estándar
+  // — Tab entre páginas, flechas solo dentro de un widget), no por atajo
+  // global. Los `<Link>` de `app-shell.tsx` ya son alcanzables por Tab en
+  // orden lógico, con foco visible y Enter/Espacio nativos — no necesitan
+  // vivir aquí. F4/F7 quedan libres para Eleventa (ver el mapa objetivo arriba).
   ayuda: { tecla: "?", label: "?", descripcion: "Mostrar esta ayuda de atajos", contexto: "navegacion" },
   // ---- cobro -------------------------------------------------------------------
   cobrar: { tecla: "F12", label: "F12", descripcion: "Cobrar — pasar del ticket al pago", contexto: "cobro" },

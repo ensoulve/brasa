@@ -12,7 +12,6 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ScanLine, Search, Plus, Minus, X, Banknote, CreditCard,
   ArrowLeftRight, Check, ArrowLeft, Printer, MessageSquare, NotebookPen, UserRound,
@@ -112,7 +111,6 @@ interface Props {
 }
 
 export function CobroClient({ productosIniciales, clientesIniciales, negocio, cajero }: Props) {
-  const router = useRouter();
   const [productos, setProductos]   = useState(productosIniciales);
   const [clientes, setClientes]     = useState(clientesIniciales);
   const [carrito, setCarrito]       = useState<CarritoLinea[]>([]);
@@ -752,13 +750,19 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // llega limpio en la PWA instalada (confirmado — es la tecla real de
   // producción, memoria muscular de Eleventa); F8 queda de respaldo/
   // depuración para cuando se prueba en una pestaña normal, donde F12 sigue
-  // abriendo DevTools. F2/F4/F7 también confirmados libres.
+  // abriendo DevTools. F2 también confirmado libre.
+  //
+  // F4 (Catálogo) y F7 (Clientes) YA NO son atajos globales (corrección de
+  // accesibilidad, decisión de Jesús): la navegación entre secciones va por
+  // Tab (WAI-ARIA — Tab entre páginas, flechas solo dentro de un widget), con
+  // los <Link> de app-shell.tsx. Quedan libres para Eleventa (ver el mapa
+  // objetivo en src/lib/cobro/atajos.ts).
   //
   // Mapa final (ver también src/lib/cobro/atajos.ts, fuente única de verdad
   // de tecla + hint visible, para las de aquí abajo):
   //   Global  → "?" Ayuda de atajos (solo si el foco no está en un campo de
   //             texto — "?" SÍ inserta carácter, a diferencia de las F-keys)
-  //   Carrito → F12/F8 Cobrar · F4 Catálogo · F7 Clientes
+  //   Carrito → F12/F8 Cobrar
   //   Pago    → Enter Cobrar e imprimir · F2 Cobrar sin imprimir · Esc Cancelar
   //
   // "Cancelar venta" (corrección 8-jul) YA NO pasa por aquí: Eleventa la
@@ -818,8 +822,6 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           if (carrito.length > 0) irACobrar();
           return;
         }
-        if (e.key === ATAJOS_COBRO.catalogo.tecla) { e.preventDefault(); router.push("/catalogo"); return; }
-        if (e.key === ATAJOS_COBRO.clientes.tecla) { e.preventDefault(); router.push("/clientes"); return; }
       }
     }
 
@@ -830,7 +832,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     // que el listener SIEMPRE se re-suscriba con la versión fresca; omitirlas
     // dejaría un cierre viejo (ej. recibidoStr desactualizado) atendiendo
     // Enter/F2.
-  }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, ayudaAbierta, router, confirmarCobro, irACobrar]);
+  }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, ayudaAbierta, confirmarCobro, irACobrar]);
 
   return (
     <>
