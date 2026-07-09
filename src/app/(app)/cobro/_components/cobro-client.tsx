@@ -12,7 +12,6 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ScanLine, Search, Plus, Minus, X, Banknote, CreditCard,
   ArrowLeftRight, Check, ArrowLeft, Printer, MessageSquare, NotebookPen, UserRound,
@@ -32,6 +31,7 @@ import { construirTicket, type LineaTicket, type PagoTicket, type TicketVenta } 
 import { useAgenteImpresion } from "@/lib/impresion/use-agente-impresion";
 import { AgregarForm } from "../../catalogo/_components/agregar-form";
 import { AgenteImpresionIndicador } from "./agente-impresion-indicador";
+import { AyudaAtajos } from "./ayuda-atajos";
 import { ReciboTermico } from "./recibo-termico";
 import { KeyHint } from "@/components/ui/key-hint";
 import { ATAJOS_COBRO } from "@/lib/cobro/atajos";
@@ -64,6 +64,16 @@ function parseCantidadCodigo(raw: string): { cantidad: number; codigo: string; c
   const m = texto.match(CANTIDAD_CODIGO_RE);
   if (!m) return { cantidad: 1, codigo: texto, conMultiplicador: false };
   return { cantidad: parseInt(m[1], 10), codigo: m[2].trim(), conMultiplicador: true };
+}
+
+// A diferencia de las F-keys/Enter/Esc (nunca insertan texto), "?" SÍ es un
+// carácter imprimible — el listener global de abajo solo la trata como
+// atajo de ayuda cuando el foco NO está en un campo de texto (si no, un
+// cajero buscando "¿tiene salsa?" abriría el modal a medio tecleo).
+function estaEnCampoDeTexto(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
 interface CarritoLinea {
@@ -101,14 +111,22 @@ interface Props {
 }
 
 export function CobroClient({ productosIniciales, clientesIniciales, negocio, cajero }: Props) {
-  const router = useRouter();
   const [productos, setProductos]   = useState(productosIniciales);
   const [clientes, setClientes]     = useState(clientesIniciales);
   const [carrito, setCarrito]       = useState<CarritoLinea[]>([]);
   const [query, setQuery]           = useState("");
+  // Dropdown de sugerencias por teclado (Sprint 8 cierre): índice resaltado
+  // (↑/↓ lo mueven, Enter agrega ese) y "cerradas" para que Esc oculte la
+  // lista SIN borrar lo tecleado (distinto de vaciar `query`).
+  const [resaltado, setResaltado]   = useState(0);
+  const [sugerenciasCerradas, setSugerenciasCerradas] = useState(false);
   const [buscandoCodigo, setBuscandoCodigo] = useState(false);
   const [altaBarcode, setAltaBarcode]       = useState<string | null>(null);
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
+  // Overlay de ayuda de atajos ("?", auditoría 8-jul) — único modal de
+  // verdad de la pantalla; mientras está abierto, el listener global de
+  // abajo se calla por completo y le cede el teclado (ver AyudaAtajos).
+  const [ayudaAbierta, setAyudaAbierta] = useState(false);
 
   const [step, setStep]             = useState<Step>("carrito");
   const [pagoForma, setPagoForma]   = useState<FormaPagoCobro | null>(null);
@@ -121,6 +139,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   const [clienteQuery, setClienteQuery] = useState("");
   const [abonoAhoraStr, setAbonoAhoraStr] = useState(""); // pago mixto: parte en efectivo
   const [confirmarSobregiro, setConfirmarSobregiro] = useState(false);
+  // Mismo patrón de dropdown por teclado que el buscador de producto (Sprint 8 cierre).
+  const [clienteResaltado, setClienteResaltado] = useState(0);
+  const [clienteListaCerrada, setClienteListaCerrada] = useState(false);
 
   // El detalle de líneas para el ticket sale del propio `carrito` (no se
   // limpia hasta "Nueva venta"), así que aquí solo guardamos lo que cambia.
@@ -157,6 +178,21 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // nativo del <button> y el anillo de foco es el mismo que usa el resto del
   // sistema de diseño, sin reinventar accesibilidad a mano.
   const formaBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Dropdown de producto/cliente (Sprint 8 cierre): para hacer scrollIntoView
+  // del renglón resaltado cuando la lista no cabe entera.
+  const sugerenciaRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const clienteRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Carrito por teclado (Sprint 8 cierre): foco nativo real por renglón
+  // (mismo patrón de roving focus que formaBtnRefs) + ref al input de kg de
+  // los renglones "por peso" (Enter en el renglón lo enfoca para teclear).
+  const carritoRowRefs = useRef<(HTMLLIElement | null)[]>([]);
+  const pesoInputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  // A qué renglón devolver el foco tras borrar uno con Supr/"−" (el nodo
+  // borrado desaparece del DOM, no hay a quién refocar hasta el próximo
+  // render). Es un ref, no estado: escribirlo no dispara re-render, así que
+  // limpiarlo en el efecto de abajo no cae en la regla "no llames setState
+  // dentro de un efecto" (react-hooks/set-state-in-effect).
+  const focoPendienteRef = useRef<number | null>(null);
 
   function dispararImpresion(ticketAImprimir: TicketVenta) {
     setReciboActual(ticketAImprimir);
@@ -202,6 +238,27 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
   const { cantidad: cantidadTecleada, conMultiplicador } = parseCantidadCodigo(query);
 
+  // Visibilidad del dropdown de sugerencias (Sprint 8 cierre): separado de
+  // "hay resultados" porque Esc lo cierra sin tocar `query` — reabre solo al
+  // volver a teclear (ver onChange del input de escaneo).
+  const dropdownVisible = query.trim() !== "" && resultados.length > 0 && !sugerenciasCerradas;
+
+  useEffect(() => {
+    sugerenciaRefs.current[resaltado]?.scrollIntoView({ block: "nearest" });
+  }, [resaltado]);
+
+  // Carrito por teclado (Sprint 8 cierre): re-enfoca tras borrar un renglón
+  // con Supr/"−" — corre en cada cambio de `carrito` pero es no-op salvo que
+  // handleCarritoKeyDown haya marcado un destino; para las demás mutaciones
+  // (agregar, +, cambiar cantidad) el ref sigue en null y el efecto no hace nada.
+  useEffect(() => {
+    if (focoPendienteRef.current == null) return;
+    const idx = focoPendienteRef.current;
+    focoPendienteRef.current = null;
+    const destino = idx >= 0 ? carritoRowRefs.current[idx] : null;
+    (destino ?? inputRef.current)?.focus();
+  }, [carrito]);
+
   const clientesFiltrados = useMemo(() => {
     const q = clienteQuery.trim().toLowerCase();
     if (!q) return clientes.slice(0, 8);
@@ -213,6 +270,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       )
       .slice(0, 8);
   }, [clientes, clienteQuery]);
+
+  useEffect(() => {
+    clienteRefs.current[clienteResaltado]?.scrollIntoView({ block: "nearest" });
+  }, [clienteResaltado]);
 
   const totalCentavos = useMemo(
     () => carrito.reduce((acc, l) => acc + (l.producto.precio ?? 0) * l.cantidad, 0),
@@ -297,6 +358,87 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     setCarrito((prev) => prev.filter((l) => l.producto.id !== productoId));
   }
 
+  // Carrito por teclado (Sprint 8 cierre, paridad Eleventa "DEL Borrar
+  // Art."): ↑/↓ mueven el foco nativo entre renglones (↑ en el primero
+  // regresa al buscador), +/− ajustan cantidad en piezas (no aplica a
+  // "peso" — su cantidad son kg, no piezas enteras; ahí Enter enfoca el
+  // input de kg para teclear el valor). Supr borra el renglón completo.
+  function handleCarritoKeyDown(e: React.KeyboardEvent<HTMLLIElement>, index: number, linea: CarritoLinea) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (index < carrito.length - 1) carritoRowRefs.current[index + 1]?.focus();
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (index === 0) inputRef.current?.focus();
+      else carritoRowRefs.current[index - 1]?.focus();
+      return;
+    }
+    if (e.key === "Delete") {
+      e.preventDefault();
+      focoPendienteRef.current = carrito.length > 1 ? Math.min(index, carrito.length - 2) : -1;
+      eliminarLinea(linea.producto.id);
+      return;
+    }
+    if (linea.producto.vendido_por !== "peso") {
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        cambiarCantidad(linea.producto.id, 1);
+        return;
+      }
+      if (e.key === "-") {
+        e.preventDefault();
+        // Igual que el botón "−" con mouse: bajar de 1 pieza borra el
+        // renglón — hay que devolver el foco igual que con Supr.
+        if (linea.cantidad <= 1) {
+          focoPendienteRef.current = carrito.length > 1 ? Math.min(index, carrito.length - 2) : -1;
+        }
+        cambiarCantidad(linea.producto.id, -1);
+        return;
+      }
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      pesoInputRefs.current[index]?.focus();
+    }
+  }
+
+  // Buscador de cliente por teclado (Sprint 8 cierre) — mismo patrón que el
+  // dropdown de producto. stopPropagation en Enter/Escape/flechas porque
+  // este input vive dentro del paso "pago": sin cortar la burbuja, el
+  // listener global de window también vería la tecla (Enter dispararía
+  // confirmarCobro, Escape cancelaría todo el pago) además de esta acción
+  // local — dos efectos por un solo tecleo.
+  function handleClienteKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (clienteListaCerrada) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (clientesFiltrados.length > 0) setClienteResaltado((i) => (i + 1) % clientesFiltrados.length);
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (clientesFiltrados.length > 0) setClienteResaltado((i) => (i - 1 + clientesFiltrados.length) % clientesFiltrados.length);
+      return;
+    }
+    if (e.key === "Enter" && clientesFiltrados.length > 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      const elegido = clientesFiltrados[Math.min(clienteResaltado, clientesFiltrados.length - 1)];
+      setClienteSel(elegido);
+      setClienteQuery("");
+      setConfirmarSobregiro(false);
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setClienteListaCerrada(true);
+    }
+  }
+
   function cancelarVenta() {
     if (!confirmarCancelar) {
       setConfirmarCancelar(true);
@@ -329,7 +471,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
     const esBarcode = esCodigoBarras(code);
     if (!esBarcode && resultados.length > 0) {
-      intentarAgregarConCantidad(resultados[0], cantidad, conMultiplicador);
+      // Respeta el renglón resaltado por ↑/↓ (default 0 = el primero, mismo
+      // comportamiento de siempre si el cajero no tocó las flechas).
+      const elegido = resultados[Math.min(resaltado, resultados.length - 1)] ?? resultados[0];
+      intentarAgregarConCantidad(elegido, cantidad, conMultiplicador);
       return;
     }
 
@@ -355,7 +500,34 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     setError(`No se encontró "${code}" en el catálogo.`);
   }
 
+  // Flechas/Enter/Esc en el dropdown de sugerencias (Sprint 8 cierre,
+  // paridad Eleventa: hoy solo funcionaba con mouse). Enter sigue yendo por
+  // handleSubmitScan (ya sabe agregar el renglón resaltado, ver arriba) para
+  // no duplicar la lógica de "cantidad*código" / código exacto / alta rápida.
   function handleScanKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (dropdownVisible) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setResaltado((i) => (i + 1) % resultados.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setResaltado((i) => (i - 1 + resultados.length) % resultados.length);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSugerenciasCerradas(true);
+        return;
+      }
+    } else if (e.key === "ArrowDown" && !query.trim() && carrito.length > 0) {
+      // Buscador vacío + sin sugerencias que navegar: ↓ entra al carrito
+      // (Sprint 8 cierre, carrito operable por teclado).
+      e.preventDefault();
+      carritoRowRefs.current[0]?.focus();
+      return;
+    }
     if (e.key === "Enter") {
       e.preventDefault();
       handleSubmitScan();
@@ -391,6 +563,8 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     setClienteQuery("");
     setAbonoAhoraStr("");
     setConfirmarSobregiro(false);
+    setClienteResaltado(0);
+    setClienteListaCerrada(false);
     setStep("pago");
   }
 
@@ -551,9 +725,13 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     setClienteQuery("");
     setAbonoAhoraStr("");
     setConfirmarSobregiro(false);
+    setClienteResaltado(0);
+    setClienteListaCerrada(false);
     setTelefono("");
     setError(null);
     setConfirmarCancelar(false);
+    setResaltado(0);
+    setSugerenciasCerradas(false);
     setStep("carrito");
     inputRef.current?.focus();
   }
@@ -572,13 +750,44 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // llega limpio en la PWA instalada (confirmado — es la tecla real de
   // producción, memoria muscular de Eleventa); F8 queda de respaldo/
   // depuración para cuando se prueba en una pestaña normal, donde F12 sigue
-  // abriendo DevTools. F2/F4/F7 también confirmados libres.
+  // abriendo DevTools. F2 también confirmado libre.
+  //
+  // F4 (Catálogo) y F7 (Clientes) YA NO son atajos globales (corrección de
+  // accesibilidad, decisión de Jesús): la navegación entre secciones va por
+  // Tab (WAI-ARIA — Tab entre páginas, flechas solo dentro de un widget), con
+  // los <Link> de app-shell.tsx. Quedan libres para Eleventa (ver el mapa
+  // objetivo en src/lib/cobro/atajos.ts).
   //
   // Mapa final (ver también src/lib/cobro/atajos.ts, fuente única de verdad
-  // de tecla + hint visible):
-  //   Carrito → F12/F8 Cobrar · F4 Catálogo · F7 Clientes
+  // de tecla + hint visible, para las de aquí abajo):
+  //   Global  → "?" Ayuda de atajos (solo si el foco no está en un campo de
+  //             texto — "?" SÍ inserta carácter, a diferencia de las F-keys)
+  //   Carrito → F12/F8 Cobrar
   //   Pago    → Enter Cobrar e imprimir · F2 Cobrar sin imprimir · Esc Cancelar
   //
+  // "Cancelar venta" (corrección 8-jul) YA NO pasa por aquí: Eleventa la
+  // resuelve con un botón ("Eliminar"), sin tecla — F9 quedaba pisando el
+  // Verificador de precios que llega en S13 (ver src/lib/cobro/atajos.ts). El
+  // botón sigue siendo un <button> normal, enfocable por Tab y operable con
+  // Enter/Espacio nativos; solo dejó de tener una F-key dedicada.
+  //
+  // El resto de la operación por teclado (Sprint 8 cierre) NO pasa por este
+  // listener de window — vive en el onKeyDown del elemento dueño de cada
+  // widget, mismo patrón que ya usaba handleFormaKeyDown para la rejilla de
+  // forma de pago (flechas de navegación no son un atajo global, son
+  // comportamiento local de un control):
+  //   Dropdown de producto/cliente → ↑/↓ mover resaltado · Enter elegir ·
+  //     Esc cierra la lista SIN borrar lo tecleado (distinto de vaciar el
+  //     campo). El buscador de cliente hace stopPropagation en estas teclas
+  //     porque vive dentro del paso "pago" — sin cortar la burbuja, Enter/Esc
+  //     también dispararían el atajo global de arriba (cobrar/cancelar) además
+  //     de la acción local, dos efectos por un solo tecleo.
+  //   Carrito (renglones) → ↑/↓ mueven el foco nativo entre renglones (↑ en
+  //     el primero regresa al buscador; ↓ desde el buscador vacío entra al
+  //     carrito) · +/− ajustan cantidad en piezas · Supr borra el renglón
+  //     (paridad Eleventa "DEL Borrar Art."). En renglones "por peso" no hay
+  //     +/− (su cantidad son kg, no piezas enteras) — ahí Enter enfoca el
+  //     input de kg para teclear el valor directo.
   // Enter se maneja SOLO aquí (no en el onEnter del MoneyInput de "recibido")
   // porque ese input no hace stopPropagation — el keydown también burbujea a
   // window, y manejarlo en los dos lados dispararía confirmarCobro() dos
@@ -587,6 +796,19 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // para efectivo).
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      // El modal de ayuda atrapa su propio teclado (foco atrapado real, ver
+      // AyudaAtajos) — mientras está abierto, ningún atajo de aquí actúa.
+      if (ayudaAbierta) return;
+
+      if (
+        !estaEnCampoDeTexto(e.target) &&
+        (e.key === ATAJOS_COBRO.ayuda.tecla || (e.shiftKey && e.key === "/"))
+      ) {
+        e.preventDefault();
+        setAyudaAbierta(true);
+        return;
+      }
+
       if (step === "pago") {
         if (e.key === ATAJOS_COBRO.cobrarEImprimir.tecla) { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(true); return; }
         if (e.key === ATAJOS_COBRO.cobrarSinImprimir.tecla) { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(false); return; }
@@ -595,13 +817,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       }
 
       if (step === "carrito" && !altaBarcode) {
-        if (e.key === "F8" || e.key === ATAJOS_COBRO.cobrar.tecla) {
+        if (e.key === ATAJOS_COBRO.cobrarRespaldo.tecla || e.key === ATAJOS_COBRO.cobrar.tecla) {
           e.preventDefault();
           if (carrito.length > 0) irACobrar();
           return;
         }
-        if (e.key === ATAJOS_COBRO.catalogo.tecla) { e.preventDefault(); router.push("/catalogo"); return; }
-        if (e.key === ATAJOS_COBRO.clientes.tecla) { e.preventDefault(); router.push("/clientes"); return; }
       }
     }
 
@@ -610,8 +830,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     // confirmarCobro/irACobrar no están memoizadas (se redefinen en cada
     // render cerrando sobre el estado actual) — se incluyen a propósito para
     // que el listener SIEMPRE se re-suscriba con la versión fresca; omitirlas
-    // dejaría un cierre viejo (ej. recibidoStr desactualizado) atendiendo Enter/F2.
-  }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, router, confirmarCobro, irACobrar]);
+    // dejaría un cierre viejo (ej. recibidoStr desactualizado) atendiendo
+    // Enter/F2.
+  }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, ayudaAbierta, confirmarCobro, irACobrar]);
 
   return (
     <>
@@ -622,6 +843,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       `}</style>
 
       <ReciboTermico ticket={reciboActual} />
+      <AyudaAtajos abierto={ayudaAbierta} onClose={() => setAyudaAbierta(false)} />
 
       <div className="cobro-grid flex flex-col gap-4">
         {/* ---- Ticket / carrito ---- */}
@@ -636,6 +858,17 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 conectado={agenteConectado}
                 onProbar={() => probarConexionAgente()}
               />
+              {/* Hint discreto de la ayuda de atajos (auditoría 8-jul) —
+                  también clicable, "aditivo no sustituto" aplica igual al
+                  propio hint: el mouse/táctil abre lo mismo que "?". */}
+              <button
+                type="button"
+                onClick={() => setAyudaAbierta(true)}
+                title="Atajos de teclado"
+                className="mono flex items-center gap-1 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <KeyHint>{ATAJOS_COBRO.ayuda.label}</KeyHint>ayuda
+              </button>
             </div>
           </div>
 
@@ -651,7 +884,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     autoFocus
                     placeholder="Escanea o busca por nombre, marca o código…"
                     value={query}
-                    onChange={(e) => setQuery(e.target.value)}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setResaltado(0);
+                      setSugerenciasCerradas(false);
+                    }}
                     onKeyDown={handleScanKeyDown}
                     className="h-11 pl-9 font-mono"
                     autoComplete="off"
@@ -674,14 +911,25 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 <p className="mono mt-1.5 text-[11px] text-muted-foreground">Buscando…</p>
               )}
 
-              {query.trim() && resultados.length > 0 && (
-                <div className="absolute inset-x-3 top-[3.25rem] z-10 max-h-64 overflow-y-auto rounded-lg border border-border bg-popover shadow-md">
-                  {resultados.map((p) => (
+              {dropdownVisible && (
+                <div
+                  role="listbox"
+                  aria-label="Sugerencias de producto"
+                  className="absolute inset-x-3 top-[3.25rem] z-10 max-h-64 overflow-y-auto rounded-lg border border-border bg-popover shadow-md"
+                >
+                  {resultados.map((p, i) => (
                     <button
                       key={p.id}
+                      ref={(el) => { sugerenciaRefs.current[i] = el; }}
                       type="button"
+                      role="option"
+                      aria-selected={i === resaltado}
+                      onMouseEnter={() => setResaltado(i)}
                       onClick={() => intentarAgregarConCantidad(p, cantidadTecleada, conMultiplicador)}
-                      className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent"
+                      className={cn(
+                        "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors",
+                        i === resaltado ? "bg-accent" : "hover:bg-accent",
+                      )}
                     >
                       <span className="flex flex-col">
                         <span className="font-medium">{p.nombre}</span>
@@ -695,6 +943,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       </span>
                     </button>
                   ))}
+                  <div className="flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[10px] text-muted-foreground">
+                    <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaMover.label}</KeyHint>mover</span>
+                    <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaElegir.label}</KeyHint>agregar</span>
+                    <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaCerrar.label}</KeyHint>cerrar</span>
+                  </div>
                 </div>
               )}
             </div>
@@ -704,7 +957,14 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
             <div className="p-3">
               <AgregarForm
                 barcodeInicial={altaBarcode}
-                onClose={() => setAltaBarcode(null)}
+                onClose={() => {
+                  setAltaBarcode(null);
+                  // El "disparador" real es el buscador (el alta se abre solo
+                  // tras un código no encontrado, no por un botón) — foco
+                  // vuelve ahí al cerrar, mismo criterio de accesibilidad que
+                  // el resto de paneles de esta sesión (huecos de teclado).
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }}
                 onCreado={(producto) => {
                   setProductos((prev) => [...prev, producto]);
                   setAltaBarcode(null);
@@ -726,8 +986,14 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
             </div>
           ) : (
             <ul className="flex-1 divide-y divide-border overflow-y-auto">
-              {carrito.map((l) => (
-                <li key={l.producto.id} className="flex items-center gap-3 px-4 py-3">
+              {carrito.map((l, i) => (
+                <li
+                  key={l.producto.id}
+                  ref={(el) => { carritoRowRefs.current[i] = el; }}
+                  tabIndex={step === "carrito" ? 0 : -1}
+                  onKeyDown={step === "carrito" ? (e) => handleCarritoKeyDown(e, i, l) : undefined}
+                  className="flex items-center gap-3 px-4 py-3 outline-none focus-visible:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+                >
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">
                       {l.producto.nombre}
@@ -768,6 +1034,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                         ) : (
                           <div className="flex items-center gap-1">
                             <Input
+                              ref={(el) => { pesoInputRefs.current[i] = el; }}
                               type="text"
                               inputMode="decimal"
                               value={l.cantidadStr}
@@ -807,6 +1074,14 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               ))}
             </ul>
           )}
+
+          {step === "carrito" && carrito.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2 mono text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoMover.label}</KeyHint>renglón</span>
+              <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoCantidad.label}</KeyHint>cantidad</span>
+              <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoBorrar.label}</KeyHint>borrar</span>
+            </div>
+          )}
         </section>
 
         {/* ---- Panel lateral: totales / pago / ticket confirmado ---- */}
@@ -832,11 +1107,15 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               </Button>
 
               {carrito.length > 0 && (
+                // Sin tecla dedicada a propósito (corrección 8-jul: Eleventa
+                // cancela con el botón "Eliminar", sin atajo) — botón nativo,
+                // enfocable por Tab, Enter/Espacio ya lo activan solos. La
+                // confirmación de dos toques (mouse/táctil/teclado) sigue igual.
                 <button
                   type="button"
                   onClick={cancelarVenta}
                   className={cn(
-                    "h-11 rounded-md border text-sm transition-colors",
+                    "flex h-11 items-center justify-center gap-2 rounded-md border text-sm transition-colors",
                     confirmarCancelar
                       ? "border-destructive/40 bg-destructive/10 text-destructive"
                       : "border-border text-muted-foreground hover:bg-accent",
@@ -960,7 +1239,12 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                         </div>
                         <button
                           type="button"
-                          onClick={() => { setClienteSel(null); setConfirmarSobregiro(false); }}
+                          onClick={() => {
+                            setClienteSel(null);
+                            setConfirmarSobregiro(false);
+                            setClienteResaltado(0);
+                            setClienteListaCerrada(false);
+                          }}
                           className="mono shrink-0 text-[11px] text-primary hover:underline"
                         >
                           Cambiar
@@ -984,32 +1268,53 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                         type="text"
                         placeholder="Buscar cliente por nombre o teléfono…"
                         value={clienteQuery}
-                        onChange={(e) => setClienteQuery(e.target.value)}
+                        onChange={(e) => {
+                          setClienteQuery(e.target.value);
+                          setClienteResaltado(0);
+                          setClienteListaCerrada(false);
+                        }}
+                        onKeyDown={handleClienteKeyDown}
                         className="h-11 pl-9"
                         autoFocus
                       />
-                      <div className="mt-1 max-h-52 overflow-y-auto rounded-lg border border-border bg-popover">
-                        {clientesFiltrados.length === 0 ? (
-                          <p className="px-3 py-2.5 text-xs text-muted-foreground">Sin coincidencias.</p>
-                        ) : (
-                          clientesFiltrados.map((c) => (
-                            <button
-                              key={c.cliente_id}
-                              type="button"
-                              onClick={() => { setClienteSel(c); setClienteQuery(""); setConfirmarSobregiro(false); }}
-                              className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent"
-                            >
-                              <span className="flex min-w-0 flex-col">
-                                <span className="truncate font-medium">{c.nombre}</span>
-                                <span className="mono text-[11px] text-muted-foreground">
-                                  Saldo {formatPeso(c.saldo)}
-                                  {c.limite_credito != null ? ` · límite ${formatPeso(c.limite_credito)}` : ""}
-                                </span>
-                              </span>
-                            </button>
-                          ))
-                        )}
-                      </div>
+                      {!clienteListaCerrada && (
+                        <div role="listbox" aria-label="Sugerencias de cliente" className="mt-1 max-h-52 overflow-y-auto rounded-lg border border-border bg-popover">
+                          {clientesFiltrados.length === 0 ? (
+                            <p className="px-3 py-2.5 text-xs text-muted-foreground">Sin coincidencias.</p>
+                          ) : (
+                            <>
+                              {clientesFiltrados.map((c, i) => (
+                                <button
+                                  key={c.cliente_id}
+                                  ref={(el) => { clienteRefs.current[i] = el; }}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={i === clienteResaltado}
+                                  onMouseEnter={() => setClienteResaltado(i)}
+                                  onClick={() => { setClienteSel(c); setClienteQuery(""); setConfirmarSobregiro(false); }}
+                                  className={cn(
+                                    "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors",
+                                    i === clienteResaltado ? "bg-accent" : "hover:bg-accent",
+                                  )}
+                                >
+                                  <span className="flex min-w-0 flex-col">
+                                    <span className="truncate font-medium">{c.nombre}</span>
+                                    <span className="mono text-[11px] text-muted-foreground">
+                                      Saldo {formatPeso(c.saldo)}
+                                      {c.limite_credito != null ? ` · límite ${formatPeso(c.limite_credito)}` : ""}
+                                    </span>
+                                  </span>
+                                </button>
+                              ))}
+                              <div className="flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[10px] text-muted-foreground">
+                                <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaMover.label}</KeyHint>mover</span>
+                                <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaElegir.label}</KeyHint>elegir</span>
+                                <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaCerrar.label}</KeyHint>cerrar</span>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 

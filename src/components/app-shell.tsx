@@ -9,8 +9,6 @@ import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SyncIndicator } from "@/components/sync-indicator";
-import { KeyHint } from "@/components/ui/key-hint";
-import { ATAJOS_COBRO } from "@/lib/cobro/atajos";
 import { cerrarSesion } from "@/lib/auth/actions";
 import type { RolClave, Sesion } from "@/lib/types";
 
@@ -19,14 +17,20 @@ type NavItem = {
   label: string;
   icon: ComponentType<{ className?: string }>;
   rol?: RolClave;
-  atajo?: string; // solo se muestra en /cobro — ahí vive el listener global (ver cobro-client.tsx)
 };
 
+// Navegación entre secciones: solo Tab (WAI-ARIA estándar — Tab entre
+// elementos que enlazan páginas, flechas solo dentro de un widget), sin
+// F-keys (decisión de Jesús, corrección de accesibilidad — ver
+// src/lib/cobro/atajos.ts, que documenta F4/F7 como libres para Eleventa).
+// Los <Link> de abajo ya son alcanzables por Tab en orden izquierda→derecha,
+// con foco visible (mismas clases focus-visible de buttonVariants) y
+// Enter/Espacio nativos — no necesitan ningún atajo adicional.
 const NAV: NavItem[] = [
   { href: "/cobro",         label: "Cobro",         icon: ScanLine },
   { href: "/turno",         label: "Turno",         icon: Clock },
-  { href: "/catalogo",      label: "Catálogo",      icon: BookOpen, atajo: ATAJOS_COBRO.catalogo.label },
-  { href: "/clientes",      label: "Clientes",      icon: Users, atajo: ATAJOS_COBRO.clientes.label },
+  { href: "/catalogo",      label: "Catálogo",      icon: BookOpen },
+  { href: "/clientes",      label: "Clientes",      icon: Users },
   { href: "/proveedores",   label: "Proveedores",   icon: Truck },
   { href: "/panel",         label: "Panel",         icon: LayoutDashboard, rol: "dueno_admin" },
   { href: "/reportes",      label: "Reportes",      icon: BarChart3, rol: "dueno_admin" },
@@ -42,10 +46,6 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const items = NAV.filter((i) => !i.rol || sesion.roles.includes(i.rol));
-  // El listener de teclado de Catálogo/Clientes solo vive montado en
-  // /cobro (cobro-client.tsx) — mostrar su hint en otra pantalla prometería
-  // una tecla que ahí no dispara nada.
-  const enCobro = pathname === "/cobro" || pathname.startsWith("/cobro/");
   const rolPrincipal = sesion.roles.includes("dueno_admin") ? "Dueño / Admin" : "Cajero";
 
   return (
@@ -83,10 +83,7 @@ export function AppShell({
                   )}
                 >
                   <Icon className="size-4" />
-                  <span className="shell-nav-label inline-flex items-center gap-1.5">
-                    {item.label}
-                    {enCobro && item.atajo && <KeyHint>{item.atajo}</KeyHint>}
-                  </span>
+                  <span className="shell-nav-label">{item.label}</span>
                 </Link>
               );
             })}
