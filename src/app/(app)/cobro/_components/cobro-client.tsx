@@ -32,6 +32,7 @@ import { construirTicket, type LineaTicket, type PagoTicket, type TicketVenta } 
 import { useAgenteImpresion } from "@/lib/impresion/use-agente-impresion";
 import { AgregarForm } from "../../catalogo/_components/agregar-form";
 import { AgenteImpresionIndicador } from "./agente-impresion-indicador";
+import { AyudaAtajos } from "./ayuda-atajos";
 import { ReciboTermico } from "./recibo-termico";
 import { KeyHint } from "@/components/ui/key-hint";
 import { ATAJOS_COBRO } from "@/lib/cobro/atajos";
@@ -64,6 +65,16 @@ function parseCantidadCodigo(raw: string): { cantidad: number; codigo: string; c
   const m = texto.match(CANTIDAD_CODIGO_RE);
   if (!m) return { cantidad: 1, codigo: texto, conMultiplicador: false };
   return { cantidad: parseInt(m[1], 10), codigo: m[2].trim(), conMultiplicador: true };
+}
+
+// A diferencia de las F-keys/Enter/Esc (nunca insertan texto), "?" SÍ es un
+// carácter imprimible — el listener global de abajo solo la trata como
+// atajo de ayuda cuando el foco NO está en un campo de texto (si no, un
+// cajero buscando "¿tiene salsa?" abriría el modal a medio tecleo).
+function estaEnCampoDeTexto(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
 interface CarritoLinea {
@@ -114,6 +125,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   const [buscandoCodigo, setBuscandoCodigo] = useState(false);
   const [altaBarcode, setAltaBarcode]       = useState<string | null>(null);
   const [confirmarCancelar, setConfirmarCancelar] = useState(false);
+  // Overlay de ayuda de atajos ("?", auditoría 8-jul) — único modal de
+  // verdad de la pantalla; mientras está abierto, el listener global de
+  // abajo se calla por completo y le cede el teclado (ver AyudaAtajos).
+  const [ayudaAbierta, setAyudaAbierta] = useState(false);
 
   const [step, setStep]             = useState<Step>("carrito");
   const [pagoForma, setPagoForma]   = useState<FormaPagoCobro | null>(null);
@@ -741,6 +756,8 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   //
   // Mapa final (ver también src/lib/cobro/atajos.ts, fuente única de verdad
   // de tecla + hint visible, para las de aquí abajo):
+  //   Global  → "?" Ayuda de atajos (solo si el foco no está en un campo de
+  //             texto — "?" SÍ inserta carácter, a diferencia de las F-keys)
   //   Carrito → F12/F8 Cobrar · F4 Catálogo · F7 Clientes · F9 Cancelar venta
   //             (Esc aborta la confirmación armada de F9 sin vaciar el carrito)
   //   Pago    → Enter Cobrar e imprimir · F2 Cobrar sin imprimir · Esc Cancelar
@@ -770,6 +787,19 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // para efectivo).
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      // El modal de ayuda atrapa su propio teclado (foco atrapado real, ver
+      // AyudaAtajos) — mientras está abierto, ningún atajo de aquí actúa.
+      if (ayudaAbierta) return;
+
+      if (
+        !estaEnCampoDeTexto(e.target) &&
+        (e.key === ATAJOS_COBRO.ayuda.tecla || (e.shiftKey && e.key === "/"))
+      ) {
+        e.preventDefault();
+        setAyudaAbierta(true);
+        return;
+      }
+
       if (step === "pago") {
         if (e.key === ATAJOS_COBRO.cobrarEImprimir.tecla) { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(true); return; }
         if (e.key === ATAJOS_COBRO.cobrarSinImprimir.tecla) { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(false); return; }
@@ -808,7 +838,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     // incluyen a propósito para que el listener SIEMPRE se re-suscriba con
     // la versión fresca; omitirlas dejaría un cierre viejo (ej. recibidoStr
     // o confirmarCancelar desactualizados) atendiendo Enter/F2/F9.
-  }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, confirmarCancelar, router, confirmarCobro, irACobrar, cancelarVenta]);
+  }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, confirmarCancelar, ayudaAbierta, router, confirmarCobro, irACobrar, cancelarVenta]);
 
   return (
     <>
@@ -819,6 +849,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       `}</style>
 
       <ReciboTermico ticket={reciboActual} />
+      <AyudaAtajos abierto={ayudaAbierta} onClose={() => setAyudaAbierta(false)} />
 
       <div className="cobro-grid flex flex-col gap-4">
         {/* ---- Ticket / carrito ---- */}
@@ -833,6 +864,17 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 conectado={agenteConectado}
                 onProbar={() => probarConexionAgente()}
               />
+              {/* Hint discreto de la ayuda de atajos (auditoría 8-jul) —
+                  también clicable, "aditivo no sustituto" aplica igual al
+                  propio hint: el mouse/táctil abre lo mismo que "?". */}
+              <button
+                type="button"
+                onClick={() => setAyudaAbierta(true)}
+                title="Atajos de teclado"
+                className="mono flex items-center gap-1 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <KeyHint>{ATAJOS_COBRO.ayuda.label}</KeyHint>ayuda
+              </button>
             </div>
           </div>
 
@@ -908,9 +950,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     </button>
                   ))}
                   <div className="flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[10px] text-muted-foreground">
-                    <span className="flex items-center gap-1"><KeyHint>↑↓</KeyHint>mover</span>
-                    <span className="flex items-center gap-1"><KeyHint>Enter</KeyHint>agregar</span>
-                    <span className="flex items-center gap-1"><KeyHint>Esc</KeyHint>cerrar</span>
+                    <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaMover.label}</KeyHint>mover</span>
+                    <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaElegir.label}</KeyHint>agregar</span>
+                    <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaCerrar.label}</KeyHint>cerrar</span>
                   </div>
                 </div>
               )}
@@ -1041,9 +1083,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
           {step === "carrito" && carrito.length > 0 && (
             <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2 mono text-[10px] text-muted-foreground">
-              <span className="flex items-center gap-1"><KeyHint>↑↓</KeyHint>renglón</span>
-              <span className="flex items-center gap-1"><KeyHint>+/−</KeyHint>cantidad</span>
-              <span className="flex items-center gap-1"><KeyHint>Supr</KeyHint>borrar</span>
+              <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoMover.label}</KeyHint>renglón</span>
+              <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoCantidad.label}</KeyHint>cantidad</span>
+              <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoBorrar.label}</KeyHint>borrar</span>
             </div>
           )}
         </section>
@@ -1275,9 +1317,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                                 </button>
                               ))}
                               <div className="flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[10px] text-muted-foreground">
-                                <span className="flex items-center gap-1"><KeyHint>↑↓</KeyHint>mover</span>
-                                <span className="flex items-center gap-1"><KeyHint>Enter</KeyHint>elegir</span>
-                                <span className="flex items-center gap-1"><KeyHint>Esc</KeyHint>cerrar</span>
+                                <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaMover.label}</KeyHint>mover</span>
+                                <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaElegir.label}</KeyHint>elegir</span>
+                                <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaCerrar.label}</KeyHint>cerrar</span>
                               </div>
                             </>
                           )}
