@@ -12,12 +12,13 @@
 //  * Revertir: un abono equivocado se deshace (solo dueño-admin) con un
 //    movimiento compensatorio; el original queda intacto en el historial.
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, Banknote, CreditCard, ArrowLeftRight, MessageSquare, Check, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
+import { KeyHint } from "@/components/ui/key-hint";
 import { cn } from "@/lib/utils";
 import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
 import { registrarAbono, revertirAbono, liquidarCuenta, type EstadoDeCuenta } from "@/lib/cliente/actions";
@@ -77,6 +78,35 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
   // Qué abono se está revirtiendo (para deshabilitar solo su botón).
   const [revirtiendoId, setRevirtiendoId] = useState<string | null>(null);
 
+  // Accesibilidad de teclado (auditoría 8-jul): foco nativo real (roving)
+  // para la rejilla de forma de pago — mismo patrón que /cobro. montoRef es
+  // el "reposo" de esta pantalla: ahí regresa el foco al cancelar/cerrar el
+  // aviso de saldo a favor, y donde ya empieza autoFocus al cargar.
+  const formaBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const montoRef = useRef<HTMLInputElement>(null);
+  const confirmarAFavorRef = useRef<HTMLButtonElement>(null);
+
+  // El panel de saldo a favor es una confirmación que interrumpe el flujo
+  // (alertdialog, no dialog genérico) — al aparecer, el foco entra solo al
+  // botón primario ("Confirmar"), igual que un cuadro de confirmación nativo.
+  useEffect(() => {
+    if (aFavorPend != null) confirmarAFavorRef.current?.focus();
+  }, [aFavorPend]);
+
+  function cerrarAvisoAFavor() {
+    setAFavorPend(null);
+    montoRef.current?.focus();
+  }
+
+  function handleFormaKeyDown(e: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next = index;
+    if (e.key === "ArrowRight") next = (index + 1) % FORMAS.length;
+    else if (e.key === "ArrowLeft") next = (index - 1 + FORMAS.length) % FORMAS.length;
+    else return;
+    e.preventDefault();
+    formaBtnRefs.current[next]?.focus();
+  }
+
   const monto = montoStr.trim() ? parsePeso(montoStr) : null;
   const puedeAbonar = monto != null && monto > 0;
 
@@ -99,6 +129,8 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
     setAFavorPend(null);
     setOk(true);
     setTimeout(() => setOk(false), 2500);
+    // Reposo de la pantalla: listo para el siguiente abono sin tocar el mouse.
+    montoRef.current?.focus();
   }
 
   // Paso 1: valida y, si el abono deja saldo a favor, pide confirmación en vez
@@ -272,13 +304,16 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
         </div>
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-3 gap-2">
-            {FORMAS.map(({ value, label, icon: Icon }) => (
+            {FORMAS.map(({ value, label, icon: Icon }, i) => (
               <button
                 key={value}
+                ref={(el) => { formaBtnRefs.current[i] = el; }}
                 type="button"
                 onClick={() => setForma(value)}
+                onKeyDown={(e) => handleFormaKeyDown(e, i)}
                 className={cn(
                   "flex h-14 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors",
+                  "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
                   forma === value
                     ? "border-primary bg-accent text-foreground"
                     : "border-border text-muted-foreground hover:bg-accent",
@@ -295,6 +330,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
             <div className="relative max-w-xs">
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
               <Input
+                ref={montoRef}
                 id="abono-monto"
                 type="text"
                 inputMode="decimal"
@@ -303,6 +339,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
                 onChange={(e) => { setMontoStr(e.target.value); setAFavorPend(null); }}
                 onKeyDown={(e) => { if (e.key === "Enter" && puedeAbonar) abonar(); }}
                 className="h-11 pl-7 font-mono"
+                autoFocus
               />
             </div>
           </div>
@@ -316,28 +353,36 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
 
           {aFavorPend != null ? (
             // Confirmación de un paso: el abono deja saldo a favor del cliente.
-            <div className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/10 p-3">
+            // alertdialog (no dialog genérico): interrumpe para pedir sí/no,
+            // como un confirm() nativo — el foco entra solo al botón primario
+            // (efecto de arriba) y Esc cierra devolviendo el foco al monto.
+            <div
+              role="alertdialog"
+              aria-label="Confirmar abono con saldo a favor"
+              onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); cerrarAvisoAFavor(); } }}
+              className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/10 p-3"
+            >
               <p className="text-sm text-foreground">
                 Este abono deja <span className="font-semibold">{formatPeso(aFavorPend)}</span> a favor del cliente.
                 ¿Confirmar?
               </p>
-              <div className="flex gap-2">
-                <Button onClick={() => abonar(true)} disabled={pending} className="h-11 w-fit">
+              <div className="flex items-center gap-2">
+                <Button ref={confirmarAFavorRef} onClick={() => abonar(true)} disabled={pending} className="h-11 w-fit">
                   {pending ? "Registrando…" : "Confirmar abono a favor"}
                 </Button>
                 <Button
                   variant="ghost"
-                  onClick={() => setAFavorPend(null)}
+                  onClick={cerrarAvisoAFavor}
                   disabled={pending}
-                  className="h-11 w-fit"
+                  className="h-11 w-fit gap-1.5"
                 >
-                  Cancelar
+                  Cancelar <KeyHint>Esc</KeyHint>
                 </Button>
               </div>
             </div>
           ) : (
-            <Button onClick={() => abonar()} disabled={!puedeAbonar || pending} className="h-11 w-fit">
-              {pending ? "Registrando…" : "Registrar abono"}
+            <Button onClick={() => abonar()} disabled={!puedeAbonar || pending} className="h-11 w-fit gap-2">
+              {pending ? "Registrando…" : (<>Registrar abono <KeyHint>Enter</KeyHint></>)}
             </Button>
           )}
         </div>

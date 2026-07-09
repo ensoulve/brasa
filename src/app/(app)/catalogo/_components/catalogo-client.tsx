@@ -2,12 +2,13 @@
 // Vista cliente del catálogo: búsqueda, tabla, edición inline de precio,
 // selección múltiple para ajuste en lote y toggle activo/inactivo.
 // Pantalla operativa (Sistema_de_Diseno §10): ancho casi completo, sin centrar angosto.
-import { Fragment, useMemo, useState, useTransition } from "react";
+import { Fragment, useMemo, useRef, useState, useTransition } from "react";
 import {
   Package, Plus, Search, Check, X, ToggleLeft, ToggleRight, TriangleAlert, Boxes,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { KeyHint } from "@/components/ui/key-hint";
 import { cn } from "@/lib/utils";
 import { actualizarPrecioLote, toggleActivo, actualizarProducto } from "@/lib/catalogo/actions";
 import { ajustarInventario, type TipoAjusteInventario } from "@/lib/inventario/actions";
@@ -47,6 +48,14 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
   const [ajusteTipo, setAjusteTipo]               = useState<TipoAjusteInventario>("entrada");
   const [ajusteCantidadStr, setAjusteCantidadStr] = useState("");
   const [ajusteMotivo, setAjusteMotivo]           = useState("");
+
+  // Accesibilidad de teclado (auditoría 8-jul): "disparador" al que regresa
+  // el foco cuando se cierra un panel (formulario de alta o ajuste de
+  // inventario) — el que de verdad se haya clicado, sea el botón de la
+  // barra de herramientas o el del estado vacío. El de inventario es por
+  // producto (Map, no un solo ref) porque cada fila tiene su propio botón.
+  const triggerAgregarRef = useRef<HTMLButtonElement | null>(null);
+  const invTriggerRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   // ---- filtro client-side (hasta ~1000 productos en el piloto) ---------------
   const filtrados = useMemo(() => {
@@ -173,10 +182,23 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
   }
 
   function cancelarEditInventario() {
+    const idAbierto = editandoInvId;
     setEditandoInvId(null);
     setStockMinimoStr("");
     setAjusteCantidadStr("");
     setAjusteMotivo("");
+    // Foco regresa al botón "Ajustar" de ESA fila (no a la última que haya
+    // abierto abrirEditInventario, por si cambia sin pasar por aquí).
+    if (idAbierto) invTriggerRefs.current.get(idAbierto)?.focus();
+  }
+
+  // Enter aplica / guarda, Esc cierra el panel — desde cualquier campo (el
+  // evento burbujea hasta el <div role="dialog"> que envuelve el panel).
+  function handleAjusteInvKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      cancelarEditInventario();
+    }
   }
 
   function guardarStockMinimo(id: string) {
@@ -244,7 +266,14 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
       {mostrarForm && (
         <div className="mb-4">
           <AgregarForm
-            onClose={() => setMostrarForm(false)}
+            onClose={() => {
+              setMostrarForm(false);
+              // El botón "Agregar producto" reaparece en este mismo render
+              // (mostrarForm ya es false) pero el nodo del DOM todavía no
+              // existe cuando corre este callback — requestAnimationFrame
+              // difiere el foco al siguiente frame, ya con el botón montado.
+              requestAnimationFrame(() => triggerAgregarRef.current?.focus());
+            }}
             onCreado={(producto) => {
               setProductos((prev) => [...prev, producto]);
               setMostrarForm(false);
@@ -263,6 +292,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
             value={query}
             onChange={(e) => actualizarQuery(e.target.value)}
             className="h-11 pl-9"
+            autoFocus
           />
         </div>
 
@@ -280,7 +310,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
 
         {!mostrarForm && (
           <Button
-            onClick={() => setMostrarForm(true)}
+            onClick={(e) => { triggerAgregarRef.current = e.currentTarget; setMostrarForm(true); }}
             className="h-11 gap-2"
           >
             <Plus className="size-4" />
@@ -346,7 +376,11 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
               {query ? "Sin resultados para esa búsqueda." : "El catálogo está vacío."}
             </p>
             {!mostrarForm && (
-              <Button variant="outline" onClick={() => setMostrarForm(true)} className="h-10 gap-2">
+              <Button
+                variant="outline"
+                onClick={(e) => { triggerAgregarRef.current = e.currentTarget; setMostrarForm(true); }}
+                className="h-10 gap-2"
+              >
                 <Plus className="size-4" />
                 Agregar primer producto
               </Button>
@@ -509,6 +543,10 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                         </span>
                         {esDueno && (
                           <button
+                            ref={(el) => {
+                              if (el) invTriggerRefs.current.set(p.id, el);
+                              else invTriggerRefs.current.delete(p.id);
+                            }}
                             onClick={() => (editandoInv ? cancelarEditInventario() : abrirEditInventario(p))}
                             aria-label={`Ajustar inventario de ${p.nombre}`}
                             title="Ajustar inventario"
@@ -543,7 +581,12 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                       {/* colSpan=9: esta fila solo se renderiza en vista dueño
                           (8 columnas base + Estado), donde todas están. */}
                       <td colSpan={9} className="px-3 py-3">
-                        <div className="cat-ajuste-row">
+                        <div
+                          role="dialog"
+                          aria-label={`Ajustar inventario de ${p.nombre}`}
+                          onKeyDown={handleAjusteInvKeyDown}
+                          className="cat-ajuste-row"
+                        >
                           <div className="flex flex-col gap-1">
                             <label className="text-xs text-muted-foreground">Stock mínimo</label>
                             <div className="flex items-center gap-1.5">
@@ -553,6 +596,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                                 placeholder="Sin definir"
                                 value={stockMinimoStr}
                                 onChange={(e) => setStockMinimoStr(e.target.value)}
+                                onKeyDown={(e) => e.key === "Enter" && guardarStockMinimo(p.id)}
                                 className="h-11 w-28 font-mono text-sm"
                               />
                               <button
@@ -587,7 +631,9 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                                 placeholder="0"
                                 value={ajusteCantidadStr}
                                 onChange={(e) => setAjusteCantidadStr(e.target.value)}
+                                onKeyDown={(e) => e.key === "Enter" && aplicarAjuste(p)}
                                 className="h-11 w-24 font-mono text-sm"
+                                autoFocus
                               />
                             </div>
                             <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -597,6 +643,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                                 placeholder="Ej. conteo físico, mercancía dañada…"
                                 value={ajusteMotivo}
                                 onChange={(e) => setAjusteMotivo(e.target.value)}
+                                onKeyDown={(e) => e.key === "Enter" && aplicarAjuste(p)}
                                 className="h-11 text-sm"
                               />
                             </div>
@@ -605,17 +652,22 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                               disabled={pending || !ajusteCantidadStr}
                               className="h-11"
                             >
-                              Aplicar
+                              Aplicar <KeyHint>Enter</KeyHint>
                             </Button>
                           </div>
 
-                          <button
-                            onClick={cancelarEditInventario}
-                            aria-label="Cerrar ajuste de inventario"
-                            className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent"
-                          >
-                            <X className="size-3.5" />
-                          </button>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="mono flex items-center gap-1 text-[10px] text-muted-foreground">
+                              <KeyHint>Esc</KeyHint>cerrar
+                            </span>
+                            <button
+                              onClick={cancelarEditInventario}
+                              aria-label="Cerrar ajuste de inventario"
+                              className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent"
+                            >
+                              <X className="size-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </td>
                     </tr>

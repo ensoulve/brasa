@@ -24,4 +24,10 @@ export const ATAJOS_COBRO = {
   cobrarEImprimir: { tecla: "Enter", label: "Enter" },
   cobrarSinImprimir: { tecla: "F2", label: "F2" },
   cancelarPago: { tecla: "Escape", label: "Esc" },
+  // Auditoría 8-jul (huecos de NUESTRO flujo, no calca a Eleventa): F9 era el
+  // último F-key libre sin uso. cancelarVenta() ya tenía el patrón "toca de
+  // nuevo" (mouse/táctil) para confirmar — F9 dispara la misma función desde
+  // cualquier parte del paso "carrito", sin tocar el mouse; Escape aborta la
+  // confirmación armada sin vaciar el carrito (ver el listener global).
+  cancelarVenta: { tecla: "F9", label: "F9" },
 } as const;

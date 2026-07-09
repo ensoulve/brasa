@@ -741,7 +741,8 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   //
   // Mapa final (ver también src/lib/cobro/atajos.ts, fuente única de verdad
   // de tecla + hint visible, para las de aquí abajo):
-  //   Carrito → F12/F8 Cobrar · F4 Catálogo · F7 Clientes
+  //   Carrito → F12/F8 Cobrar · F4 Catálogo · F7 Clientes · F9 Cancelar venta
+  //             (Esc aborta la confirmación armada de F9 sin vaciar el carrito)
   //   Pago    → Enter Cobrar e imprimir · F2 Cobrar sin imprimir · Esc Cancelar
   //
   // El resto de la operación por teclado (Sprint 8 cierre) NO pasa por este
@@ -784,16 +785,30 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         }
         if (e.key === ATAJOS_COBRO.catalogo.tecla) { e.preventDefault(); router.push("/catalogo"); return; }
         if (e.key === ATAJOS_COBRO.clientes.tecla) { e.preventDefault(); router.push("/clientes"); return; }
+        if (e.key === ATAJOS_COBRO.cancelarVenta.tecla) {
+          e.preventDefault();
+          if (carrito.length > 0) cancelarVenta();
+          return;
+        }
+        // Esc SOLO aborta una confirmación de F9 ya armada (vuelve a "Cancelar
+        // venta" sin vaciar el carrito) — si no hay nada armado, Esc no hace
+        // nada global aquí (lo dejan libre los dropdowns/carrito locales).
+        if (e.key === ATAJOS_COBRO.cancelarPago.tecla && confirmarCancelar) {
+          e.preventDefault();
+          setConfirmarCancelar(false);
+          return;
+        }
       }
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-    // confirmarCobro/irACobrar no están memoizadas (se redefinen en cada
-    // render cerrando sobre el estado actual) — se incluyen a propósito para
-    // que el listener SIEMPRE se re-suscriba con la versión fresca; omitirlas
-    // dejaría un cierre viejo (ej. recibidoStr desactualizado) atendiendo Enter/F2.
-  }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, router, confirmarCobro, irACobrar]);
+    // confirmarCobro/irACobrar/cancelarVenta no están memoizadas (se
+    // redefinen en cada render cerrando sobre el estado actual) — se
+    // incluyen a propósito para que el listener SIEMPRE se re-suscriba con
+    // la versión fresca; omitirlas dejaría un cierre viejo (ej. recibidoStr
+    // o confirmarCancelar desactualizados) atendiendo Enter/F2/F9.
+  }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, confirmarCancelar, router, confirmarCobro, irACobrar, cancelarVenta]);
 
   return (
     <>
@@ -906,7 +921,14 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
             <div className="p-3">
               <AgregarForm
                 barcodeInicial={altaBarcode}
-                onClose={() => setAltaBarcode(null)}
+                onClose={() => {
+                  setAltaBarcode(null);
+                  // El "disparador" real es el buscador (el alta se abre solo
+                  // tras un código no encontrado, no por un botón) — foco
+                  // vuelve ahí al cerrar, mismo criterio de accesibilidad que
+                  // el resto de paneles de esta sesión (huecos de teclado).
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }}
                 onCreado={(producto) => {
                   setProductos((prev) => [...prev, producto]);
                   setAltaBarcode(null);
@@ -1053,13 +1075,21 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   type="button"
                   onClick={cancelarVenta}
                   className={cn(
-                    "h-11 rounded-md border text-sm transition-colors",
+                    "flex h-11 items-center justify-center gap-2 rounded-md border text-sm transition-colors",
                     confirmarCancelar
                       ? "border-destructive/40 bg-destructive/10 text-destructive"
                       : "border-border text-muted-foreground hover:bg-accent",
                   )}
+                  title={confirmarCancelar ? `${ATAJOS_COBRO.cancelarVenta.label} de nuevo confirma · ${ATAJOS_COBRO.cancelarPago.label} cancela` : undefined}
                 >
-                  {confirmarCancelar ? "¿Seguro? Toca de nuevo para cancelar" : "Cancelar venta"}
+                  {/* Texto corto a propósito (botón angosto en el sidebar de
+                      22rem) — el detalle completo (Esc aborta) vive en el
+                      title y en el comentario "Mapa final" del listener. */}
+                  {confirmarCancelar ? (
+                    <>¿Seguro? <KeyHint>{ATAJOS_COBRO.cancelarVenta.label}</KeyHint> confirma</>
+                  ) : (
+                    <>Cancelar venta <KeyHint>{ATAJOS_COBRO.cancelarVenta.label}</KeyHint></>
+                  )}
                 </button>
               )}
 

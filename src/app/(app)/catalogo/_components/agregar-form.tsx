@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { KeyHint } from "@/components/ui/key-hint";
 import { esCodigoBarras } from "@/lib/barcode";
 import { crearProducto } from "@/lib/catalogo/actions";
 import { parsePeso, parseUmbral } from "@/lib/catalogo/formato";
@@ -128,8 +129,28 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
     });
   }
 
+  // Modal accesible (auditoría 8-jul, huecos de teclado): role="dialog" sin
+  // aria-modal porque esto NO es un overlay flotante — se inserta inline en
+  // el flujo del documento (mismo estilo anti-look-IA de todo el proyecto,
+  // sin backdrop/glassmorphism) y el resto de la pantalla sigue interactivo
+  // detrás; es el patrón "non-modal dialog" de las WAI-ARIA Authoring
+  // Practices, no un focus-trap completo. Esc cierra desde cualquier campo
+  // (burbujea hasta aquí); quién recibe el foco al cerrar lo decide el
+  // llamador (onClose), que conoce el botón disparador real.
+  function handleDialogKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+    }
+  }
+
   return (
-    <div className="rounded-xl border border-border bg-card p-5">
+    <div
+      role="dialog"
+      aria-label="Agregar producto"
+      onKeyDown={handleDialogKeyDown}
+      className="rounded-xl border border-border bg-card p-5"
+    >
       <style>{`
         @media (min-width: 640px) {
           .agregar-grid { grid-template-columns: 1fr 1fr; }
@@ -139,14 +160,19 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
 
       <div className="mb-4 flex items-center justify-between">
         <h2 className="font-heading text-base font-semibold">Agregar producto</h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Cerrar formulario"
-          className="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          <X className="size-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          <span className="mono flex items-center gap-1 text-[10px] text-muted-foreground">
+            <KeyHint>Esc</KeyHint>cerrar
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar formulario"
+            className="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -165,6 +191,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
               onKeyDown={handleBarcodeKeyDown}
               className="h-11 font-mono"
               autoComplete="off"
+              autoFocus
             />
             <Button
               type="button"

@@ -90,6 +90,7 @@ export function ClientesClient({ clientesIniciales }: Props) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="h-11 pl-9"
+            autoFocus
           />
         </div>
         {!mostrarForm && !editando && (
