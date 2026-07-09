@@ -85,6 +85,7 @@ export function ProveedoresClient({ proveedoresIniciales, esDueno }: Props) {
             placeholder="Buscar por nombre o teléfono…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            autoFocus
             className="h-11 pl-9"
           />
         </div>

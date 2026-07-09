@@ -117,7 +117,7 @@ export function ReportesClient({ reporteInicial }: Props) {
               onClick={() => elegirPeriodo(p.value)}
               disabled={pending}
               className={cn(
-                "h-11 rounded-md border px-4 text-sm font-medium transition-colors disabled:opacity-60",
+                "h-11 rounded-md border px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60",
                 tipoActivo === p.value
                   ? "border-primary bg-accent text-foreground"
                   : "border-border text-muted-foreground hover:bg-accent",
@@ -131,7 +131,7 @@ export function ReportesClient({ reporteInicial }: Props) {
             onClick={() => setTipoActivo("personalizado")}
             disabled={pending}
             className={cn(
-              "h-11 rounded-md border px-4 text-sm font-medium transition-colors disabled:opacity-60",
+              "h-11 rounded-md border px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60",
               tipoActivo === "personalizado"
                 ? "border-primary bg-accent text-foreground"
                 : "border-border text-muted-foreground hover:bg-accent",

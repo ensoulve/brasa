@@ -1,67 +1,73 @@
 # Mapa de teclas y accesibilidad — decisiones
 
 *Ficha de decisiones. Fecha: 8 de julio de 2026.* 📝 **BORRADOR — pendiente OK final de Jesús.**
-**Para qué:** la fuente única de las decisiones de teclado/accesibilidad, para que Code y cualquier sesión futura no las contradigan ni las reinventen. El **código** que las implementa vive en `src/lib/cobro/atajos.ts` (mapa de teclas) y en los componentes; esta ficha es el *por qué*.
+**Para qué:** la fuente única de las decisiones de teclado/accesibilidad, para que Code y cualquier sesión futura no las contradigan ni las reinventen. El **código** que las implementa vive en `src/lib/cobro/atajos.ts` y en los componentes; esta ficha es el *por qué*.
 
 ---
 
 ## Regla madre (lo que manda sobre todo)
 
 > **Operador primero: el sistema funciona 100% con escáner + botones grandes + clic. Los atajos son un acelerador OPCIONAL, nunca obligatorio.**
+>
+> **Y a la vez, requisito de calidad (decisión de Jesús, 8-jul): el sistema debe ser 100% operable SIN mouse — completo por teclado.** Los dos caminos —teclado y mouse/táctil— tienen que estar **completos de punta a punta**; ninguno es obligatorio para el usuario, pero ambos deben funcionar. **Es criterio de aceptación**, verificado pantalla por pantalla: completar una venta, un ajuste de inventario, un abono… **sin tocar el mouse**.
 
-Viene de la realidad de la tienda (retro de la hermana de Jesús, 8-jul): las cajeras son de poca tecnología y apenas le entienden a Eleventa. Nadie debe tener que memorizar nada para cobrar. Ventaja buscada: **ser más fácil que Eleventa**, no igual de denso.
+Viene de la realidad de la tienda (retro de la hermana de Jesús, 8-jul): las cajeras son de poca tecnología y apenas le entienden a Eleventa. Nadie debe tener que memorizar nada para cobrar. Ventaja buscada: **ser más fácil que Eleventa**, no igual de denso. Pero eso no baja el estándar: aunque usen el mouse, todo debe poderse hacer también solo con teclado.
 
 ---
 
 ## Decisiones
 
-1. **Sin combinaciones** (Alt/Ctrl/⌘ + letra). Confunden a usuarias de poca tecnología y las hacen más lentas en hora pico. Solo **teclas sueltas** en el layer opcional. *(Se descartó el esquema web-nativo Alt+letra que se había propuesto — la convención de la industria perdió contra las usuarias reales.)*
-2. **Todo atajo que exista se muestra en pantalla** (`KeyHint`) junto a su acción, estilo Eleventa; más el **overlay "?"** con la lista completa. El que no quiera usarlos los ignora y usa botones.
-3. **Navegación del menú = Tab + clic**, NO F-keys. Se quitaron F4/F7 de las pestañas. *(Estándar WAI-ARIA: Tab entre secciones que enlazan páginas; las flechas se reservan para dentro de widgets. Y las cajeras navegan con clic de todos modos.)*
-4. **Comportamiento de componentes = WAI-ARIA APG + WCAG:** ↑/↓ dentro de dropdown y carrito, Enter confirma/elige, Esc cierra/atrás, foco visible, modales accesibles (`role="dialog"`/`alertdialog`, Esc, foco atrapado y devuelto en el overlay). **WCAG 2.1.4:** "?" solo dispara cuando el foco NO está en un campo de texto.
-5. **Alineación con Eleventa = donde el navegador la deje y no choque, y siempre con la tecla etiquetada.** Como la tecla se ve en pantalla, cualquier esquema se aprende al instante — no es obligatorio calcar el F-map de Eleventa.
+1. **Ni combinaciones (Alt/Ctrl+letra) NI F-keys.** Ambas obligan a memorizar y confunden/enlentecen a usuarias de poca tecnología en hora pico. Solo teclas **universales que cualquiera ya conoce**: **Enter, Esc, flechas, Supr y "?"** — y **botones + clic** para todo lo demás.
+2. **Cobrar = Enter con el buscador vacío** (y carrito con productos), más el **botón grande "Cobrar"**. Se elimina F12 y con él todas las F-keys. *(Se perdió el F12 que le sonaba a Eleventa, a propósito: las cajeras no iban a usar F-keys, y Enter les resulta más obvio.)*
+3. **Toda acción sin tecla universal = botón grande** (cobrar sin imprimir, cancelar venta, etc.).
+4. **Todo atajo que exista se muestra en pantalla** (`KeyHint`) junto a su acción; más el **overlay "?"** con la lista completa.
+5. **Navegación del menú = Tab → ← / → → Enter (patrón menubar ARIA), y clic.** Tab lleva el foco al menú (una sola parada), **← / →** mueven entre secciones, **Enter/Espacio** abren. Acotado a cuando el menú tiene el foco (para no chocar con el cursor de texto en los inputs). Sin F-keys. *(Las ↑/↓ siguen siendo del dropdown y el carrito — verticales; el menú usa ←/→ — horizontales; no chocan.)*
+6. **Comportamiento de componentes = WAI-ARIA APG + WCAG:** ↑/↓ dentro de dropdown y carrito, Enter confirma/elige, Esc cierra/atrás, foco visible, modales accesibles (`role="dialog"`/`alertdialog`, Esc, foco atrapado y devuelto en el overlay). **WCAG 2.1.4:** "?" (único atajo de un carácter) solo dispara cuando el foco NO está en un campo de texto.
+7. **Divergimos de Eleventa a propósito.** No calcamos su F-map; la descubribilidad (botones + etiquetas + "?") hace que cualquier esquema se aprenda al instante.
 
 ---
 
-## Teclas reservadas del navegador (aun en la PWA instalada — verificado por Jesús)
+## Regla del Enter (la más importante)
 
-- **NO llegan a la app:** F1 (Ayuda), F3 (Buscar), F5 (recargar), F11 (pantalla completa). No se pueden usar.
-- **Sí llega:** **F12** — en la PWA instalada (modo standalone) no abre DevTools; se queda para **Cobrar** (coincide con Eleventa).
+- Buscador **con texto/código** + Enter → **agrega el producto** (como hoy; el escáner manda `código + Enter` por cada ítem).
+- Buscador **vacío** + carrito con productos + Enter → **pasa a Cobrar** (a la pantalla de pago).
+- En el paso de pago: teclear monto + Enter → **cobra e imprime**.
+
+**Guarda anti-escáner:** Enter solo dispara "Cobrar" con el buscador vacío Y `carrito.length > 0` — nunca a media escaneada. Y "Cobrar" solo lleva a la pantalla de pago (reversible con Esc, todavía no cobra), así que un disparo accidental no mueve dinero.
+
+Para la cajera, el flujo entero es: **escanea, escanea… Enter (en vacío) → teclea monto → Enter.** Solo Enter y el escáner.
 
 ---
 
 ## Mapa actual — pantalla de Cobro
 
-| Acción | Tecla | Nota |
-|---|---|---|
-| Cobrar (ir al pago) | **F12** | Verificado en PWA instalada; coincide con Eleventa |
-| Cobrar e imprimir | **Enter** | Natural tras teclear el monto |
-| Cobrar sin imprimir | **F2** | *(a reconciliar: Eleventa F2 = Créditos)* |
-| Atrás / cerrar / cancelar pago | **Esc** | |
-| Mover en dropdown / carrito | **↑ / ↓** | Dentro del widget (APG) |
-| Cantidad en carrito | **+ / −** | |
-| Borrar renglón | **Supr** | Paridad "DEL Borrar Art." de Eleventa |
-| Elegir/agregar el resaltado | **Enter** | En dropdown |
-| Ayuda de atajos | **?** | Overlay con la lista completa |
-| **Cancelar venta** | **(sin tecla)** | **Botón + confirmación de dos toques.** Eleventa tampoco le da tecla; evita choque |
-| Navegar el menú | **Tab / clic** | No F-keys |
+| Acción | Cómo |
+|---|---|
+| Agregar producto | escanear / teclear + **Enter** |
+| Cobrar (ir al pago) | **Enter con el buscador vacío** (carrito con productos) · o **botón "Cobrar"** |
+| Cobrar e imprimir | teclear monto + **Enter** |
+| Cobrar sin imprimir | **botón** |
+| Cancelar venta | **botón** + confirmación de dos toques |
+| Atrás / cerrar / cancelar pago | **Esc** |
+| Mover en dropdown / carrito | **↑ / ↓** |
+| Cantidad en carrito | **+ / −** |
+| Borrar renglón | **Supr** |
+| Elegir/agregar el resaltado (dropdown) | **Enter** |
+| Ayuda de atajos | **?** |
+| Navegar el menú | **Tab → ← / → → Enter** (menubar) · o **clic** |
+
+Sin ninguna F-key.
 
 ---
 
-## Teclas reservadas para uso futuro (Eleventa) — NO reasignar
+## Funciones futuras — también con botones, no F-keys
 
-Cuando se construyan estas funciones, la tecla ya está apartada para su significado de Eleventa:
-- **F4** → Inventario · **F6** → Pendiente (Sprint 11) · **F7** → Entradas / **F8** → Salidas (Sprint 12) · **F9** → Verificador de precios (Sprint 13) · **F11** → Mayoreo (Sprint 9, si el navegador la deja en PWA).
-
-## Pendiente de reconciliar (decisión en bloque, Sprints 11–13)
-- **F2** hoy = "cobrar sin imprimir" vs. Eleventa F2 = Créditos.
-- **F8** (si se usó de respaldo de Cobrar) vs. Eleventa F8 = Salidas.
-Se resuelven todas juntas cuando se planeen esos sprints, con el mapa completo a la vista.
+Cuando se construyan, van con **botón/toggle**, no con la tecla de Eleventa: **Mayoreo** (Sprint 9 — ⚠️ su plan mencionaba "F11 para forzar"; cambiar a botón), **Verificador** (S13), **Entradas/Salidas de efectivo** (S12), **Pendientes** (S11). Automatismos que no necesitan tecla (p. ej. mayoreo por cantidad-umbral) son ideales.
 
 ---
 
 ## Documentos relacionados
-`src/lib/cobro/atajos.ts` (implementación — fuente de verdad en código) · [Investigacion_Eleventa.md §9.1](../04-investigacion/Investigacion_Eleventa.md) (teclas de Eleventa) · [Sistema_de_Diseno.md](Sistema_de_Diseno.md) · [../06-entrega/Backlog_Piloto_Comercio.md](../06-entrega/Backlog_Piloto_Comercio.md) (Sprint 8)
+`src/lib/cobro/atajos.ts` (implementación — fuente de verdad en código) · [Investigacion_Eleventa.md §9.1](../04-investigacion/Investigacion_Eleventa.md) (teclas de Eleventa, referencia) · [Sistema_de_Diseno.md](Sistema_de_Diseno.md) · [../06-entrega/Backlog_Piloto_Comercio.md](../06-entrega/Backlog_Piloto_Comercio.md) (Sprint 8)
 
 ## Fuentes (estándares)
 - [W3C WAI-ARIA Authoring Practices — Keyboard Interface](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/) · [WCAG 2.1.4 Character Key Shortcuts](https://www.w3.org/WAI/WCAG21/Understanding/character-key-shortcuts.html)

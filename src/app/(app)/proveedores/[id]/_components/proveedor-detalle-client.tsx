@@ -47,6 +47,11 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
   const [productos] = useState(productosIniciales);
   const [carrito, setCarrito] = useState<CarritoLinea[]>([]);
   const [query, setQuery]     = useState("");
+  // Dropdown de sugerencias por teclado (mismo patrón que /cobro): índice
+  // resaltado + Esc lo cierra sin borrar lo tecleado (se reabre solo al
+  // seguir escribiendo, ver el onChange del buscador).
+  const [resaltado, setResaltado] = useState(0);
+  const [sugerenciasCerradas, setSugerenciasCerradas] = useState(false);
 
   // Idempotencia acuñada UNA vez por intento de recepción (no por llamada al
   // servidor): un commit + caída de red se reintenta con la MISMA clave, así
@@ -75,12 +80,39 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
       .slice(0, 8);
   }, [productos, query, carrito]);
 
+  const dropdownVisible = resultados.length > 0 && !sugerenciasCerradas;
+
   function agregarProducto(p: Producto) {
     setCarrito((prev) => [
       ...prev,
       { producto: p, cantidadStr: "1", costoStr: p.costo != null ? (p.costo / 100).toFixed(2) : "" },
     ]);
     setQuery("");
+  }
+
+  // ↑/↓ mueven el resaltado, Enter agrega el resaltado, Esc cierra sin
+  // borrar lo tecleado — mismo mecanismo que el dropdown de /cobro.
+  function handleBuscarKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!dropdownVisible) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setResaltado((i) => (i + 1) % resultados.length);
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setResaltado((i) => (i - 1 + resultados.length) % resultados.length);
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      agregarProducto(resultados[Math.min(resaltado, resultados.length - 1)]);
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setSugerenciasCerradas(true);
+    }
   }
 
   function actualizarLinea(productoId: string, patch: Partial<Pick<CarritoLinea, "cantidadStr" | "costoStr">>) {
@@ -128,6 +160,8 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
         setCompras((prev) => [compra, ...prev]);
         setSaldo((prev) => prev + compra.total);
         setCarrito([]);
+        setResaltado(0);
+        setSugerenciasCerradas(false);
         // Éxito: la próxima recepción es un intento nuevo -> clave nueva. Si
         // hubo error, NO se renueva, para que el reintento reuse la misma.
         setIdempotencia(crypto.randomUUID());
@@ -222,17 +256,33 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
             type="search"
             placeholder="Buscar producto por nombre, marca o código…"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setResaltado(0);
+              setSugerenciasCerradas(false);
+            }}
+            onKeyDown={handleBuscarKeyDown}
+            autoFocus
             className="h-11 pl-9"
           />
-          {resultados.length > 0 && (
-            <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-border bg-card shadow-sm">
-              {resultados.map((p) => (
+          {dropdownVisible && (
+            <div
+              role="listbox"
+              aria-label="Sugerencias de producto"
+              className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-border bg-card shadow-sm"
+            >
+              {resultados.map((p, i) => (
                 <button
                   key={p.id}
                   type="button"
+                  role="option"
+                  aria-selected={i === resaltado}
+                  onMouseEnter={() => setResaltado(i)}
                   onClick={() => agregarProducto(p)}
-                  className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent"
+                  className={cn(
+                    "flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                    i === resaltado ? "bg-accent" : "hover:bg-accent",
+                  )}
                 >
                   <span className="min-w-0 truncate">{p.nombre}</span>
                   <span className="mono shrink-0 text-xs text-muted-foreground">

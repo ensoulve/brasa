@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BarChart3, BookOpen, Clock, LayoutDashboard, LogOut, ScanLine, Settings, Store, Truck, Users } from "lucide-react";
-import type { ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -19,13 +19,13 @@ type NavItem = {
   rol?: RolClave;
 };
 
-// Navegación entre secciones: solo Tab (WAI-ARIA estándar — Tab entre
-// elementos que enlazan páginas, flechas solo dentro de un widget), sin
-// F-keys (decisión de Jesús, corrección de accesibilidad — ver
-// src/lib/cobro/atajos.ts, que documenta F4/F7 como libres para Eleventa).
-// Los <Link> de abajo ya son alcanzables por Tab en orden izquierda→derecha,
-// con foco visible (mismas clases focus-visible de buttonVariants) y
-// Enter/Espacio nativos — no necesitan ningún atajo adicional.
+// Navegación entre secciones: Tab entra al menú, ←/→ se mueven DENTRO de él
+// (patrón *menubar* de WAI-ARIA APG — roving tabindex: un solo <Link> del
+// menú es alcanzable por Tab a la vez, el resto tabIndex=-1; ←/→/Home/End
+// mueven el foco real entre ellos, Enter/clic siguen el link nativo). Sin
+// F-keys (decisión de Jesús: ni combos ni F-keys, solo teclas universales +
+// botones — ver src/lib/cobro/atajos.ts y docs/02-producto/Mapa_de_Teclas_Decisiones.md).
+// Foco visible: mismas clases focus-visible de buttonVariants.
 const NAV: NavItem[] = [
   { href: "/cobro",         label: "Cobro",         icon: ScanLine },
   { href: "/turno",         label: "Turno",         icon: Clock },
@@ -48,6 +48,29 @@ export function AppShell({
   const items = NAV.filter((i) => !i.rol || sesion.roles.includes(i.rol));
   const rolPrincipal = sesion.roles.includes("dueno_admin") ? "Dueño / Admin" : "Cajero";
 
+  // Roving tabindex del menubar: el Tab-stop único empieza en la sección
+  // activa (la página en la que ya estás) y se re-sincroniza cada vez que
+  // cambias de ruta; ←/→/Home/End lo mueven con foco real (navRefs), sin
+  // esperar a que el usuario navegue para "ponerse al día".
+  const activeIndex = items.findIndex((i) => pathname === i.href || pathname.startsWith(i.href + "/"));
+  const navRefs = useRef<(HTMLAnchorElement | null)[]>([]);
+  const [focoNav, setFocoNav] = useState(() => (activeIndex >= 0 ? activeIndex : 0));
+
+  useEffect(() => {
+    if (activeIndex >= 0) setFocoNav(activeIndex);
+  }, [activeIndex]);
+
+  function handleNavKeyDown(e: React.KeyboardEvent<HTMLElement>) {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    let next = focoNav;
+    if (e.key === "ArrowRight") next = (focoNav + 1) % items.length;
+    else if (e.key === "ArrowLeft") next = (focoNav - 1 + items.length) % items.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = items.length - 1;
+    navRefs.current[next]?.focus();
+  }
+
   return (
     <div className="flex min-h-dvh flex-col">
       {/* Tailwind v4 no genera responsive prefixes — usamos media queries directas */}
@@ -68,14 +91,18 @@ export function AppShell({
             </span>
           </div>
 
-          <nav className="ml-2 flex items-center gap-1">
-            {items.map((item) => {
+          <nav role="menubar" onKeyDown={handleNavKeyDown} className="ml-2 flex items-center gap-1">
+            {items.map((item, i) => {
               const active = pathname === item.href || pathname.startsWith(item.href + "/");
               const Icon = item.icon;
               return (
                 <Link
                   key={item.href}
+                  ref={(el) => { navRefs.current[i] = el; }}
                   href={item.href}
+                  role="menuitem"
+                  tabIndex={i === focoNav ? 0 : -1}
+                  onFocus={() => setFocoNav(i)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     buttonVariants({ variant: active ? "secondary" : "ghost", size: "sm" }),

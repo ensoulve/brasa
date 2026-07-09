@@ -46,6 +46,7 @@ export default function LoginPage() {
                 type="email"
                 autoComplete="username"
                 required
+                autoFocus
                 placeholder="cajero@tienda.com"
               />
             </div>
