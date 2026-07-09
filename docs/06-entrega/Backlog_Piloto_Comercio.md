@@ -26,7 +26,7 @@
 
 ## Sprint 1 — Cimientos (E0) ✅ TERMINADO (29-jun-2026)
 **Meta:** proyecto desplegado, datos multi-tenant y login funcionando.
-**En vivo:** `https://ensoulve-brasa.ensoulve.workers.dev` · Cómo se construyó y opera: [../03-tecnico/Setup_y_Despliegue.md](../03-tecnico/Setup_y_Despliegue.md).
+**En vivo:** `https://brasa.ensoulve.com` (dominio propio desde el 5-jul-2026; también accesible en `https://ensoulve-brasa.ensoulve.workers.dev`) · Cómo se construyó y opera: [../03-tecnico/Setup_y_Despliegue.md](../03-tecnico/Setup_y_Despliegue.md).
 
 - [x] **Repo + CI/CD a Cloudflare** (OpenNext): app Next.js que despliega sola desde Git. *(DoD: un push publica en Cloudflare.)* → repo `ensoulve/brasa`; `git push` a `main` → deploy automático (probado en verde).
 - [x] **Proyecto Supabase (Free)** + esquema base del **núcleo** con `tenant.tipo_negocio/familia/modulos_activos` (ver [../03-tecnico/Modelo_de_Datos.md](../03-tecnico/Modelo_de_Datos.md) §0–1 y §12). → migraciones en `supabase/migrations/`.
@@ -98,8 +98,76 @@
 
 ---
 
-## Hito: piloto en vivo
-Con S1–S7 la tienda **opera de verdad**. Aquí se hace el **levantamiento** ([Levantamiento_Tienda_Piloto.md](Levantamiento_Tienda_Piloto.md)), carga de catálogo real, capacitación y arranque acompañado (Etapas 5–6 de la [Hoja de Ruta](../00-equipo/Hoja_de_Ruta.md)).
+# Ola de PARIDAD con Eleventa (pre-producción)  → 📝 BORRADOR (7-jul-2026)
+> ⚠️ **Borrador para moldear juntos, no plan cerrado.** Nada se ejecuta hasta que Jesús lo cierre. **Sprint 8 cerrado** (PR #24 + `feat/teclado-etiquetas`); Sprint 9 con plan detallado; el resto son títulos que se moldean al llegar. **Ampliado 8-jul** con los gaps que destapó la foto de la Eleventa real del papá.
+
+**Por qué esta ola.** El criterio de Jesús para producción real: que su papá **no sienta que se fue para atrás** desde Eleventa. La [matriz §9 de la investigación](../04-investigacion/Investigacion_Eleventa.md#9-anexo--paridad-para-producción-operación-por-teclado-devoluciones-matriz) empezó con 3 cosas, pero **la foto de la Eleventa real de la tienda (8-jul) destapó funciones de mostrador que el papá usa a diario y no teníamos en el radar** — ventas pendientes/varios tickets, producto común, entradas/salidas de efectivo, verificador, reimprimir — más un tema transversal: **descubribilidad** (Eleventa muestra cada función con su tecla en pantalla; nosotros escondemos casi todo, y eso hace que se sienta incompleto). Se hace **una por sprint**. Orden: (1) terminar teclado + **hacer visibles las funciones**, (2) cerrar los gaps de función, (3) rediseño, (4) catálogo real. La secuencia completa abajo.
+
+## Sprint 8 — Operación por teclado en Cobro (paridad Eleventa)  → ✅ CERRADO ([PR #24](https://github.com/ensoulve/brasa/pull/24) + rama `feat/teclado-etiquetas`)
+> ✅ **Cerrado.** Construido en PR #24 (`n*código`, cobrar, flechas en pago) y cerrado en `feat/teclado-etiquetas`: (1) **F1/F3 remapeados** — confirmado que el navegador se los queda incluso en la PWA instalada, el mapa final usa F2/F4/F7/F8/F12/Enter/Esc (fuente única de verdad: `src/lib/cobro/atajos.ts`); (2) **cada atajo visible en pantalla** — hints (`KeyHint`) en nav, Cobrar, forma de pago y las acciones nuevas de abajo; (3) **dropdown de sugerencias de producto y de cliente operables por teclado** (↑/↓ resaltan, Enter agrega/elige el resaltado, Esc cierra sin borrar lo tecleado) — antes solo funcionaban con mouse (falla que detectó Jesús); (4) **carrito operable por teclado** — ↑/↓ entre renglones, +/− cantidad, **Supr borra el renglón** (paridad "DEL Borrar Art." de Eleventa); cada bloque (dropdowns, carrito) muestra su propia barra de atajos sobria estilo Eleventa. Nada de esto toca `crear_venta` ni el candado del dinero — es UI + teclado. `tsc`/`next build`/`db:test` verdes.
+
+**Meta:** que cobrar se sienta como Eleventa — **puro teclado, sin mouse**. Es lo que el papá siente en cada venta; el mayor factor de "se siente igual". Referencia exacta: [Investigacion_Eleventa §9.1](../04-investigacion/Investigacion_Eleventa.md).
+
+- [x] **Cantidad `n*código`:** teclear `5*7501...` agrega 5 piezas (como Eleventa).
+- [x] **F12 = Cobrar** (F8 de respaldo en pestaña de desarrollo normal, donde F12 abre DevTools): pasar del ticket al cobro sin clic.
+- [x] **Forma de pago por teclado:** rejilla 2×2 con foco nativo real — flechas mueven, Enter/Espacio confirman (comportamiento nativo de `<button>`).
+- [x] **Finalizar con teclas:** Enter cobra e imprime · F2 cobra sin imprimir · Esc cancela y vuelve al ticket.
+- [x] **F-keys de navegación adaptadas a nuestra estructura** (no calcan la numeración de Eleventa porque F1/F3 los intercepta el navegador): F4 Catálogo · F7 Clientes.
+- [x] **Dropdown de sugerencias (producto y cliente) por teclado:** ↑/↓ resalta, Enter agrega/elige el resaltado (respeta `n*código`), Esc cierra sin borrar lo tecleado.
+- [x] **Carrito por teclado:** ↑/↓ entre renglones (↓ desde el buscador vacío entra al carrito), +/− cantidad en piezas, Supr borra el renglón; en renglones "por peso" Enter enfoca el input de kg.
+- [x] **Descubribilidad:** cada acción con atajo muestra su tecla en pantalla — nav completa, Cobrar, forma de pago, dropdowns y carrito.
+- [x] **Aditivo, no sustituto:** el mostrador puede ser tablet táctil — el teclado se **suma**, los botones y el mouse siguen intactos. Foco visible (accesibilidad).
+- **DoD:** una venta completa (3 productos con cantidades vía `n*código` → cobrar en efectivo con cambio → imprimir) hecha **100% por teclado sin tocar el mouse**; no rompe el táctil; `tsc`/`build`/`db:test` verdes. *(F11 se reserva aquí para mayoreo, que llega en el Sprint 9.)* **Pendiente de Jesús:** confirmar en la PWA instalada que las teclas nuevas (flechas/Enter/Esc/Supr/+/−) disparan tal cual — no son F-keys, así que no deberían tener el problema de F1/F3, pero falta la confirmación física.
+
+## Sprint 9 — Niveles de precio (mayoreo y más)  → 📋 PLAN LISTO (dividido en 9A + 9B)
+**Plan detallado (listo para construir): [Sprint_9_Precio_Mayoreo.md](Sprint_9_Precio_Mayoreo.md).**
+**No copiamos a Eleventa, la superamos donde su gente lo exige** (decisión de Jesús, 7-jul): en vez del único mayoreo manual de Eleventa, construimos **N niveles de precio definibles por el dueño** (menudeo/medio mayoreo/mayoreo…) que el cajero **fuerza con F11** y que **bajan solos al cruzar una cantidad-umbral** (por saco/caja — clave para forrajes). Tabla nueva `precio_nivel` (el precio normal se queda en `producto.precio`, esquema extensible sin re-migrar); `crear_venta` recibe un **`nivel_id` por línea** y **recalcula el precio desde el catálogo** (nunca del cliente, candado intacto), congelando el precio aplicado + snapshot `nivel_precio`. Depende del Sprint 8 (F11 es F-key del cobro; ramificar de `main` tras su merge).
+
+**Dividido en dos partes** (decisión de Jesús, 7-jul) para desarrollar y revisar con calma:
+- **9A — Niveles + mayoreo manual (F11):** toda la migración (`precio_nivel` + `venta_linea.nivel_precio`), el `crear_venta` por `nivel_id`, las pruebas SQL del dinero, el editor de niveles en catálogo y F11 para forzar en cobro. **Aquí vive todo el riesgo de dinero.** Ya supera a Eleventa (multi-nivel) y es entregable solo. `feat/niveles-precio-9a` desde `main` tras el Sprint 8.
+- **9B — Automático por cantidad:** **sin migración** (la columna `cantidad_minima` ya nace en 9A) — puro frontend: el precio baja solo al cruzar el umbral, con F11 para forzar. Casi sin riesgo de dinero (el cobro sigue mandando un `nivel_id` que 9A ya sabe cobrar). `feat/niveles-precio-9b` desde `main` tras 9A.
+
+## Sprint 10 — Devoluciones / cancelación + reimprimir ticket ("Ventas del día")  → 📝 título (moldear al llegar)
+Pantalla de ventas del día → **devolver artículo** (parcial) o **cancelar venta** (completa), regresando al inventario y reflejándose en el corte del **turno actual** (patrón de reversa como abono/compra, ventas inmutables + movimiento compensatorio). Incluye **reimprimir último ticket** (vive en la misma pantalla en Eleventa). Detalle al llegar.
+
+## Sprint 11 — Ventas pendientes / varios tickets (paridad Eleventa)  → 📝 título (moldear al llegar)
+Dejar una venta **en espera** para atender a otro cliente y regresar — Eleventa maneja varios tickets a la vez (pestañas "Ticket 13 / 15", tecla F6). **Gap real que destapó la foto de la tienda.** Toca la UI de cobro (varios carritos en memoria) sin cambiar el candado del dinero: la venta solo se materializa al cobrar. Detalle al llegar.
+
+## Sprint 12 — Movimientos de efectivo: entradas / salidas de caja (paridad Eleventa)  → 📝 título (moldear al llegar)
+Meter/sacar dinero del cajón fuera de las ventas (F7 entradas / F8 salidas), con motivo, reflejado en el **corte**. **Gap real de la foto.** Toca dinero/corte → RPC con candado + prueba SQL (mismo patrón que el resto del dinero). Detalle al llegar.
+
+## Sprint 13 — Producto común ("Varios") + Verificador de precios (paridad Eleventa)  → 📝 título (moldear al llegar)
+Dos funciones de mostrador de la foto: **producto común** (vender algo sin registrar, tecleando el precio al vuelo — INS/CTRL+P en Eleventa) y **verificador de precios** (consultar un precio sin agregarlo a la venta — F9). Ambas acotadas. Detalle al llegar.
+
+---
+
+## Sprint 14 — Rediseño: pulido visual + acento claymorphism (deleite)  → 📝 título (moldear al llegar)
+> 🎯 **Objetivo visual CONGELADO** (aprobado por Jesús 7-jul): reproducir **tal cual** [Rediseno_Claymorphism_Referencia.html](../02-producto/Rediseno_Claymorphism_Referencia.html) (ábrelo en el navegador). Receta exacta (colores, sombras, radios): [Rediseno_Claymorphism_Spec.md](../02-producto/Rediseno_Claymorphism_Spec.md). No interpretar — reproducir.
+
+Después de la paridad (que se sienta como Eleventa) y **antes del arranque**: que se vea **moderno y bonito** sin romper el anti-look-IA. Idea original de Jesús; lo respalda la [decisión de diseño §1.1](../02-producto/Anti_Look_IA.md) (investigación imparcial del 7-jul). Dos frentes:
+- **Pulido plano en operación** (cobro/corte/inventario/catálogo/panel): paleta brasa más cálida, jerarquía más fuerte, botones planos con estados de presión claros — sin plastilina.
+- **Acento claymorphism en deleite** (bienvenida/onboarding "elige tu giro", estados vacíos, ilustraciones, marketing): plastilina cálida con los guardarraíles del §1.1 (contraste fuerte, tipografía sobria, un acento).
+Depende de: cerrar antes la regla §1.1 (quitarle el "borrador" con tu OK). Detalle al llegar.
+
+---
+
+## Sprint 15 — Catálogo real + Observabilidad (cierra E1 y E7)  → 📝 título (re-secuenciado tras paridad + rediseño)
+Ya no es lo primero: para que el papá opere necesita **sentirlo como Eleventa** (paridad) antes que **cargarle sus 1000+ productos**. Contenido (a detallar al llegar):
+- **Importador del catálogo real de Eleventa** (`scripts/import-eleventa.mjs`): upsert idempotente por `codigo_barras`, dry-run + `--apply`, reporte; maneja productos a granel y carga costos (habilita la ganancia real en `/reportes`). *Depende del export que saque Jesús en la tienda.*
+- **Observabilidad** (cierra los 2 pendientes del Sprint 7): health-check + alerta a Jesús si se cae; captura de errores (Sentry); telemetría mínima (tiempo de cobro, ventas offline sincronizadas).
+
+---
+
+## Hito: arranque en sitio  → *(no es código — dueño del hito: **Jesús**)*
+Poner el piloto a operar en la tienda de verdad. Ordenado, con dependencias:
+
+1. **Levantamiento** en la tienda ([checklist](Levantamiento_Tienda_Piloto.md)) — hardware, internet, export de Eleventa, formas de pago. *(Desbloquea el importador del Sprint 15 y la prueba física.)*
+2. **Prueba física de impresión** con la PC Win7 + impresora eQual USB 58 mm *(pendiente viejo; no bloquea el código)*.
+3. **Carga del catálogo real** con el importador del Sprint 15, ya con el export en mano.
+4. **Capacitación** del papá/cajero + **arranque acompañado** (Etapas 5–6 de la [Hoja de Ruta](../00-equipo/Hoja_de_Ruta.md)).
+5. **Ventana de estabilización:** unos días operando con Cowork/Code atentos a la telemetría y las alertas de observabilidad.
+
+Con esto la tienda **opera a diario** = la prueba que da credibilidad para vender (y abre la bifurcación estratégica de abajo).
 
 ## Siguiente ola — Fast-follow (P1) — orden, estado y diseños en cola
 *(Cowork va planeando adelantado mientras Code construye; los prompts se ajustan tras cada revisión.)*
@@ -109,9 +177,9 @@ Con S1–S7 la tienda **opera de verdad**. Aquí se hace el **levantamiento** ([
 3. ✅ **Reportes** — **CONSTRUIDO, verificado y MERGEADO a `main`.** `/reportes` dueño-admin, casi todo solo lectura + 1 toque cuidado al dinero: `venta_linea.costo_unitario` congelado por `crear_venta()` (migración `20260707000002`), con prueba en `rls_isolation.sql`. Periodos (hoy/ayer/semana desde lunes/mes/personalizado) en zona horaria de la tienda; resumen ventas (incluye crédito) vs. cobrado en efectivo; ganancia con **3 estados honestos** (exacta/aproximada/sin datos — ver ESTADO); desglose por forma de pago; más vendidos por importe; inventario (valor + stock bajo) + cuentas por cobrar.
 4. ✅ **Proveedores / Compras** — **CONSTRUIDO y MERGEADO a `main`.** `/proveedores` (registro) + "recibir mercancía": RPC `registrar_compra` (SECURITY DEFINER) que sube `existencia` con el **candado de inventario**, registra movimiento `'entrada'` (nuevo `compra_id`), actualiza `producto.costo`, y arma `compra`/`compra_linea`. **Cuentas por PAGAR** ligero (compra pendiente/pagada + total que se debe a proveedores — espejo de las cuentas por cobrar). **Corrección post-review (7-jul):** marcar una compra como pagada/revertir a pendiente ahora exige **dueño-admin** (`marcar_compra_pagada()`/`marcar_compra_pendiente()`, gate en la RPC) — es una aserción financiera, no operación de mostrador; `registrar_compra()` sigue sin gate (tarea operativa, como cobrar). Historial de compras paginado (50 + "Mostrar más"); idempotencia de la recepción acuñada una sola vez por intento en el cliente.
 
-**Después del fast-follow — secuencia recomendada (Cowork):**
-- **A) Piloto EN VIVO de verdad (`Hito` de arriba):** importar el **catálogo real del papá** (1000+ del export de Eleventa), **observabilidad del Sprint 7** (monitoreo/alerta si se cae + telemetría), y la **prueba física + capacitación + arranque acompañado**. Convierte el piloto en tienda operando a diario = la prueba que da credibilidad para vender.
-- **B) Bifurcación estratégica (decisión de Jesús):** **Restaurante (Lalo's)** —la meta comercial y mina de referidos: mesas, comandas, KDS, menú digital, IA de voz— **vs. monetización + onboarding self-serve** de la plataforma (planes/suscripción, "elige tu giro y se configura solo"). **Recomendación de Cowork:** **Restaurante/Lalo's** primero (alinea con la [estrategia](../01-negocio/Estrategia_Ganar_Lalos.md); la monetización self-serve conviene cuando haya demanda real que atender). Marco: [Plataforma_y_Verticales.md](../02-producto/Plataforma_y_Verticales.md).
+**Secuencia (rumbo elegido por Jesús, 7-jul-2026):**
+- **A) Piloto EN VIVO de verdad — EN CURSO, ya planeado arriba como [Sprint 8](#sprint-8--catálogo-real--observabilidad-cierra-e1-y-e7--📋-planeado-7-jul-2026) + [Hito: arranque en sitio](#hito-arranque-en-sitio--no-es-código--dueño-del-hito-jesús).** Catálogo real del papá + observabilidad (código), luego prueba física + capacitación + arranque acompañado (en sitio). Convierte el piloto en tienda operando a diario = la prueba que da credibilidad para vender. **← aquí vamos.**
+- **B) Bifurcación estratégica (decisión de Jesús, DESPUÉS del arranque):** **Restaurante (Lalo's)** —la meta comercial y mina de referidos: mesas, comandas, KDS, menú digital, IA de voz— **vs. monetización + onboarding self-serve** de la plataforma (planes/suscripción, "elige tu giro y se configura solo"). **Recomendación de Cowork:** **Restaurante/Lalo's** primero (alinea con la [estrategia](../01-negocio/Estrategia_Ganar_Lalos.md); la monetización self-serve conviene cuando haya demanda real que atender). Marco: [Plataforma_y_Verticales.md](../02-producto/Plataforma_y_Verticales.md).
 
 *(CFDI **fuera** para esta tienda — el dueño prefiere el portal del SAT. Recargas/pago de servicios, báscula integrada y multi-sucursal = P2, más adelante.)*
 

@@ -103,6 +103,84 @@ El abarrotero está acostumbrado a **pagar una sola vez** (~$1,499). Nuestra sus
 
 ---
 
+---
+
+## 9. Anexo — Paridad para producción (operación por teclado, devoluciones, matriz)
+
+*Añadido el 7-jul-2026. **Para qué:** el criterio de Jesús para pasar a producción real es que su papá **no sienta que se fue para atrás** desde Eleventa — que tenga lo que ya usa y se sienta igual de rápido (o mejor). Esto es el detalle función-por-función que el §3 no tenía. Fuente: manual oficial de Eleventa (`eleventa.com/aprender`).*
+
+### 9.1 Operación por teclado — la especificación de "se siente igual"
+
+Eleventa es un programa de escritorio que el tendero maneja **de memoria, sin mouse**. Ese ritmo es tan importante como las funciones: aunque tengamos todo, si obliga a hacer clics para cobrar, se siente más lento. Las teclas:
+
+| Tecla | Acción |
+|---|---|
+| **F1** | Ir a Ventas (pantalla principal) |
+| **F2** | Clientes a crédito |
+| **F3** | Productos (catálogo) |
+| **F4** | Inventario |
+| **F9** | Verificador de precios |
+| **F10** | Buscar producto por nombre/descripción |
+| **F11** | Activar **precio de mayoreo** en la línea |
+| **F12** | **Cobrar** (inicia el cobro) |
+| **CTRL+D** | Descuento (por producto o al total; % o monto) |
+| **ESC** | Cancelar el cobro y volver al ticket |
+
+**Flujo de una venta (puro teclado):** escanea o teclea el código → **Enter** lo agrega · para varias piezas teclea **`cantidad*código`** (ej. `5*7501...`) · **F11** cambia a precio mayoreo · **F12** para cobrar → elige forma de pago → teclea el **monto recibido** (calcula el cambio) → **F1** cobra e imprime (**F2** cobra sin imprimir · **F4** notas · **ESC** cancela).
+
+**Formas de pago de Eleventa:** efectivo · crédito (fiado) · tarjeta · transferencia · mixto · dólares · vale · cheque. *(Nosotros cubrimos las relevantes al piloto: efectivo, tarjeta, transferencia, crédito y mixto; dólares/vale/cheque no aplican a esta tienda.)*
+
+### 9.2 Devoluciones y cancelaciones
+
+Desde "Ventas del día y Devoluciones" se busca el ticket por folio (o `%` para listar todas). Dos niveles:
+
+- **Devolver artículo seleccionado** — devolución **parcial**: regresa unidades específicas (ej. 2 de 5 refrescos), que **vuelven al inventario**.
+- **Cancelar venta** — anula el **ticket completo**, regresa todo al inventario y queda registrado en el **turno actual**.
+- Regla operativa: devoluciones de tarjeta/transferencia se hacen **en efectivo desde caja**, para que la salida cuadre en el corte. También hay **Imprimir copia** (reimprimir ticket).
+
+### 9.3 Entradas y salidas de caja
+
+Eleventa registra **retiros y entradas de efectivo** fuera de las ventas (ej. pagar a un proveedor del cajón, sacar efectivo), con su motivo, y lo refleja en el corte.
+
+### 9.4 Matriz de paridad — Eleventa vs. lo que tenemos (estado al 7-jul-2026)
+
+Estado: ✅ tenemos · ⚠️ parcial · ❌ falta · ⛔ fuera de alcance (decidido).
+
+| Función de Eleventa | Estado | Nota |
+|---|---|---|
+| Venta de mostrador con escáner | ✅ | `/cobro`, agregar por código + Enter, auto-refoco |
+| Venta por peso / granel | ✅ | `vendido_por='peso'`, cobro en kg |
+| Fiado / crédito de clientes | ✅ (mejor) | Saldo, abonos, límite, estado de cuenta + recordatorio WhatsApp |
+| Inventario (existencias, stock bajo, valor) | ✅ | Con candado de escritura por RPC |
+| Compras y proveedores | ✅ | Recibir mercancía sube existencia + costo; cuentas por pagar |
+| Cortes y turnos | ✅ | Corte por forma de pago, congelado al cerrar |
+| Reportes (más vendidos, ganancia) | ✅ | `/reportes`, ganancia honesta con costo congelado |
+| Pago mixto (efectivo + otra forma) | ✅ | Soportado en `crear_venta` (varios pagos) |
+| Ver el negocio a distancia | ✅ (mejor) | `/panel` opera y ve; el "Pulso" de Eleventa solo monitorea |
+| **Precio de mayoreo** (2º precio + F11) | 📋 planeado — **lo superamos** (Sprint 9) | **Confirmado: el papá lo usa.** No lo copiamos: en vez del único mayoreo manual de Eleventa, haremos **N niveles definibles + automático por cantidad**. Plan: [Sprint_9_Precio_Mayoreo.md](../06-entrega/Sprint_9_Precio_Mayoreo.md) |
+| **Operación por teclado** (F12 cobrar, `n*código`, pago con flechas, dropdown y carrito por teclado) | ✅ Sprint 8 cerrado ([PR #24](https://github.com/ensoulve/brasa/pull/24) + `feat/teclado-etiquetas`) | `n*código`, F12/F8 cobrar, flechas+Enter en forma de pago, F1/F3 remapeados (mapa final: F2/F4/F7/F8/F12/Enter/Esc), dropdown de producto y de cliente y carrito operables por teclado (↑/↓/Enter/Esc/Supr/+/−) |
+| **Descubribilidad — cada función con su tecla a la vista** | ✅ Sprint 8 cerrado | Cada acción con atajo (nav, Cobrar, forma de pago, dropdown de sugerencias, carrito) muestra su tecla en pantalla (`KeyHint`), más una barra de atajos sobria junto al carrito y a cada dropdown |
+| **Devoluciones / cancelar venta** (Ventas del día) | ❌ | **Requerida.** Ventas inmutables sin flujo de devolución al inventario/corte |
+| **Ventas pendientes / varios tickets** (F6 + pestañas Ticket 13/15) | ❌ **gap real (foto tienda)** | Dejar una venta en espera y atender a otro cliente; Eleventa maneja varios tickets a la vez |
+| **Producto común / "Varios"** (INS, CTRL+P) | ❌ **gap real (foto tienda)** | Vender algo sin registrar, tecleando el precio al vuelo |
+| **Entradas / salidas de efectivo** (F7/F8) | ❌ **gap real (foto tienda)** | Meter/sacar dinero del cajón fuera de ventas; afecta el corte |
+| **Verificador de precios** (F9) | ❌ **gap real (foto tienda)** | Consultar precio sin agregar a la venta |
+| **Reimprimir último ticket** | ❌ **gap real (foto tienda)** | Reimpresión rápida del último comprobante |
+| Descuentos (CTRL+D) | ⚠️ | No marcado como crítico por Jesús; evaluar |
+| Catálogo precargado grande (~7,500) | ⚠️ | 200 semilla OFF; se resuelve importando el catálogo real del papá |
+| Actualizador masivo de precios | ⚠️ | Tenemos edición de precio en lote en `/catalogo` |
+| Recargas electrónicas / pago de servicios / tarjetas virtuales | ⛔ | **El papá no las usa** (confirmado). Requerirían integración con proveedor; fuera del piloto |
+| Facturación CFDI | ⛔ | El dueño prefiere el portal del SAT (decidido) |
+| MultiCaja (varias cajas por LAN) | ⛔ | Una sola caja en el piloto; nuestro multi-sucursal es por nube |
+
+**Lo paridad-crítico para producción — actualizado 8-jul con la foto real de la tienda.** Comparar la Eleventa **en vivo** del papá (no el manual) destapó funciones de mostrador que **no teníamos en el radar** y que usa a diario. La lista paridad-crítica creció a: **teclado + descubribilidad/etiquetas (Sprint 8, ✅ cerrado)** · mayoreo (Sprint 9) · devoluciones · **ventas pendientes / varios tickets** · **producto común/Varios** · **entradas/salidas de efectivo** · **verificador** · **reimprimir**. El plan por sprints está en el [Backlog](../06-entrega/Backlog_Piloto_Comercio.md). Lo demás sigue cubierto, opcional, o fuera por decisión.
+
+> **Fuente primaria (8-jul-2026): foto de la Eleventa REAL de la tienda del papá.** Aprendizaje clave: la **densidad** de Eleventa (todo a la vista, con su tecla) **es una función, no ruido** — en un POS, la descubribilidad y la velocidad pesan más que la minimalidad. Conservamos nuestra estética limpia, pero en las pantallas de operación adoptamos una **barra de acciones visible y etiquetada**, y cerramos los gaps de función de arriba antes del arranque. Esto valida por qué la **visita a la tienda** importa: ver la pantalla real muestra lo que el manual no.
+
+> **Cómo funciona el mayoreo en Eleventa (re-investigado 7-jul-2026, doc oficial) — y por qué lo superamos.** Eleventa tiene **un solo segundo precio** por producto ("Precio al mayoreo"), activado **solo a mano con F11** (la línea se resalta en amarillo), **sin umbral automático por cantidad**. Dos cosas que su propia gente exige y Eleventa **no** tiene: (1) **varios niveles** (menudeo/medio mayoreo/mayoreo — de las peticiones más votadas en su foro), y (2) **que baje solo por cantidad** (por caja/saco). **Decisión de Jesús (7-jul):** no copiamos, superamos donde hay demanda real → el [Sprint 9](../06-entrega/Sprint_9_Precio_Mayoreo.md) construye **N niveles definibles por el dueño + automático por cantidad-umbral + F11 para forzar**, aplicando también a peso (forrajes del papá). Fuente: [Descuentos y precios de mayoreo — eleventa.com](https://eleventa.com/aprender/descuentos-precio-mayoreo) · [foro: "más niveles de precio"](https://puntodeventa.uservoice.com/forums/13335-sugerencias-para-eleventa-punto-de-venta/suggestions/296969-manejar-mas-niveles-de-precio-menudeo-medio-mayo).
+
+---
+
 ## Documentos relacionados
 [../02-producto/Plataforma_y_Verticales.md](../02-producto/Plataforma_y_Verticales.md) · [Investigacion_Soft_Restaurant.md](Investigacion_Soft_Restaurant.md) · [../03-tecnico/Modelo_de_Datos.md](../03-tecnico/Modelo_de_Datos.md) · [../01-negocio/Brief_Competitivo.md](../01-negocio/Brief_Competitivo.md)
 

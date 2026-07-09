@@ -10,6 +10,13 @@
 // recuperan, no es un "default action" del DOM sino un atajo de la ventana.
 // F2/F4/F7/F8/F9 sí llegan limpios (verificado); F12 también (ver el
 // comentario junto al listener en cobro-client.tsx).
+//
+// Esta constante solo cubre los atajos GLOBALES (window). Las flechas/Enter/
+// Esc/Supr/+/− del dropdown de sugerencias y del carrito (Sprint 8 cierre)
+// son comportamiento LOCAL de cada control — mismo patrón que la navegación
+// por flechas de la rejilla de forma de pago — y viven directo en su
+// onKeyDown dentro de cobro-client.tsx, no aquí (ver el comentario "Mapa
+// final" junto al listener global en ese archivo para el detalle completo).
 export const ATAJOS_COBRO = {
   cobrar: { tecla: "F12", label: "F12" },
   catalogo: { tecla: "F4", label: "F4" },
