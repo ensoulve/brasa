@@ -399,6 +399,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       }
     } else if (e.key === "Enter") {
       e.preventDefault();
+      // stopPropagation: sin cortar la burbuja, este Enter (buscador vacío +
+      // carrito con artículos) también dispararía Cobrar en el listener
+      // global — dos efectos por un solo tecleo.
+      e.stopPropagation();
       pesoInputRefs.current[index]?.focus();
     }
   }
@@ -591,10 +595,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     formaBtnRefs.current[next]?.focus();
   }
 
-  // imprimir (Sprint 8, F1/F2 al finalizar): true = cobra e imprime (default,
-  // botón "Confirmar cobro" y F1); false = cobra SIN disparar la impresión
-  // automática (F2) — el ticket sigue disponible para reimprimir a mano desde
-  // el paso siguiente, solo se salta el auto-print de este momento.
+  // imprimir: true = cobra e imprime (default, botón "Cobrar e imprimir" y
+  // Enter); false = cobra SIN disparar la impresión automática (botón
+  // "Cobrar sin imprimir", sin tecla) — el ticket sigue disponible para
+  // reimprimir a mano desde el paso siguiente, solo se salta el auto-print
+  // de este momento.
   function confirmarCobro(imprimir: boolean = true) {
     if (!pagoForma || !puedeConfirmar) return;
     setError(null);
@@ -736,46 +741,39 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     inputRef.current?.focus();
   }
 
-  // ---- teclado global (Sprint 8/9, paridad Eleventa §9.1 — mapa final) ------
-  // Solo F-keys/Enter/Escape — nunca letras/números — así "una tecla actúa
-  // siempre" sin robarle tecleo a los inputs (código, recibido, búsqueda de
-  // cliente): ninguna de estas inserta texto, así que interceptarlas en
+  // ---- teclado global -------------------------------------------------------
+  // Decisión de Jesús (9-jul-2026): NI COMBOS NI F-KEYS — solo teclas
+  // universales (Enter/Esc/"?") + botones (ver
+  // docs/02-producto/Mapa_de_Teclas_Decisiones.md). Reemplaza el mapa F12/F8/
+  // F2/F4/F7 de Sprint 8/9: ninguna F-key sobrevive en este listener. Ninguna
+  // de las teclas de aquí abajo inserta texto, así que interceptarlas en
   // window nunca rompe lo que el cajero esté escribiendo, sin importar qué
-  // tenga el foco.
+  // tenga el foco — salvo Enter en el paso "carrito", que tiene su propia
+  // guarda (ver abajo) precisamente porque el buscador SÍ es un campo de
+  // texto.
   //
-  // F1 y F3 quedaron FUERA del mapa: confirmado en la PWA instalada (modo
-  // standalone, no en pestaña) que el navegador se los queda para Ayuda/
-  // Buscar antes de que lleguen aquí — ni con preventDefault se recuperan
-  // (no es un "default action" del DOM, es un atajo de la ventana). F12 SÍ
-  // llega limpio en la PWA instalada (confirmado — es la tecla real de
-  // producción, memoria muscular de Eleventa); F8 queda de respaldo/
-  // depuración para cuando se prueba en una pestaña normal, donde F12 sigue
-  // abriendo DevTools. F2 también confirmado libre.
-  //
-  // F4 (Catálogo) y F7 (Clientes) YA NO son atajos globales (corrección de
-  // accesibilidad, decisión de Jesús): la navegación entre secciones va por
-  // Tab (WAI-ARIA — Tab entre páginas, flechas solo dentro de un widget), con
-  // los <Link> de app-shell.tsx. Quedan libres para Eleventa (ver el mapa
-  // objetivo en src/lib/cobro/atajos.ts).
-  //
-  // Mapa final (ver también src/lib/cobro/atajos.ts, fuente única de verdad
-  // de tecla + hint visible, para las de aquí abajo):
+  // Mapa (ver también src/lib/cobro/atajos.ts, fuente única de verdad de
+  // tecla + hint visible, para las de aquí abajo):
   //   Global  → "?" Ayuda de atajos (solo si el foco no está en un campo de
-  //             texto — "?" SÍ inserta carácter, a diferencia de las F-keys)
-  //   Carrito → F12/F8 Cobrar
-  //   Pago    → Enter Cobrar e imprimir · F2 Cobrar sin imprimir · Esc Cancelar
+  //             texto — "?" SÍ inserta carácter, a diferencia de Enter/Esc)
+  //   Carrito → Enter con el buscador VACÍO y carrito.length > 0 → Cobrar
+  //             (pasa al paso de pago, reversible con Esc). Enter con texto/
+  //             código en el buscador sigue agregando el renglón (ver
+  //             handleScanKeyDown) — la guarda "!query.trim()" es lo que
+  //             evita que Enter cobre a media escaneada (el escáner manda
+  //             Enter tras cada código).
+  //   Pago    → Enter Cobrar e imprimir · Esc Cancelar y volver al ticket.
+  //             "Cobrar sin imprimir" es un botón sin tecla (ver JSX).
   //
-  // "Cancelar venta" (corrección 8-jul) YA NO pasa por aquí: Eleventa la
-  // resuelve con un botón ("Eliminar"), sin tecla — F9 quedaba pisando el
-  // Verificador de precios que llega en S13 (ver src/lib/cobro/atajos.ts). El
-  // botón sigue siendo un <button> normal, enfocable por Tab y operable con
-  // Enter/Espacio nativos; solo dejó de tener una F-key dedicada.
+  // "Cancelar venta" tampoco pasa por aquí: es un <button> normal (con
+  // confirmación de dos toques), enfocable por Tab y operable con Enter/
+  // Espacio nativos — nunca tuvo ni necesita tecla dedicada.
   //
-  // El resto de la operación por teclado (Sprint 8 cierre) NO pasa por este
-  // listener de window — vive en el onKeyDown del elemento dueño de cada
-  // widget, mismo patrón que ya usaba handleFormaKeyDown para la rejilla de
-  // forma de pago (flechas de navegación no son un atajo global, son
-  // comportamiento local de un control):
+  // El resto de la operación por teclado NO pasa por este listener de
+  // window — vive en el onKeyDown del elemento dueño de cada widget, mismo
+  // patrón que ya usaba handleFormaKeyDown para la rejilla de forma de pago
+  // (flechas de navegación no son un atajo global, son comportamiento local
+  // de un control):
   //   Dropdown de producto/cliente → ↑/↓ mover resaltado · Enter elegir ·
   //     Esc cierra la lista SIN borrar lo tecleado (distinto de vaciar el
   //     campo). El buscador de cliente hace stopPropagation en estas teclas
@@ -787,13 +785,15 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   //     carrito) · +/− ajustan cantidad en piezas · Supr borra el renglón
   //     (paridad Eleventa "DEL Borrar Art."). En renglones "por peso" no hay
   //     +/− (su cantidad son kg, no piezas enteras) — ahí Enter enfoca el
-  //     input de kg para teclear el valor directo.
-  // Enter se maneja SOLO aquí (no en el onEnter del MoneyInput de "recibido")
-  // porque ese input no hace stopPropagation — el keydown también burbujea a
-  // window, y manejarlo en los dos lados dispararía confirmarCobro() dos
-  // veces por el mismo tecleo (dos ventas). Centralizarlo aquí además hace
-  // que Enter confirme para CUALQUIER forma de pago (antes solo funcionaba
-  // para efectivo).
+  //     input de kg para teclear el valor directo (con stopPropagation: sin
+  //     cortar la burbuja, ese mismo Enter también cobraría, ver
+  //     handleCarritoKeyDown).
+  // Enter en el paso "pago" se maneja SOLO aquí (no en el onEnter del
+  // MoneyInput de "recibido") porque ese input no hace stopPropagation — el
+  // keydown también burbujea a window, y manejarlo en los dos lados
+  // dispararía confirmarCobro() dos veces por el mismo tecleo (dos ventas).
+  // Centralizarlo aquí además hace que Enter confirme para CUALQUIER forma
+  // de pago (antes solo funcionaba para efectivo).
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       // El modal de ayuda atrapa su propio teclado (foco atrapado real, ver
@@ -811,15 +811,18 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
       if (step === "pago") {
         if (e.key === ATAJOS_COBRO.cobrarEImprimir.tecla) { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(true); return; }
-        if (e.key === ATAJOS_COBRO.cobrarSinImprimir.tecla) { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(false); return; }
         if (e.key === ATAJOS_COBRO.cancelarPago.tecla) { e.preventDefault(); setStep("carrito"); return; }
         return;
       }
 
       if (step === "carrito" && !altaBarcode) {
-        if (e.key === ATAJOS_COBRO.cobrarRespaldo.tecla || e.key === ATAJOS_COBRO.cobrar.tecla) {
+        // Guarda crítica: Enter solo cobra si el buscador está VACÍO — nunca
+        // a media escaneada. `query` (no el foco) es lo que se checa, así
+        // cobra igual si el foco está en el buscador vacío, en un botón o en
+        // ningún lado; y NUNCA si queda texto sin enviar en el buscador.
+        if (e.key === "Enter" && !query.trim() && carrito.length > 0) {
           e.preventDefault();
-          if (carrito.length > 0) irACobrar();
+          irACobrar();
           return;
         }
       }
@@ -831,8 +834,8 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     // render cerrando sobre el estado actual) — se incluyen a propósito para
     // que el listener SIEMPRE se re-suscriba con la versión fresca; omitirlas
     // dejaría un cierre viejo (ej. recibidoStr desactualizado) atendiendo
-    // Enter/F2.
-  }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, ayudaAbierta, confirmarCobro, irACobrar]);
+    // Enter.
+  }, [step, altaBarcode, carrito.length, query, puedeConfirmar, pending, ayudaAbierta, confirmarCobro, irACobrar]);
 
   return (
     <>
@@ -927,7 +930,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       onMouseEnter={() => setResaltado(i)}
                       onClick={() => intentarAgregarConCantidad(p, cantidadTecleada, conMultiplicador)}
                       className={cn(
-                        "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors",
+                        "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
                         i === resaltado ? "bg-accent" : "hover:bg-accent",
                       )}
                     >
@@ -1103,7 +1106,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 disabled={carrito.length === 0}
                 className="h-12 w-full gap-2 text-base"
               >
-                Cobrar <KeyHint>{ATAJOS_COBRO.cobrar.label}</KeyHint>
+                Cobrar
               </Button>
 
               {carrito.length > 0 && (
@@ -1293,7 +1296,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                                   onMouseEnter={() => setClienteResaltado(i)}
                                   onClick={() => { setClienteSel(c); setClienteQuery(""); setConfirmarSobregiro(false); }}
                                   className={cn(
-                                    "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors",
+                                    "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
                                     i === clienteResaltado ? "bg-accent" : "hover:bg-accent",
                                   )}
                                 >
@@ -1385,7 +1388,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 disabled={!puedeConfirmar || pending}
                 className="flex h-10 w-full items-center justify-center gap-2 rounded-md text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
               >
-                Cobrar sin imprimir <KeyHint>{ATAJOS_COBRO.cobrarSinImprimir.label}</KeyHint>
+                Cobrar sin imprimir
               </button>
             </>
           )}

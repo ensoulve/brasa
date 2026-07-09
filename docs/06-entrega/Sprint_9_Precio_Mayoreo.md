@@ -4,6 +4,8 @@
 **Estado:** 📋 **Listo para construir** — detalle del stub del Sprint 9 en [Backlog_Piloto_Comercio.md](Backlog_Piloto_Comercio.md).
 **Dividido en dos partes** (decisión de Jesús, 7-jul) para desarrollarlo y revisarlo con calma: **9A** (base + niveles + F11 manual, aquí vive todo el candado del dinero) y **9B** (automático por cantidad, sin migración, puro frontend).
 
+> ⚠️ **A reconciliar antes de construir 9A (9-jul):** Jesús decidió eliminar TODAS las F-keys del sistema (ver [Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md)) — "ni combos ni F-keys, solo teclas universales + botones". Este documento todavía especifica **F11** para forzar/ciclar el nivel de precio en decenas de puntos (§4A.2, checklist, pruebas). Nada de eso se construyó todavía (PR #26 solo trajo este documento, sin tocar `src/`), así que no hay ningún F11 real que revertir — pero el mecanismo de "forzar nivel" hay que rediseñarlo con botón/toggle (o una tecla universal) antes de empezar 9A, no calcar F11 tal cual está escrito aquí.
+
 > **Meta del sprint:** vender con **varios precios por producto** (menudeo, medio mayoreo, mayoreo, los que el dueño quiera), que el cajero puede **forzar con F11** (9A) y que **bajan solos al llegar a una cantidad** (por saco, por caja) (9B). Es la 2ª de las 3 cosas paridad-crítico ([Investigacion_Eleventa §9](../04-investigacion/Investigacion_Eleventa.md)): teclado (Sprint 8) → **precios/mayoreo (este)** → devoluciones (Sprint 10).
 
 ---
