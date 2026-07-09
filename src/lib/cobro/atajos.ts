@@ -10,7 +10,30 @@
 // Ayuda/Buscar antes de que lleguen a esta app — ni con preventDefault se
 // recuperan, no es un "default action" del DOM sino un atajo de la ventana.
 // F2/F4/F7/F8/F9 sí llegan limpios (verificado); F12 también (ver el
-// comentario junto al listener en cobro-client.tsx).
+// comentario junto al listener en cobro-client.tsx). Que la tecla LLEGUE no
+// implica que la acción de HOY sea la definitiva — ver el mapa objetivo de
+// abajo para las colisiones ya identificadas con Eleventa.
+//
+// ============================================================================
+// MAPA OBJETIVO ELEVENTA (roadmap — ninguna de estas F-keys dispara nada TODAVÍA
+// salvo F12). Consultar ANTES de asignar una F-key nueva en un sprint futuro,
+// para no volver a pisar algo nuestro sin querer (como pasó con F9/cancelarVenta,
+// ver abajo). "Estado" es si ya se probó que la tecla llega limpia hasta esta
+// app en la PWA INSTALADA (no en pestaña de dev) — F1/F3 nunca lo harán.
+//
+//   Tecla │ Acción en Eleventa      │ Sprint │ Estado
+//   ──────┼─────────────────────────┼────────┼───────────────────────────────
+//   F1    │ Ir a Ventas             │ —      │ Bloqueada por el navegador (confirmado)
+//   F3    │ Productos (catálogo)    │ —      │ Bloqueada por el navegador (confirmado)
+//   F6    │ Pendiente / apartado    │ S11    │ Sin probar (nunca asignada aquí)
+//   F7    │ Entradas                │ S12    │ Sin probar la acción nueva —
+//         │                         │        │   hoy F7 = Clientes, a reconciliar
+//   F8    │ Salidas                 │ S12    │ Sin probar la acción nueva —
+//         │                         │        │   hoy F8 = Cobrar (respaldo), a reconciliar
+//   F9    │ Verificador de precios  │ S13    │ Libre (recién liberada, ver abajo)
+//   F11   │ Precio de mayoreo       │ S9     │ Sin probar (nunca asignada aquí)
+//   F12   │ Cobrar                  │ hecho  │ Confirmado — funciona en la PWA instalada
+// ============================================================================
 //
 // `contexto` agrupa las entradas para el overlay de ayuda ("?", ver
 // GRUPOS_AYUDA más abajo) — no participa en el despacho de teclas, solo en
@@ -32,19 +55,31 @@ export interface Atajo {
 export const ATAJOS_COBRO = {
   // ---- navegación ------------------------------------------------------------
   catalogo: { tecla: "F4", label: "F4", descripcion: "Ir a Catálogo", contexto: "navegacion" },
+  // ⚠️ A RECONCILIAR EN S11/S12: Eleventa usa F7 para "Entradas" (S12) — ver
+  // el mapa objetivo arriba. Se queda en Clientes hasta que Jesús decida.
   clientes: { tecla: "F7", label: "F7", descripcion: "Ir a Clientes", contexto: "navegacion" },
   ayuda: { tecla: "?", label: "?", descripcion: "Mostrar esta ayuda de atajos", contexto: "navegacion" },
   // ---- cobro -------------------------------------------------------------------
   cobrar: { tecla: "F12", label: "F12", descripcion: "Cobrar — pasar del ticket al pago", contexto: "cobro" },
-  // Auditoría 8-jul (huecos de NUESTRO flujo, no calca a Eleventa): F9 era el
-  // último F-key libre sin uso. cancelarVenta() ya tenía el patrón "toca de
-  // nuevo" (mouse/táctil) para confirmar — F9 dispara la misma función desde
-  // cualquier parte del paso "carrito", sin tocar el mouse; Escape aborta la
-  // confirmación armada sin vaciar el carrito (ver el listener global).
-  cancelarVenta: { tecla: "F9", label: "F9", descripcion: "Cancelar venta (dos veces para confirmar)", contexto: "cobro" },
+  // Respaldo/depuración, NO la tecla real: F12 funciona en la PWA instalada,
+  // pero en una pestaña normal de desarrollo Chrome se la queda para DevTools
+  // — F8 llega limpio ahí y dispara la misma acción (ver el listener global).
+  // ⚠️ A RECONCILIAR EN S11/S12: Eleventa usa F8 para "Salidas" (S12) — ver
+  // el mapa objetivo arriba.
+  cobrarRespaldo: { tecla: "F8", label: "F8", descripcion: "Cobrar (respaldo en pestaña de desarrollo)", contexto: "cobro" },
   cobrarEImprimir: { tecla: "Enter", label: "Enter", descripcion: "Cobrar e imprimir", contexto: "cobro" },
+  // ⚠️ A RECONCILIAR EN S11/S12: Eleventa usa F2 para "Créditos" (ya existe
+  // como pantalla en /clientes, sin tecla propia hoy) — ver el mapa objetivo
+  // arriba.
   cobrarSinImprimir: { tecla: "F2", label: "F2", descripcion: "Cobrar sin imprimir", contexto: "cobro" },
   cancelarPago: { tecla: "Escape", label: "Esc", descripcion: "Cancelar el pago y volver al ticket", contexto: "cobro" },
+  // "Cancelar venta" (el botón visible con confirmación de dos toques) NO
+  // tiene tecla a propósito, desde la corrección del 8-jul: Eleventa cancela
+  // con el botón "Eliminar", sin atajo — F9 (que usaba antes) queda libre
+  // para el Verificador de precios (S13, ver el mapa objetivo arriba). El
+  // botón sigue enfocable por Tab y operable con Enter/Espacio, como
+  // cualquier <button> nativo — no perdió alcance por teclado, solo dejó de
+  // tener una F-key dedicada.
   // ---- dropdown de sugerencias (producto y cliente) -----------------------------
   sugerenciaMover: { tecla: "ArrowUp/ArrowDown", label: "↑↓", descripcion: "Mover el resaltado de la lista", contexto: "dropdown" },
   sugerenciaElegir: { tecla: "Enter", label: "Enter", descripcion: "Agregar o elegir el resaltado", contexto: "dropdown" },

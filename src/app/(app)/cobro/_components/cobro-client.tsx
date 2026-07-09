@@ -758,9 +758,14 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // de tecla + hint visible, para las de aquí abajo):
   //   Global  → "?" Ayuda de atajos (solo si el foco no está en un campo de
   //             texto — "?" SÍ inserta carácter, a diferencia de las F-keys)
-  //   Carrito → F12/F8 Cobrar · F4 Catálogo · F7 Clientes · F9 Cancelar venta
-  //             (Esc aborta la confirmación armada de F9 sin vaciar el carrito)
+  //   Carrito → F12/F8 Cobrar · F4 Catálogo · F7 Clientes
   //   Pago    → Enter Cobrar e imprimir · F2 Cobrar sin imprimir · Esc Cancelar
+  //
+  // "Cancelar venta" (corrección 8-jul) YA NO pasa por aquí: Eleventa la
+  // resuelve con un botón ("Eliminar"), sin tecla — F9 quedaba pisando el
+  // Verificador de precios que llega en S13 (ver src/lib/cobro/atajos.ts). El
+  // botón sigue siendo un <button> normal, enfocable por Tab y operable con
+  // Enter/Espacio nativos; solo dejó de tener una F-key dedicada.
   //
   // El resto de la operación por teclado (Sprint 8 cierre) NO pasa por este
   // listener de window — vive en el onKeyDown del elemento dueño de cada
@@ -808,37 +813,24 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       }
 
       if (step === "carrito" && !altaBarcode) {
-        if (e.key === "F8" || e.key === ATAJOS_COBRO.cobrar.tecla) {
+        if (e.key === ATAJOS_COBRO.cobrarRespaldo.tecla || e.key === ATAJOS_COBRO.cobrar.tecla) {
           e.preventDefault();
           if (carrito.length > 0) irACobrar();
           return;
         }
         if (e.key === ATAJOS_COBRO.catalogo.tecla) { e.preventDefault(); router.push("/catalogo"); return; }
         if (e.key === ATAJOS_COBRO.clientes.tecla) { e.preventDefault(); router.push("/clientes"); return; }
-        if (e.key === ATAJOS_COBRO.cancelarVenta.tecla) {
-          e.preventDefault();
-          if (carrito.length > 0) cancelarVenta();
-          return;
-        }
-        // Esc SOLO aborta una confirmación de F9 ya armada (vuelve a "Cancelar
-        // venta" sin vaciar el carrito) — si no hay nada armado, Esc no hace
-        // nada global aquí (lo dejan libre los dropdowns/carrito locales).
-        if (e.key === ATAJOS_COBRO.cancelarPago.tecla && confirmarCancelar) {
-          e.preventDefault();
-          setConfirmarCancelar(false);
-          return;
-        }
       }
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-    // confirmarCobro/irACobrar/cancelarVenta no están memoizadas (se
-    // redefinen en cada render cerrando sobre el estado actual) — se
-    // incluyen a propósito para que el listener SIEMPRE se re-suscriba con
-    // la versión fresca; omitirlas dejaría un cierre viejo (ej. recibidoStr
-    // o confirmarCancelar desactualizados) atendiendo Enter/F2/F9.
-  }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, confirmarCancelar, ayudaAbierta, router, confirmarCobro, irACobrar, cancelarVenta]);
+    // confirmarCobro/irACobrar no están memoizadas (se redefinen en cada
+    // render cerrando sobre el estado actual) — se incluyen a propósito para
+    // que el listener SIEMPRE se re-suscriba con la versión fresca; omitirlas
+    // dejaría un cierre viejo (ej. recibidoStr desactualizado) atendiendo
+    // Enter/F2.
+  }, [step, altaBarcode, carrito.length, puedeConfirmar, pending, ayudaAbierta, router, confirmarCobro, irACobrar]);
 
   return (
     <>
@@ -1113,6 +1105,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               </Button>
 
               {carrito.length > 0 && (
+                // Sin tecla dedicada a propósito (corrección 8-jul: Eleventa
+                // cancela con el botón "Eliminar", sin atajo) — botón nativo,
+                // enfocable por Tab, Enter/Espacio ya lo activan solos. La
+                // confirmación de dos toques (mouse/táctil/teclado) sigue igual.
                 <button
                   type="button"
                   onClick={cancelarVenta}
@@ -1122,16 +1118,8 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       ? "border-destructive/40 bg-destructive/10 text-destructive"
                       : "border-border text-muted-foreground hover:bg-accent",
                   )}
-                  title={confirmarCancelar ? `${ATAJOS_COBRO.cancelarVenta.label} de nuevo confirma · ${ATAJOS_COBRO.cancelarPago.label} cancela` : undefined}
                 >
-                  {/* Texto corto a propósito (botón angosto en el sidebar de
-                      22rem) — el detalle completo (Esc aborta) vive en el
-                      title y en el comentario "Mapa final" del listener. */}
-                  {confirmarCancelar ? (
-                    <>¿Seguro? <KeyHint>{ATAJOS_COBRO.cancelarVenta.label}</KeyHint> confirma</>
-                  ) : (
-                    <>Cancelar venta <KeyHint>{ATAJOS_COBRO.cancelarVenta.label}</KeyHint></>
-                  )}
+                  {confirmarCancelar ? "¿Seguro? Toca de nuevo para cancelar" : "Cancelar venta"}
                 </button>
               )}
 
