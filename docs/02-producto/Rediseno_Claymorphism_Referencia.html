@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Referencia de rediseño — claymorphism (deleite) + plano (operación) · brasa</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.30.0/tabler-icons.min.css" />
+<style>
+  body { margin:0; padding:28px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:#3a352f; color:#e9e2d4; }
+  .wrap { max-width: 760px; margin:0 auto; }
+  .banner { background:#26221d; border:1px solid #4a4237; border-radius:10px; padding:14px 16px; margin-bottom:24px; font-size:14px; line-height:1.6; color:#d8cfbe; }
+  .banner b { color:#f2ede3; }
+  h2 { font-size:15px; font-weight:500; margin:26px 0 12px; color:#e9e2d4; }
+  .board { border-radius:16px; padding:18px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
+  .chip { display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:5px 11px; border-radius:999px; margin-bottom:10px; }
+  .row { display:flex; justify-content:space-between; align-items:center; }
+  .nums { font-variant-numeric: tabular-nums; }
+  .tile { display:flex; align-items:center; gap:11px; padding:11px 13px; border-radius:16px; margin-bottom:10px; }
+  .ic { width:34px; height:34px; border-radius:11px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+  .emblem { width:56px; height:56px; border-radius:50%; margin:0 auto 10px; display:flex; align-items:center; justify-content:center; font-size:26px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="banner">
+    <b>Objetivo visual congelado del Sprint 11 (rediseño).</b> Este archivo es la referencia exacta que el rediseño debe reproducir: <b>claymorphism</b> en superficies de deleite (onboarding), <b>plano</b> en operación (cobro), con la paleta <b>brasa</b>. Aprobado por Jesús el 7-jul-2026. La receta (colores, sombras, radios) está en <b>Rediseno_Claymorphism_Spec.md</b>; la regla de alcance en <b>Anti_Look_IA.md §1.1</b>. Abre este HTML en el navegador para ver el objetivo tal cual.
+  </div>
+
+  <!-- ===================== MODO CLARO (el que aprobó Jesús) ===================== -->
+  <h2>Modo claro — la versión aprobada</h2>
+  <div class="board" style="background:#efe8da;">
+    <div class="grid">
+
+      <!-- Onboarding · claymorphism (claro) -->
+      <div>
+        <span class="chip" style="background:#efe3ce; color:#7a4a12;"><i class="ti ti-heart" aria-hidden="true"></i>Onboarding · claymorphism</span>
+        <div style="background:#efe8da; border-radius:18px; padding:18px 16px;">
+          <div style="text-align:center; margin-bottom:14px;">
+            <div class="emblem" style="background:#94591a; color:#ffffff; box-shadow:5px 6px 14px rgba(120,80,20,0.45), inset -3px -3px 7px rgba(0,0,0,0.18), inset 3px 3px 7px rgba(255,255,255,0.35);"><i class="ti ti-building-store" aria-hidden="true"></i></div>
+            <div style="font-size:17px; font-weight:600; color:#221e18;">Elige tu giro</div>
+            <div style="font-size:13px; color:#6b6254; margin-top:2px;">Tu sistema se configura solo</div>
+          </div>
+          <div class="tile" style="background:#f3e3c8; color:#7a4a12; box-shadow:5px 6px 14px rgba(150,110,40,0.35), inset -2px -2px 6px rgba(150,110,40,0.18), inset 2px 2px 6px rgba(255,255,255,0.55);">
+            <span class="ic" style="background:#94591a; color:#ffffff;"><i class="ti ti-shopping-cart" aria-hidden="true"></i></span>
+            <span style="font-size:14px; font-weight:600; flex:1;">Comercio / mostrador</span>
+            <i class="ti ti-check" style="font-size:18px; color:#94591a;" aria-hidden="true"></i>
+          </div>
+          <div class="tile" style="background:#f8f3e9; color:#221e18; box-shadow:5px 6px 14px rgba(150,128,92,0.3), inset -2px -2px 6px rgba(150,128,92,0.14), inset 2px 2px 6px rgba(255,255,255,0.6);">
+            <span class="ic" style="background:#efe3ce; color:#6b6254;"><i class="ti ti-tools-kitchen-2" aria-hidden="true"></i></span>
+            <span style="font-size:14px; flex:1;">Restaurante</span>
+          </div>
+          <div class="tile" style="background:#f8f3e9; color:#221e18; box-shadow:5px 6px 14px rgba(150,128,92,0.3), inset -2px -2px 6px rgba(150,128,92,0.14), inset 2px 2px 6px rgba(255,255,255,0.6);">
+            <span class="ic" style="background:#efe3ce; color:#6b6254;"><i class="ti ti-briefcase" aria-hidden="true"></i></span>
+            <span style="font-size:14px; flex:1;">Servicios</span>
+          </div>
+          <div style="text-align:center; margin-top:14px; background:#94591a; border-radius:16px; padding:13px; font-size:15px; font-weight:600; color:#ffffff; box-shadow:5px 7px 15px rgba(120,80,20,0.5), inset -3px -3px 7px rgba(0,0,0,0.2), inset 3px 3px 7px rgba(255,255,255,0.3);">Comenzar</div>
+        </div>
+      </div>
+
+      <!-- Cobro · plano (claro) -->
+      <div>
+        <span class="chip" style="background:#efe3ce; color:#7a4a12;"><i class="ti ti-bolt" aria-hidden="true"></i>Cobro · plano (operación)</span>
+        <div style="background:#efe8da; border-radius:18px; padding:15px;">
+          <div style="background:#f8f3e9; border:1px solid #e2d9c8; border-radius:12px; padding:14px;">
+            <div class="row" style="margin-bottom:12px; padding-bottom:11px; border-bottom:1px solid #e2d9c8;"><span style="font-size:13px; color:#6b6254;">Mi tienda</span><span style="width:28px; height:28px; border-radius:8px; background:#efe3ce; color:#6b6254; display:flex; align-items:center; justify-content:center;"><i class="ti ti-user" aria-hidden="true"></i></span></div>
+            <div class="row" style="padding:7px 0; border-bottom:1px solid #e2d9c8;"><span style="font-size:13px; color:#221e18;">Coca-Cola 600ml ×2</span><span class="nums" style="font-size:13px; color:#221e18;">$36.00</span></div>
+            <div class="row" style="padding:7px 0; border-bottom:1px solid #e2d9c8;"><span style="font-size:13px; color:#221e18;">Sabritas 45g ×1</span><span class="nums" style="font-size:13px; color:#221e18;">$18.50</span></div>
+            <div class="row" style="padding:7px 0; margin-bottom:12px;"><span style="font-size:13px; color:#221e18;">Pan Bimbo grande ×1</span><span class="nums" style="font-size:13px; color:#221e18;">$42.00</span></div>
+            <div class="row" style="margin-bottom:12px;"><span style="font-size:13px; color:#6b6254;">Total</span><span class="nums" style="font-size:26px; font-weight:600; color:#221e18;">$96.50</span></div>
+            <div style="text-align:center; background:#94591a; border-radius:8px; padding:12px; font-size:15px; font-weight:600; color:#ffffff;">Cobrar &nbsp;·&nbsp; F12</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ===================== MODO OSCURO ===================== -->
+  <h2>Modo oscuro — el mismo diseño en tema oscuro</h2>
+  <div class="board" style="background:#141210;">
+    <div class="grid">
+
+      <!-- Onboarding · claymorphism (oscuro) -->
+      <div>
+        <span class="chip" style="background:#2b2520; color:#d89a4b;"><i class="ti ti-heart" aria-hidden="true"></i>Onboarding · claymorphism</span>
+        <div style="background:#141210; border-radius:18px; padding:18px 16px;">
+          <div style="text-align:center; margin-bottom:14px;">
+            <div class="emblem" style="background:#d89a4b; color:#141210; box-shadow:5px 6px 14px rgba(0,0,0,0.55), inset -3px -3px 7px rgba(0,0,0,0.35), inset 3px 3px 7px rgba(255,255,255,0.14);"><i class="ti ti-building-store" aria-hidden="true"></i></div>
+            <div style="font-size:17px; font-weight:600; color:#f2ede3;">Elige tu giro</div>
+            <div style="font-size:13px; color:#a89d8c; margin-top:2px;">Tu sistema se configura solo</div>
+          </div>
+          <div class="tile" style="background:#33291c; color:#e7b877; box-shadow:5px 6px 14px rgba(0,0,0,0.5), inset -2px -2px 6px rgba(0,0,0,0.4), inset 2px 2px 6px rgba(255,255,255,0.05);">
+            <span class="ic" style="background:#d89a4b; color:#141210;"><i class="ti ti-shopping-cart" aria-hidden="true"></i></span>
+            <span style="font-size:14px; font-weight:600; flex:1;">Comercio / mostrador</span>
+            <i class="ti ti-check" style="font-size:18px; color:#d89a4b;" aria-hidden="true"></i>
+          </div>
+          <div class="tile" style="background:#1c1916; color:#f2ede3; box-shadow:5px 6px 14px rgba(0,0,0,0.45), inset -2px -2px 6px rgba(0,0,0,0.35), inset 2px 2px 6px rgba(255,255,255,0.04);">
+            <span class="ic" style="background:#2b2520; color:#a89d8c;"><i class="ti ti-tools-kitchen-2" aria-hidden="true"></i></span>
+            <span style="font-size:14px; flex:1;">Restaurante</span>
+          </div>
+          <div class="tile" style="background:#1c1916; color:#f2ede3; box-shadow:5px 6px 14px rgba(0,0,0,0.45), inset -2px -2px 6px rgba(0,0,0,0.35), inset 2px 2px 6px rgba(255,255,255,0.04);">
+            <span class="ic" style="background:#2b2520; color:#a89d8c;"><i class="ti ti-briefcase" aria-hidden="true"></i></span>
+            <span style="font-size:14px; flex:1;">Servicios</span>
+          </div>
+          <div style="text-align:center; margin-top:14px; background:#d89a4b; border-radius:16px; padding:13px; font-size:15px; font-weight:600; color:#141210; box-shadow:5px 7px 15px rgba(0,0,0,0.6), inset -3px -3px 7px rgba(0,0,0,0.28), inset 3px 3px 7px rgba(255,255,255,0.18);">Comenzar</div>
+        </div>
+      </div>
+
+      <!-- Cobro · plano (oscuro) -->
+      <div>
+        <span class="chip" style="background:#2b2520; color:#d89a4b;"><i class="ti ti-bolt" aria-hidden="true"></i>Cobro · plano (operación)</span>
+        <div style="background:#141210; border-radius:18px; padding:15px;">
+          <div style="background:#1c1916; border:1px solid #2b2520; border-radius:12px; padding:14px;">
+            <div class="row" style="margin-bottom:12px; padding-bottom:11px; border-bottom:1px solid #2b2520;"><span style="font-size:13px; color:#a89d8c;">Mi tienda</span><span style="width:28px; height:28px; border-radius:8px; background:#2b2520; color:#a89d8c; display:flex; align-items:center; justify-content:center;"><i class="ti ti-user" aria-hidden="true"></i></span></div>
+            <div class="row" style="padding:7px 0; border-bottom:1px solid #2b2520;"><span style="font-size:13px; color:#f2ede3;">Coca-Cola 600ml ×2</span><span class="nums" style="font-size:13px; color:#f2ede3;">$36.00</span></div>
+            <div class="row" style="padding:7px 0; border-bottom:1px solid #2b2520;"><span style="font-size:13px; color:#f2ede3;">Sabritas 45g ×1</span><span class="nums" style="font-size:13px; color:#f2ede3;">$18.50</span></div>
+            <div class="row" style="padding:7px 0; margin-bottom:12px;"><span style="font-size:13px; color:#f2ede3;">Pan Bimbo grande ×1</span><span class="nums" style="font-size:13px; color:#f2ede3;">$42.00</span></div>
+            <div class="row" style="margin-bottom:12px;"><span style="font-size:13px; color:#a89d8c;">Total</span><span class="nums" style="font-size:26px; font-weight:600; color:#f2ede3;">$96.50</span></div>
+            <div style="text-align:center; background:#d89a4b; border-radius:8px; padding:12px; font-size:15px; font-weight:600; color:#141210;">Cobrar &nbsp;·&nbsp; F12</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

@@ -32,6 +32,24 @@ Estos son los "tells" del diseño genérico de IA (consenso 2026). **No usar nin
 
 ---
 
+## 1.1 Alcance y la única excepción acotada — claymorphism en superficies de deleite  → 📝 BORRADOR (7-jul-2026, pendiente OK final de Jesús)
+
+> Esta prohibición gobierna las **superficies de OPERACIÓN** — donde el usuario trabaja rápido y con dinero: **cobro, corte, turnos, inventario, catálogo, panel**. Ahí manda el plano nítido, **sin excepción** (una caja debe leerse de un vistazo, aguantar reflejos del mostrador y sentirse confiable).
+>
+> **Excepción acotada — superficies de DELEITE:** en **bienvenida/onboarding** ("elige tu giro"), **estados vacíos**, **momentos de éxito**, **ilustraciones** y la **web de marketing**, sí se permite un **acento claymorphism** (plastilina cálida, paleta brasa).
+>
+> **Por qué (lo decidió una investigación imparcial, no el gusto):** el claymorphism —a diferencia del neumorphism— **no es inaccesible** (usa rellenos de color, sí cumple contraste y jerarquía), y su **mejor caso de uso documentado** es justo el deleite/onboarding; pero **estorba en pantallas densas y rápidas** ("mover información densa rápido → la plastilina estorba"). Por eso: sí en deleite, nunca en operación.
+>
+> **Guardarraíles obligatorios** (del diseñador que acuñó el estilo): **contraste fuerte, tipografía sobria, un solo acento**. Plastilina **crafteada**, NUNCA el blob plástico genérico de la fila de arriba — la distinción es craft y contraste, no efecto por defecto.
+>
+> **Regla de una línea:** *plano donde se gana dinero, plastilina donde se da la bienvenida.*
+>
+> **Objetivo visual congelado (Sprint 11):** [Rediseno_Claymorphism_Referencia.html](Rediseno_Claymorphism_Referencia.html) (mockup aprobado, claro+oscuro) + receta exacta en [Rediseno_Claymorphism_Spec.md](Rediseno_Claymorphism_Spec.md).
+>
+> Sustento (investigación 7-jul-2026): [Smashing Magazine — Claymorphism](https://www.smashingmagazine.com/2022/03/claymorphism-css-ui-design-trend/) · [Malewicz/Hype4 (acuñó el término)](https://hype4.academy/articles/design/claymorphism-in-user-interfaces) · [Axess Lab — accesibilidad del neumorphism](https://axesslab.com/neumorphism/) · [Creative Navy — 16 UX factors de POS](https://medium.com/uxjournal/pos-ux-design-part-one-the-16-ux-factors-in-point-of-sale-b94661936eea).
+
+---
+
 ## 2. Lo que ENSOULVE SÍ hace — la dirección crafteada
 
 Diseño con oficio de verdad (estilo Linear, Apple, editorial), sin efectos baratos:

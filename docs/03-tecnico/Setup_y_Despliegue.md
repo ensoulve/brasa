@@ -3,7 +3,7 @@
 *Runbook técnico del **Sprint 1 (Cimientos)**. Fecha: 29 de junio de 2026.*
 **Para qué:** documentar **qué se construyó y cómo se opera** el POS, para que cualquiera (Cowork, Code o Jesús) lo levante, despliegue y mantenga sin reconstruir el contexto. La app **es la raíz del repo**; esta doc vive en `docs/`.
 
-> En vivo: **https://ensoulve-brasa.ensoulve.workers.dev** · Repo: **github.com/ensoulve/brasa** · Estado: [../_meta/ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md).
+> En vivo: **https://brasa.ensoulve.com** (dominio propio en Cloudflare Workers; también accesible en `https://ensoulve-brasa.ensoulve.workers.dev`) · Repo: **github.com/ensoulve/brasa** · Estado: [../_meta/ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md).
 
 ---
 
