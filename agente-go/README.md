@@ -120,7 +120,7 @@ Si por algún motivo necesitas configurar el agente escribiendo el archivo de co
   "anchoPapel": 80,                  // 58 o 80 (mm) — ancho físico del rollo, por instalación
   "origenesPermitidos": [
     "http://localhost:3000",
-    "https://ensoulve-brasa.ensoulve.workers.dev"
+    "https://brasa.ensoulve.com"
   ],
   "token": "pon-aqui-un-token-unico" // la app lo manda en cada trabajo
 }
