@@ -854,6 +854,20 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     onKeyDown={handleScanKeyDown}
                     className="h-11 pl-9 font-mono"
                     autoComplete="off"
+                    // No es un campo de usuario/contraseña -- estas banderas
+                    // (convención propia de cada gestor, no estándar web) le
+                    // piden a los más comunes que no ofrezcan autocompletar
+                    // aquí. No cubren a todos: algunas extensiones (ej.
+                    // iCloud Passwords) muestran su propio aviso de
+                    // "activar autofill" con solo enfocar CUALQUIER campo de
+                    // texto la primera vez en la sesión del navegador,
+                    // ignorando a propósito hasta autoComplete="off" -- eso
+                    // ya no es controlable desde el HTML de la página, se
+                    // apaga desde la extensión o la política del navegador.
+                    data-lpignore="true"
+                    data-1p-ignore=""
+                    data-bwignore="true"
+                    data-form-type="other"
                   />
                 </div>
                 <Button
