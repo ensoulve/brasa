@@ -505,9 +505,13 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   }
 
   // Flechas/Enter/Esc en el dropdown de sugerencias (Sprint 8 cierre,
-  // paridad Eleventa: hoy solo funcionaba con mouse). Enter sigue yendo por
-  // handleSubmitScan (ya sabe agregar el renglón resaltado, ver arriba) para
-  // no duplicar la lógica de "cantidad*código" / código exacto / alta rápida.
+  // paridad Eleventa: hoy solo funcionaba con mouse).
+  //
+  // Enter es dueño único aquí (corrección 9-jul): con texto, agrega el
+  // renglón resaltado vía handleSubmitScan (ya sabe la lógica de
+  // "cantidad*código" / código exacto / alta rápida, no se duplica); con el
+  // buscador VACÍO y carrito con artículos, cobra (pasa al paso de pago).
+  // Un Enter dispara UNA sola de las dos — nunca agrega y cobra a la vez.
   function handleScanKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (dropdownVisible) {
       if (e.key === "ArrowDown") {
@@ -534,7 +538,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     }
     if (e.key === "Enter") {
       e.preventDefault();
-      handleSubmitScan();
+      if (query.trim()) {
+        handleSubmitScan();
+      } else if (carrito.length > 0) {
+        irACobrar();
+      }
     }
   }
 
@@ -742,58 +750,27 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   }
 
   // ---- teclado global -------------------------------------------------------
-  // Decisión de Jesús (9-jul-2026): NI COMBOS NI F-KEYS — solo teclas
-  // universales (Enter/Esc/"?") + botones (ver
-  // docs/02-producto/Mapa_de_Teclas_Decisiones.md). Reemplaza el mapa F12/F8/
-  // F2/F4/F7 de Sprint 8/9: ninguna F-key sobrevive en este listener. Ninguna
-  // de las teclas de aquí abajo inserta texto, así que interceptarlas en
-  // window nunca rompe lo que el cajero esté escribiendo, sin importar qué
-  // tenga el foco — salvo Enter en el paso "carrito", que tiene su propia
-  // guarda (ver abajo) precisamente porque el buscador SÍ es un campo de
-  // texto.
-  //
-  // Mapa (ver también src/lib/cobro/atajos.ts, fuente única de verdad de
-  // tecla + hint visible, para las de aquí abajo):
-  //   Global  → "?" Ayuda de atajos (solo si el foco no está en un campo de
-  //             texto — "?" SÍ inserta carácter, a diferencia de Enter/Esc)
-  //   Carrito → Enter con el buscador VACÍO y carrito.length > 0 → Cobrar
-  //             (pasa al paso de pago, reversible con Esc). Enter con texto/
-  //             código en el buscador sigue agregando el renglón (ver
-  //             handleScanKeyDown) — la guarda "!query.trim()" es lo que
-  //             evita que Enter cobre a media escaneada (el escáner manda
-  //             Enter tras cada código).
-  //   Pago    → Enter Cobrar e imprimir · Esc Cancelar y volver al ticket.
-  //             "Cobrar sin imprimir" es un botón sin tecla (ver JSX).
-  //
-  // "Cancelar venta" tampoco pasa por aquí: es un <button> normal (con
-  // confirmación de dos toques), enfocable por Tab y operable con Enter/
-  // Espacio nativos — nunca tuvo ni necesita tecla dedicada.
-  //
-  // El resto de la operación por teclado NO pasa por este listener de
-  // window — vive en el onKeyDown del elemento dueño de cada widget, mismo
-  // patrón que ya usaba handleFormaKeyDown para la rejilla de forma de pago
-  // (flechas de navegación no son un atajo global, son comportamiento local
-  // de un control):
-  //   Dropdown de producto/cliente → ↑/↓ mover resaltado · Enter elegir ·
-  //     Esc cierra la lista SIN borrar lo tecleado (distinto de vaciar el
-  //     campo). El buscador de cliente hace stopPropagation en estas teclas
-  //     porque vive dentro del paso "pago" — sin cortar la burbuja, Enter/Esc
-  //     también dispararían el atajo global de arriba (cobrar/cancelar) además
-  //     de la acción local, dos efectos por un solo tecleo.
-  //   Carrito (renglones) → ↑/↓ mueven el foco nativo entre renglones (↑ en
-  //     el primero regresa al buscador; ↓ desde el buscador vacío entra al
-  //     carrito) · +/− ajustan cantidad en piezas · Supr borra el renglón
-  //     (paridad Eleventa "DEL Borrar Art."). En renglones "por peso" no hay
-  //     +/− (su cantidad son kg, no piezas enteras) — ahí Enter enfoca el
-  //     input de kg para teclear el valor directo (con stopPropagation: sin
-  //     cortar la burbuja, ese mismo Enter también cobraría, ver
+  // Corrección 9-jul (bugs reales de Jesús en la PWA): Enter YA NO se maneja
+  // aquí — un handler global de Enter siempre choca con el Enter local del
+  // elemento que tiene el foco (dos dueños para la misma tecla). Encontrado
+  // en dos formas: (1) en "pago", con un botón de forma enfocado, Enter no
+  // lo seleccionaba porque este listener se comía el keydown con
+  // preventDefault() antes de que el <button> aplicara su activación nativa;
+  // (2) en el dropdown de sugerencias, un solo Enter agregaba el producto Y
+  // además disparaba Cobrar. Regla nueva: **un solo dueño de Enter por
+  // contexto**, todos locales:
+  //   Buscador (paso "carrito") → todo el Enter vive en handleScanKeyDown:
+  //     con texto agrega el resaltado (respeta n*código); con el buscador
+  //     vacío + carrito.length > 0, cobra (pasa al paso de pago).
+  //   Pago → el botón de forma enfocado se activa con Enter/Espacio
+  //     NATIVO (comportamiento estándar de <button>, sin interceptar nada
+  //     aquí); el campo de monto ("recibido"/"paga ahora") cobra e imprime
+  //     vía su prop `onEnter` (ver el MoneyInput más abajo en el JSX).
+  //   Dropdown de cliente / carrito (renglones) → sin cambios, cada uno ya
+  //     maneja su propio Enter en su onKeyDown (handleClienteKeyDown,
   //     handleCarritoKeyDown).
-  // Enter en el paso "pago" se maneja SOLO aquí (no en el onEnter del
-  // MoneyInput de "recibido") porque ese input no hace stopPropagation — el
-  // keydown también burbujea a window, y manejarlo en los dos lados
-  // dispararía confirmarCobro() dos veces por el mismo tecleo (dos ventas).
-  // Centralizarlo aquí además hace que Enter confirme para CUALQUIER forma
-  // de pago (antes solo funcionaba para efectivo).
+  // Lo único que sigue aquí es "?" (ayuda) y Esc en el paso "pago" — ninguna
+  // de las dos es Enter, así que ninguna choca con el foco de un widget.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       // El modal de ayuda atrapa su propio teclado (foco atrapado real, ver
@@ -809,33 +786,15 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         return;
       }
 
-      if (step === "pago") {
-        if (e.key === ATAJOS_COBRO.cobrarEImprimir.tecla) { e.preventDefault(); if (puedeConfirmar && !pending) confirmarCobro(true); return; }
-        if (e.key === ATAJOS_COBRO.cancelarPago.tecla) { e.preventDefault(); setStep("carrito"); return; }
-        return;
-      }
-
-      if (step === "carrito" && !altaBarcode) {
-        // Guarda crítica: Enter solo cobra si el buscador está VACÍO — nunca
-        // a media escaneada. `query` (no el foco) es lo que se checa, así
-        // cobra igual si el foco está en el buscador vacío, en un botón o en
-        // ningún lado; y NUNCA si queda texto sin enviar en el buscador.
-        if (e.key === "Enter" && !query.trim() && carrito.length > 0) {
-          e.preventDefault();
-          irACobrar();
-          return;
-        }
+      if (step === "pago" && e.key === ATAJOS_COBRO.cancelarPago.tecla) {
+        e.preventDefault();
+        setStep("carrito");
       }
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-    // confirmarCobro/irACobrar no están memoizadas (se redefinen en cada
-    // render cerrando sobre el estado actual) — se incluyen a propósito para
-    // que el listener SIEMPRE se re-suscriba con la versión fresca; omitirlas
-    // dejaría un cierre viejo (ej. recibidoStr desactualizado) atendiendo
-    // Enter.
-  }, [step, altaBarcode, carrito.length, query, puedeConfirmar, pending, ayudaAbierta, confirmarCobro, irACobrar]);
+  }, [step, ayudaAbierta]);
 
   return (
     <>
@@ -1190,6 +1149,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     id="recibido"
                     value={recibidoStr}
                     onChange={setRecibidoStr}
+                    onEnter={() => { if (puedeConfirmar && !pending) confirmarCobro(true); }}
                   />
                   <div className="flex flex-wrap gap-1.5">
                     {BILLETES.map((b) => (
@@ -1331,6 +1291,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                           id="abono-ahora"
                           value={abonoAhoraStr}
                           onChange={setAbonoAhoraStr}
+                          onEnter={() => { if (puedeConfirmar && !pending) confirmarCobro(true); }}
                         />
                         {!abonoAhoraValido && (
                           <p className="text-[11px] text-destructive">
