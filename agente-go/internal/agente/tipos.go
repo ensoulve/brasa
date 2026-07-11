@@ -37,6 +37,10 @@ type LineaTicket struct {
 	PrecioUnitario int64   // centavos
 	Importe        int64   // centavos
 	VendidoPor     string  // "unidad" o "peso"
+	// Nivel de precio aplicado (Sprint 9A). OPCIONAL (nil = precio normal): la
+	// app solo lo manda en líneas de mayoreo, así que una venta normal sale
+	// byte-idéntica (los golden no cambian, igual que el bloque de crédito).
+	Nivel *string
 }
 
 type PagoTicket struct {

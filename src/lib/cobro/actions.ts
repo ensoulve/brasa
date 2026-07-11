@@ -11,6 +11,12 @@ import type { FormaPago, Venta } from "@/lib/types";
 export type LineaCarritoInput = {
   producto_id: string;
   cantidad: number;
+  // Nivel de precio forzado (Sprint 9A). null/ausente = precio normal
+  // (producto.precio). Presente = uuid de un precio_nivel de ESTE producto: el
+  // servidor recobra el precio de ese nivel del catálogo (jamás lo manda el
+  // cliente) y truena si el nivel no existe o es de otro producto/tenant. El
+  // valor viaja intacto por la cola offline (se serializa tal cual a IndexedDB).
+  nivel_id?: string | null;
 };
 
 // En el cobro, "credito" es una forma de pago más (parte o todo el total va a

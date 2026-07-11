@@ -104,7 +104,15 @@ func validarLinea(v interface{}, i int) (LineaTicket, error) {
 		return LineaTicket{}, err
 	}
 	vendidoPor, _ := m["vendidoPor"].(string)
-	return LineaTicket{Nombre: nombre, Cantidad: cantidad, PrecioUnitario: precio, Importe: importe, VendidoPor: vendidoPor}, nil
+	// Nivel de precio (Sprint 9A): OPCIONAL. Ausente/null = línea normal (nil).
+	// Presente = texto no vacío con el nombre del nivel (se imprime como etiqueta).
+	var nivel *string
+	if m["nivel"] != nil {
+		if s, ok := m["nivel"].(string); ok && len(s) > 0 {
+			nivel = &s
+		}
+	}
+	return LineaTicket{Nombre: nombre, Cantidad: cantidad, PrecioUnitario: precio, Importe: importe, VendidoPor: vendidoPor, Nivel: nivel}, nil
 }
 
 func validarPago(v interface{}, i int) (PagoTicket, error) {

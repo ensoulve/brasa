@@ -73,6 +73,29 @@ insert into public.proveedor (tenant_id, nombre, telefono) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Distribuidora A', '5550001111'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Distribuidora B', '5550002222');
 
+-- Niveles de precio (Sprint 9A). Producto A dedicado 'Refresco 2L' (id fijo,
+-- precio normal 3000, costo 1200) con dos niveles: 'medio mayoreo' 2800 y
+-- 'mayoreo' 2500. Un nivel de peso ('mayoreo granel' 2000/kg) sobre el Maíz
+-- ya existente. Y un nivel del Tenant B sobre su Coca-Cola, SOLO para probar
+-- aislamiento (no crea producto nuevo en B, no cambia su conteo). Total de
+-- niveles visibles por A: 3.
+insert into public.producto (id, tenant_id, codigo_barras, nombre, precio, costo, existencia) values
+  ('a5000000-0000-0000-0000-000000000005', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000005', 'Refresco 2L', 3000, 1200, 200);
+
+insert into public.precio_nivel (id, tenant_id, producto_id, nombre, precio, orden) values
+  ('99990001-0000-0000-0000-000000000002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a5000000-0000-0000-0000-000000000005', 'medio mayoreo', 2800, 0),
+  ('99990001-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a5000000-0000-0000-0000-000000000005', 'mayoreo',       2500, 1);
+
+insert into public.precio_nivel (id, tenant_id, producto_id, nombre, precio, orden)
+  select '99990001-0000-0000-0000-000000000003', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', id, 'mayoreo granel', 2000, 0
+    from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000002';
+
+insert into public.precio_nivel (id, tenant_id, producto_id, nombre, precio, orden)
+  select '99990001-0000-0000-0000-00000000000b', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', id, 'mayoreo B', 1900, 0
+    from public.producto
+   where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' and codigo_barras = '7501055300114';
+
 -- venta de prueba por tenant (cajero_id NULL: no hay un perfil real en este
 -- fixture). Inserción directa como owner, sin pasar por crear_venta().
 -- idempotencia explícita (en vez de dejar el default gen_random_uuid()) para
@@ -140,10 +163,11 @@ begin
   select count(*) into v_tenants from public.tenant;
   assert v_tenants = 1, format('Tenant A debería ver solo su tenant, vio %s', v_tenants);
 
-  -- producto: Tenant A ve 6 propios (Sprint 5 Frijol, peso Maíz, Sprint 8 Arroz
-  -- de Reportes, Sprint 9 Aceite de Proveedores, + 2 seed), cero del B.
+  -- producto: Tenant A ve 7 propios (Sprint 5 Frijol, peso Maíz, Sprint 8 Arroz
+  -- de Reportes, Sprint 9 Aceite de Proveedores, Sprint 9A Refresco de niveles,
+  -- + 2 seed), cero del B.
   select count(*) into v_prods from public.producto;
-  assert v_prods = 6, format('Tenant A debería ver 6 productos propios, vio %s', v_prods);
+  assert v_prods = 7, format('Tenant A debería ver 7 productos propios, vio %s', v_prods);
 
   select count(*) into v_prods_b from public.producto
    where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -183,6 +207,27 @@ begin
   select count(*) into v_cli_b from public.cliente
    where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
   assert v_cli_b = 0, format('FUGA: Tenant A vio %s cliente(s) del Tenant B', v_cli_b);
+end $$;
+
+-- ---- (§5A·1) precio_nivel: Tenant A ve sus 3 niveles, cero del B; y NO puede
+-- escribir un nivel de otro tenant (Sprint 9A) -------------------------------
+do $$
+declare v_niv int; v_niv_b int;
+begin
+  select count(*) into v_niv from public.precio_nivel;
+  assert v_niv = 3, format('Tenant A debería ver 3 niveles propios, vio %s', v_niv);
+  select count(*) into v_niv_b from public.precio_nivel
+   where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  assert v_niv_b = 0, format('FUGA: Tenant A vio %s nivel(es) de precio del Tenant B', v_niv_b);
+
+  -- with check de la policy: A no puede crear un nivel a nombre del Tenant B.
+  begin
+    insert into public.precio_nivel (tenant_id, producto_id, nombre, precio)
+    values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'a5000000-0000-0000-0000-000000000005', 'pirata', 100);
+    raise exception 'FUGA: Tenant A pudo insertar un nivel de precio para el Tenant B';
+  exception
+    when insufficient_privilege then null; -- esperado: RLS with check lo rechaza
+  end;
 end $$;
 
 -- ---- venta solo se escribe vía crear_venta() (SECURITY DEFINER) -----------
@@ -1019,6 +1064,125 @@ begin
   exception
     when raise_exception then null; -- esperado
   end;
+end $$;
+
+-- ---- Sprint 9A: niveles de precio (mayoreo multi-nivel) --------------------
+-- Producto 'Refresco 2L' (id a5000000…5, precio normal 3000, costo 1200) con
+-- nivel 'mayoreo' 2500 (id …0001) y 'medio mayoreo' 2800 (id …0002). El nivel
+-- 'mayoreo B' (id …000b) es del Tenant B — se usa para probar que un nivel
+-- ajeno TRUENA. (turno ya cerrado arriba → estas ventas quedan con turno_id
+-- null y no alteran el corte ya verificado.)
+do $$
+declare
+  v_prod      uuid := 'a5000000-0000-0000-0000-000000000005';
+  v_nivel_may uuid := '99990001-0000-0000-0000-000000000001'; -- mayoreo, 2500
+  v_venta     public.venta;
+  v_l         public.venta_linea%rowtype;
+  v_normal    public.venta_linea%rowtype;
+  v_niv       public.venta_linea%rowtype;
+begin
+  -- (§5A·2) Nivel forzado cobra SU precio (recalculado del catálogo): 3 pzas
+  --   al nivel mayoreo (2500) = 7500; precio_unitario=2500, importe=7500,
+  --   nivel_precio='mayoreo', total cuadra.
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 3, 'nivel_id', v_nivel_may)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 7500, 'recibido', 7500)),
+    'dddddddd-dddd-dddd-dddd-ddddddddaa01'::uuid
+  ) into v_venta;
+  assert v_venta.total = 7500, format('nivel mayoreo: 3 x 2500 debió cobrar 7500, cobró %s', v_venta.total);
+  select * into v_l from public.venta_linea where venta_id = v_venta.id;
+  assert v_l.precio_unitario = 2500, format('precio_unitario debió ser 2500 (nivel), fue %s', v_l.precio_unitario);
+  assert v_l.importe = 7500, format('importe debió ser round(2500 x 3)=7500, fue %s', v_l.importe);
+  assert v_l.nivel_precio = 'mayoreo', format('nivel_precio debió ser "mayoreo", fue "%s"', v_l.nivel_precio);
+  -- (§5A·8) Ganancia honesta: costo_unitario se congela igual CON nivel.
+  assert v_l.costo_unitario = 1200, format('costo_unitario debió congelar 1200 aun con nivel, fue %s', v_l.costo_unitario);
+
+  -- (§5A·3) Sin nivel_id → Normal: precio_unitario=producto.precio (3000),
+  --   nivel_precio='normal'; y (§5A·8) costo también 1200 sin nivel.
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3000, 'recibido', 3000)),
+    'dddddddd-dddd-dddd-dddd-ddddddddaa02'::uuid
+  ) into v_venta;
+  select * into v_l from public.venta_linea where venta_id = v_venta.id;
+  assert v_l.precio_unitario = 3000, format('sin nivel: precio_unitario debió ser 3000 (normal), fue %s', v_l.precio_unitario);
+  assert v_l.nivel_precio = 'normal', format('sin nivel: nivel_precio debió ser "normal", fue "%s"', v_l.nivel_precio);
+  assert v_l.costo_unitario = 1200, format('sin nivel: costo_unitario debió ser 1200, fue %s', v_l.costo_unitario);
+
+  -- (§5A·4) nivel_id ajeno/inexistente TRUENA (no cae al normal). Se usa el
+  --   nivel del Tenant B sobre el producto de A: no existe para (A, producto).
+  begin
+    select * from public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1, 'nivel_id', '99990001-0000-0000-0000-00000000000b')),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3000, 'recibido', 3000)),
+      'dddddddd-dddd-dddd-dddd-ddddddddaa03'::uuid
+    ) into v_venta;
+    raise exception 'FUGA: crear_venta aceptó un nivel_id ajeno/inexistente (debió tronar, no caer al normal)';
+  exception
+    when raise_exception then null; -- esperado: 'Nivel de precio inválido…'
+  end;
+
+  -- (§5A·5) El cliente NO impone precio: aunque mande un monto falso, el
+  --   servidor cobra el precio del nivel — un pago que no cuadra se rechaza
+  --   (2 x 2500 = 5000, no los 100 que "manda" el cliente).
+  begin
+    select * from public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 2, 'nivel_id', v_nivel_may)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 100, 'recibido', 100)),
+      'dddddddd-dddd-dddd-dddd-ddddddddaa04'::uuid
+    ) into v_venta;
+    raise exception 'FUGA: crear_venta cobró un monto falso (100) en vez del precio real del nivel (5000)';
+  exception
+    when raise_exception then null; -- esperado: el pago no cuadra con el subtotal
+  end;
+
+  -- (§5A·7) Ticket mixto: una línea Normal + una a nivel; cada nivel_precio
+  --   correcto y el total cuadra (3000 normal + 2 x 2500 mayoreo = 8000).
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(
+      jsonb_build_object('producto_id', v_prod, 'cantidad', 1),
+      jsonb_build_object('producto_id', v_prod, 'cantidad', 2, 'nivel_id', v_nivel_may)
+    ),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 8000, 'recibido', 8000)),
+    'dddddddd-dddd-dddd-dddd-ddddddddaa05'::uuid
+  ) into v_venta;
+  assert v_venta.total = 8000, format('ticket mixto debió cobrar 8000 (3000 + 2x2500), cobró %s', v_venta.total);
+  select * into v_normal from public.venta_linea where venta_id = v_venta.id and nivel_precio = 'normal';
+  select * into v_niv    from public.venta_linea where venta_id = v_venta.id and nivel_precio = 'mayoreo';
+  assert v_normal.precio_unitario = 3000, format('línea normal del ticket mixto debió ser 3000, fue %s', v_normal.precio_unitario);
+  assert v_niv.precio_unitario = 2500, format('línea mayoreo del ticket mixto debió ser 2500, fue %s', v_niv.precio_unitario);
+  assert v_niv.importe = 5000, format('línea mayoreo (2 x 2500) debió ser 5000, fue %s', v_niv.importe);
+end $$;
+
+-- ---- (§5A·6) Peso + nivel cuadra con redondeo a 3 decimales ----------------
+-- Maíz a granel (2500/kg normal) con nivel 'mayoreo granel' 2000/kg: 1.5 kg
+-- debe cobrar 3000 al nivel, con precio_unitario=2000 y cantidad=1.5.
+do $$
+declare
+  v_prod_peso uuid;
+  v_nivel     uuid := '99990001-0000-0000-0000-000000000003';
+  v_venta     public.venta;
+  v_l         public.venta_linea%rowtype;
+begin
+  select id into v_prod_peso from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000002';
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod_peso, 'cantidad', 1.5, 'nivel_id', v_nivel)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3000, 'recibido', 3000)),
+    'dddddddd-dddd-dddd-dddd-ddddddddaa06'::uuid
+  ) into v_venta;
+  assert v_venta.total = 3000, format('peso+nivel: 1.5 kg x 2000 debió cobrar 3000, cobró %s', v_venta.total);
+  select * into v_l from public.venta_linea where venta_id = v_venta.id;
+  assert v_l.precio_unitario = 2000, format('peso+nivel: precio_unitario debió ser 2000 (nivel), fue %s', v_l.precio_unitario);
+  assert v_l.cantidad = 1.5, format('peso+nivel: cantidad debió ser 1.5, fue %s', v_l.cantidad);
+  assert v_l.nivel_precio = 'mayoreo granel', format('peso+nivel: nivel_precio debió ser "mayoreo granel", fue "%s"', v_l.nivel_precio);
 end $$;
 
 -- ---- Sprint 9: Proveedores y Compras (recibir mercancía) -------------------

@@ -4,7 +4,7 @@
 // Pantalla operativa (Sistema_de_Diseno §10): ancho casi completo, sin centrar angosto.
 import { Fragment, useMemo, useRef, useState, useTransition } from "react";
 import {
-  Package, Plus, Search, Check, X, ToggleLeft, ToggleRight, TriangleAlert, Boxes,
+  Package, Plus, Search, Check, X, ToggleLeft, ToggleRight, TriangleAlert, Boxes, Tags,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,8 @@ import { actualizarPrecioLote, toggleActivo, actualizarProducto } from "@/lib/ca
 import { ajustarInventario, type TipoAjusteInventario } from "@/lib/inventario/actions";
 import { formatPeso, parseCantidad, parsePeso, parseUmbral } from "@/lib/catalogo/formato";
 import { AgregarForm } from "./agregar-form";
-import type { Producto } from "@/lib/types";
+import { NivelesEditor } from "./niveles-editor";
+import type { PrecioNivel, Producto } from "@/lib/types";
 
 const TIPOS_AJUSTE: { value: TipoAjusteInventario; label: string }[] = [
   { value: "entrada", label: "Entrada" },
@@ -48,6 +49,12 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
   const [ajusteTipo, setAjusteTipo]               = useState<TipoAjusteInventario>("entrada");
   const [ajusteCantidadStr, setAjusteCantidadStr] = useState("");
   const [ajusteMotivo, setAjusteMotivo]           = useState("");
+
+  // ---- niveles de precio (Sprint 9A) — editable por cualquier rol (como el
+  // precio); qué fila tiene el panel de niveles abierto. Foco vuelve al botón
+  // "Niveles" de esa fila al cerrar (mismo criterio de teclado que inventario).
+  const [editandoNivelesId, setEditandoNivelesId] = useState<string | null>(null);
+  const nivelesTriggerRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   // Accesibilidad de teclado (auditoría 8-jul): "disparador" al que regresa
   // el foco cuando se cierra un panel (formulario de alta o ajuste de
@@ -108,8 +115,24 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
     }
   }
 
+  // Preserva los niveles del producto en el estado local: ni actualizarProducto
+  // (precio/stock mínimo) ni ajustarInventario (RPC, que ni siquiera los trae)
+  // tocan los niveles, así que la copia del cliente es la buena. Los niveles se
+  // actualizan solo por actualizarNivelesLocal (tras el editor de niveles).
   function actualizarLocal(actualizado: Producto) {
-    setProductos((prev) => prev.map((p) => (p.id === actualizado.id ? actualizado : p)));
+    setProductos((prev) =>
+      prev.map((p) => (p.id === actualizado.id ? { ...actualizado, niveles: p.niveles } : p)),
+    );
+  }
+
+  function actualizarNivelesLocal(productoId: string, niveles: PrecioNivel[]) {
+    setProductos((prev) => prev.map((p) => (p.id === productoId ? { ...p, niveles } : p)));
+  }
+
+  function cerrarNiveles() {
+    const idAbierto = editandoNivelesId;
+    setEditandoNivelesId(null);
+    if (idAbierto) nivelesTriggerRefs.current.get(idAbierto)?.focus();
   }
 
   // ---- edición inline de precio ----------------------------------------------
@@ -433,7 +456,9 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
               {mostrados.map((p, i) => {
                 const editando = editandoId === p.id;
                 const editandoInv = editandoInvId === p.id;
+                const editandoNiveles = editandoNivelesId === p.id;
                 const stockBajo = p.stock_minimo != null && p.existencia <= p.stock_minimo;
+                const colSpanTotal = esDueno ? 9 : 7; // columnas totales según rol
                 return (
                   <Fragment key={p.id}>
                   <tr
@@ -485,52 +510,76 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                         {p.categoria ?? "abarrote"}
                       </span>
                     </td>
-                    {/* Precio — editable inline */}
+                    {/* Precio — editable inline + acceso a niveles de mayoreo */}
                     <td className="cat-td px-3 py-2 text-right">
-                      {editando ? (
-                        <div className="flex items-center justify-end gap-1">
-                          <div className="relative">
-                            <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">$</span>
-                            <Input
-                              type="text"
-                              inputMode="decimal"
-                              value={editPrecioStr}
-                              onChange={(e) => setEditPrecioStr(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") guardarPrecio(p.id);
-                                if (e.key === "Escape") cancelarEdit();
-                              }}
-                              className="h-8 w-24 pl-5 text-right font-mono text-xs"
-                              autoFocus
-                            />
+                      <div className="flex flex-col items-end gap-0.5">
+                        {editando ? (
+                          <div className="flex items-center justify-end gap-1">
+                            <div className="relative">
+                              <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">$</span>
+                              <Input
+                                type="text"
+                                inputMode="decimal"
+                                value={editPrecioStr}
+                                onChange={(e) => setEditPrecioStr(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") guardarPrecio(p.id);
+                                  if (e.key === "Escape") cancelarEdit();
+                                }}
+                                className="h-8 w-24 pl-5 text-right font-mono text-xs"
+                                autoFocus
+                              />
+                            </div>
+                            <button
+                              onClick={() => guardarPrecio(p.id)}
+                              disabled={pending}
+                              aria-label="Confirmar precio"
+                              className="flex size-8 items-center justify-center rounded-md border border-border text-primary hover:bg-accent"
+                            >
+                              <Check className="size-3.5" />
+                            </button>
+                            <button
+                              onClick={cancelarEdit}
+                              aria-label="Cancelar edición"
+                              className="flex size-8 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent"
+                            >
+                              <X className="size-3.5" />
+                            </button>
                           </div>
+                        ) : (
                           <button
-                            onClick={() => guardarPrecio(p.id)}
-                            disabled={pending}
-                            aria-label="Confirmar precio"
-                            className="flex size-8 items-center justify-center rounded-md border border-border text-primary hover:bg-accent"
+                            onClick={() => abrirEditPrecio(p)}
+                            title="Clic para editar el precio"
+                            className="mono rounded px-2 py-1 text-sm font-medium tabular-nums transition-colors hover:bg-accent"
                           >
-                            <Check className="size-3.5" />
+                            {p.precio != null ? formatPeso(p.precio) : (
+                              <span className="text-muted-foreground">Sin precio</span>
+                            )}
                           </button>
-                          <button
-                            onClick={cancelarEdit}
-                            aria-label="Cancelar edición"
-                            className="flex size-8 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent"
-                          >
-                            <X className="size-3.5" />
-                          </button>
-                        </div>
-                      ) : (
+                        )}
+                        {/* Indicador + acceso al editor de niveles (Sprint 9A) —
+                            compacto por fila, el detalle se edita al abrirlo. */}
                         <button
-                          onClick={() => abrirEditPrecio(p)}
-                          title="Clic para editar el precio"
-                          className="mono rounded px-2 py-1 text-sm font-medium tabular-nums transition-colors hover:bg-accent"
-                        >
-                          {p.precio != null ? formatPeso(p.precio) : (
-                            <span className="text-muted-foreground">Sin precio</span>
+                          type="button"
+                          ref={(el) => {
+                            if (el) nivelesTriggerRefs.current.set(p.id, el);
+                            else nivelesTriggerRefs.current.delete(p.id);
+                          }}
+                          onClick={() => setEditandoNivelesId(editandoNiveles ? null : p.id)}
+                          aria-expanded={editandoNiveles}
+                          aria-label={`Niveles de precio de ${p.nombre}`}
+                          title="Niveles de precio (mayoreo)"
+                          className={cn(
+                            "mono flex items-center gap-1 rounded px-1.5 py-1 text-[10px] transition-colors hover:bg-accent hover:text-foreground",
+                            p.niveles.length > 0 ? "text-foreground" : "text-muted-foreground",
                           )}
+                        >
+                          <Tags className="size-3" />
+                          {p.niveles.length > 0
+                            ? `${p.niveles.length} nivel${p.niveles.length !== 1 ? "es" : ""}`
+                            : "Niveles"}
                         </button>
-                      )}
+                      </div>
                     </td>
                     {/* Existencia — el número solo lo mueven crear_venta()/ajustar_inventario() */}
                     <td className="cat-td px-3 py-2.5 text-right">
@@ -669,6 +718,19 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                             </button>
                           </div>
                         </div>
+                      </td>
+                    </tr>
+                  )}
+                  {/* Editor de niveles de precio (Sprint 9A) — disponible para
+                      cualquier rol (como el precio), no solo dueño. */}
+                  {editandoNiveles && (
+                    <tr className="border-b border-border bg-accent/20">
+                      <td colSpan={colSpanTotal} className="px-3 py-3">
+                        <NivelesEditor
+                          producto={p}
+                          onCambio={(niveles) => actualizarNivelesLocal(p.id, niveles)}
+                          onCerrar={cerrarNiveles}
+                        />
                       </td>
                     </tr>
                   )}

@@ -26,6 +26,7 @@ Reglas: <restricciones compactas>, commit a <rama>. No push a `main` sin mi OK."
 - **`Modelo + nivel:` como primera línea, arriba de todo.** (ver §2 para elegirlo).
 - **Segunda persona, directo a Code:** "Crea…", "Devuelve…", "Pruébalo…". No narración sobre Code, instrucciones a Code.
 - **Abre con la acción + "Primero lee X".** En vez de reexplicar todo, se le apunta a los docs/archivos donde está el "por qué" (`docs/…`, el backlog, `AGENTS.md`). Code lee y ejecuta.
+- **Para ubicar código, `graphify` primero.** Antes de grepear/leer a ciegas, Code corre `graphify query "<pregunta>"` (o `graphify explain`/`graphify path`) para traer un subgrafo acotado — mucho más barato en tokens que abrir medio repo. El grafo vive en `graphify-out/` (regla del `CLAUDE.md`).
 - **"Qué debe hacer:" = lista numerada concreta.** Rutas exactas (`src/lib/…`), nombres de tipo, valores de catálogo, campos específicos. Concreto pero fluido, no un formulario.
 - **"Reglas:" al final, una línea compacta.** Portabilidad/estilo del proyecto, verificación (`tsc`/`build`/`db:test`), rama destino, y **"no push a `main` sin mi OK"**. Todo en una o dos frases, no en secciones.
 - **Tight.** Un párrafo de arranque + numerada + línea de reglas. Si el prompt parece un documento, va mal.
@@ -36,6 +37,7 @@ Reglas: <restricciones compactas>, commit a <rama>. No push a `main` sin mi OK."
 - Si toca **dinero/inventario**: escritura solo vía función `SECURITY DEFINER` revocando el grant directo (regla de `AGENTS.md`), y su prueba negativa en `rls_isolation.sql`.
 - Responsive: patrón `<style>` + media query, **nunca** prefijos `sm:`/`md:`/`lg:` (no se generan en este proyecto). Touch targets ≥44px en controles operativos.
 - **Verificación (presupuesto, 7-jul):** la corrección se prueba con **tests** (`db:test`/aserciones de dinero, inventario, idempotencia y rol); las **capturas de pantalla solo confirman render y camino feliz, ≤5 por feature**; la matriz rol × claro/oscuro × responsive se verifica **leyendo el componente**, no fotografiando cada combinación. No hace falta detallar esto en cada prompt: Code aplica por default el **"Protocolo de verificación" de `AGENTS.md`**. Solo escríbelo si esta feature necesita **más o menos** que el default (p. ej. "verifica también el flujo offline en navegador", o "sin navegador, solo tests").
+- **graphify:** `graphify query` para ubicar el código antes de tocarlo, y **`graphify update .` al terminar** (mantiene el grafo fresco, AST-only, sin costo de API). Regla del `CLAUDE.md`.
 - Commit a la rama del sprint/PR; **no push/merge a `main` sin el OK de Jesús** (deploy automático a producción).
 
 ---

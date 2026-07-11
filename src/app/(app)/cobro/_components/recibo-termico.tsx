@@ -106,7 +106,10 @@ export function ReciboTermico({ ticket }: Props) {
             {ticket.lineas.map((l, i) => (
               <Fila
                 key={i}
-                izq={`${l.cantidad}${l.vendidoPor === "peso" ? "kg" : ""}  ${l.nombre}`}
+                // Nivel de mayoreo (Sprint 9A): se marca solo en las líneas NO
+                // normales (l.nivel presente) — transparencia para el cliente de
+                // mayoreo. Las normales salen idénticas a siempre.
+                izq={`${l.cantidad}${l.vendidoPor === "peso" ? "kg" : ""}  ${l.nombre}${l.nivel ? ` (${l.nivel})` : ""}`}
                 der={formatPeso(l.importe)}
               />
             ))}

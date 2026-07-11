@@ -6,7 +6,23 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireSesion } from "@/lib/auth/dal";
-import type { Producto } from "@/lib/types";
+import type { PrecioNivel, Producto } from "@/lib/types";
+
+// Select con los niveles de precio embebidos (Sprint 9A). El precio "normal"
+// sigue en producto.precio; los niveles adicionales vienen como sub-arreglo
+// `niveles` (aliased desde la tabla precio_nivel). RLS por tenant aplica al
+// embed, así que solo llegan los niveles del propio tenant.
+const PRODUCTO_SELECT = "*, niveles:precio_nivel(id, nombre, precio, cantidad_minima, orden)";
+
+// Ordena los niveles embebidos por `orden` (y nombre como desempate estable) —
+// el ciclo del botón de nivel en /cobro depende de ese orden. Deja niveles=[]
+// si el producto no tiene, para que Producto.niveles nunca sea undefined.
+function normalizarProducto(row: Record<string, unknown>): Producto {
+  const niveles = ((row.niveles as PrecioNivel[] | null) ?? [])
+    .slice()
+    .sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
+  return { ...row, niveles } as Producto;
+}
 
 // ---------------------------------------------------------------------------
 // Lectura
@@ -19,7 +35,7 @@ export async function listarProductos(opts: {
   const supabase = await createClient();
   let q = supabase
     .from("producto")
-    .select("*")
+    .select(PRODUCTO_SELECT)
     .order("nombre", { ascending: true });
 
   if (opts.soloActivos) q = q.eq("activo", true);
@@ -30,7 +46,7 @@ export async function listarProductos(opts: {
 
   const { data, error } = await q;
   if (error) throw new Error(error.message);
-  return (data ?? []) as Producto[];
+  return (data ?? []).map((row) => normalizarProducto(row as Record<string, unknown>));
 }
 
 export async function buscarPorBarcode(
@@ -38,10 +54,10 @@ export async function buscarPorBarcode(
   opts: { soloActivos?: boolean } = {},
 ): Promise<Producto | null> {
   const supabase = await createClient();
-  let q = supabase.from("producto").select("*").eq("codigo_barras", barcode);
+  let q = supabase.from("producto").select(PRODUCTO_SELECT).eq("codigo_barras", barcode);
   if (opts.soloActivos) q = q.eq("activo", true);
   const { data } = await q.maybeSingle();
-  return (data as Producto | null);
+  return data ? normalizarProducto(data as Record<string, unknown>) : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -87,12 +103,12 @@ export async function crearProducto(input: NuevoProductoInput): Promise<Producto
       stock_minimo:  input.stock_minimo ?? null,
       activo:        true,
     })
-    .select()
+    .select(PRODUCTO_SELECT)
     .single();
 
   if (error) throw new Error(error.message);
   revalidatePath("/catalogo");
-  return data as Producto;
+  return normalizarProducto(data as Record<string, unknown>); // niveles = [] recién creado
 }
 
 // ---------------------------------------------------------------------------
@@ -130,12 +146,12 @@ export async function actualizarProducto(
     .from("producto")
     .update(patch)
     .eq("id", id)
-    .select()
+    .select(PRODUCTO_SELECT)
     .single();
 
   if (error) throw new Error(error.message);
   revalidatePath("/catalogo");
-  return data as Producto;
+  return normalizarProducto(data as Record<string, unknown>);
 }
 
 // ---------------------------------------------------------------------------
@@ -172,4 +188,97 @@ export async function toggleActivo(id: string, activo: boolean): Promise<void> {
     .eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/catalogo");
+}
+
+// ---------------------------------------------------------------------------
+// Niveles de precio (Sprint 9A) — CRUD de catálogo, aislado por tenant (RLS).
+// ---------------------------------------------------------------------------
+// precio_nivel NO va bajo SECURITY DEFINER (es catálogo, no libro financiero —
+// venta_linea congela el precio cobrado, ver la migración 20260709000001). El
+// aislamiento lo da la policy `precio_nivel_rw` (tenant_id = current_tenant_id()).
+// Rol: hoy consistente con editar `precio` (cajero y dueño-admin) — la
+// restricción por campo se difiere (AGENTS.md). CANDIDATO a "solo dueño-admin"
+// en el pase de roles del piloto: definir precios de mayoreo es una decisión
+// del dueño, no del cajero.
+//
+// En 9A un nivel es solo { nombre, precio }. La columna `cantidad_minima`
+// existe en la tabla (nace en 9A) pero NO se expone aquí hasta 9B.
+
+export type NivelInput = { nombre: string; precio: number }; // precio en centavos, > 0
+
+function validarNivel(input: NivelInput): { nombre: string; precio: number } {
+  const nombre = input.nombre.trim();
+  if (!nombre) throw new Error("El nivel necesita un nombre.");
+  if (!Number.isInteger(input.precio) || input.precio <= 0) {
+    throw new Error("El precio del nivel debe ser mayor a cero.");
+  }
+  return { nombre, precio: input.precio };
+}
+
+// Lista los niveles de UN producto ordenados por `orden`. Se usa para devolver
+// el conjunto fresco tras cada mutación, para que el cliente reemplace
+// producto.niveles sin recargar toda la tabla.
+async function listarNivelesDe(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  productoId: string,
+): Promise<PrecioNivel[]> {
+  const { data, error } = await supabase
+    .from("precio_nivel")
+    .select("id, nombre, precio, cantidad_minima, orden")
+    .eq("producto_id", productoId)
+    .order("orden", { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as PrecioNivel[];
+}
+
+export async function crearNivel(productoId: string, input: NivelInput): Promise<PrecioNivel[]> {
+  const sesion = await requireSesion();
+  const { nombre, precio } = validarNivel(input);
+  const supabase = await createClient();
+
+  // `orden` correlativo (se agrega al final) — el ciclo del botón en /cobro
+  // recorre los niveles en este orden (menudeo→mayoreo, como el dueño los cree).
+  const existentes = await listarNivelesDe(supabase, productoId);
+  const siguienteOrden = existentes.reduce((max, n) => Math.max(max, n.orden), -1) + 1;
+
+  const { error } = await supabase.from("precio_nivel").insert({
+    tenant_id:   sesion.tenant.id, // la policy with_check exige que sea el propio tenant
+    producto_id: productoId,
+    nombre,
+    precio,
+    orden:       siguienteOrden,
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/catalogo");
+  return listarNivelesDe(supabase, productoId);
+}
+
+export async function actualizarNivel(
+  nivelId: string,
+  productoId: string,
+  input: NivelInput,
+): Promise<PrecioNivel[]> {
+  await requireSesion();
+  const { nombre, precio } = validarNivel(input);
+  const supabase = await createClient();
+  // La policy (USING tenant_id = current) impide tocar niveles de otro tenant.
+  const { error } = await supabase
+    .from("precio_nivel")
+    .update({ nombre, precio })
+    .eq("id", nivelId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/catalogo");
+  return listarNivelesDe(supabase, productoId);
+}
+
+export async function eliminarNivel(nivelId: string, productoId: string): Promise<PrecioNivel[]> {
+  await requireSesion();
+  const supabase = await createClient();
+  // A diferencia de `producto` (borrado lógico), aquí SÍ se borra la fila: el
+  // dueño quita un nivel que ya no usa. venta_linea guarda el snapshot del
+  // nombre, así que el historial no se ve afectado.
+  const { error } = await supabase.from("precio_nivel").delete().eq("id", nivelId);
+  if (error) throw new Error(error.message);
+  revalidatePath("/catalogo");
+  return listarNivelesDe(supabase, productoId);
 }

@@ -169,7 +169,15 @@ func renderTicket(t TicketVenta, loc *time.Location, anchoPapelMM int) []byte {
 		if l.VendidoPor == "peso" {
 			cantStr += "kg"
 		}
-		b.leftRight(cantStr+"  "+l.Nombre, formatearPeso(l.Importe))
+		// Nivel de mayoreo (Sprint 9A): se marca SOLO en las líneas no normales
+		// (Nivel != nil y != "normal") con el nombre del nivel entre paréntesis.
+		// Una línea normal sale idéntica al golden (mismo criterio que el bloque
+		// de crédito). El precio impreso ya era correcto (sale del importe).
+		nombre := l.Nombre
+		if l.Nivel != nil && *l.Nivel != "" && *l.Nivel != "normal" {
+			nombre += " (" + *l.Nivel + ")"
+		}
+		b.leftRight(cantStr+"  "+nombre, formatearPeso(l.Importe))
 	}
 	b.drawLine()
 
