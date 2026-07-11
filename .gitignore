@@ -53,8 +53,9 @@ yarn-error.log*
 # vercel
 .vercel
 
-# claude code (personal overrides, not shared with the team)
-.claude/settings.local.json
+# claude code (config local de tooling —hooks/skills/settings con rutas de la
+# máquina—, no se comparte con el equipo)
+.claude/
 
 # typescript
 *.tsbuildinfo
