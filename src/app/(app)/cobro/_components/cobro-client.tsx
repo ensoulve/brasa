@@ -1138,7 +1138,19 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     key={value}
                     ref={(el) => { formaBtnRefs.current[i] = el; }}
                     type="button"
-                    onClick={() => setPagoForma(value)}
+                    onClick={() => {
+                      // Accesibilidad: el recibido arranca en el exacto (sin
+                      // seleccionarlo ni teclearlo) — cobrar con cambio $0 es
+                      // el caso más común, y con select-on-focus del
+                      // MoneyInput basta un clic/Tab + escribir para
+                      // cambiarlo si el cliente paga con otro billete. Solo
+                      // se fija al ENTRAR a "efectivo" (no pisa un monto ya
+                      // tecleado si el cajero re-selecciona la misma forma).
+                      if (value === "efectivo" && pagoForma !== "efectivo") {
+                        setRecibidoStr((totalCentavos / 100).toFixed(2));
+                      }
+                      setPagoForma(value);
+                    }}
                     onKeyDown={(e) => handleFormaKeyDown(e, i)}
                     className={cn(
                       "flex h-16 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors",

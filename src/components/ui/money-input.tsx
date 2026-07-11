@@ -31,6 +31,11 @@ export function MoneyInput({ id, value, onChange, onEnter }: MoneyInputProps) {
         onKeyDown={(e) => {
           if (e.key === "Enter") onEnter?.();
         }}
+        // Selecciona todo al enfocar: cuando el valor ya viene precargado
+        // (ej. "recibido" en /cobro arranca en el monto exacto), un solo
+        // tecleo reemplaza el default en vez de agregarse a él. Con el
+        // campo vacío (fondo/conteo en /turno) no cambia nada.
+        onFocus={(e) => e.target.select()}
         className="h-12 pl-7 font-mono text-base"
       />
     </div>
