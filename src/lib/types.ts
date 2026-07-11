@@ -23,6 +23,21 @@ export interface Sesion {
 
 // ---- Vertical Comercio (Modelo_de_Datos §12) --------------------------------
 
+// Nivel de precio adicional de un producto (Sprint 9A: mayoreo multi-nivel).
+// El precio "normal" NO vive aquí — sigue en Producto.precio (nivel implícito
+// "normal"); estos son los niveles extra que el dueño define (menudeo / medio
+// mayoreo / mayoreo…). Es CATÁLOGO, no libro financiero: se edita directo por
+// PostgREST con RLS por tenant (no SECURITY DEFINER), porque venta_linea
+// congela el precio realmente cobrado. `cantidad_minima` nace en 9A pero solo
+// la usa 9B (auto por cantidad); en 9A siempre es null.
+export interface PrecioNivel {
+  id: string;
+  nombre: string;               // "medio mayoreo", "mayoreo"…
+  precio: number;               // centavos (> 0)
+  cantidad_minima: number | null; // 9B — null en 9A
+  orden: number;                // orden de despliegue / ciclo del botón en /cobro
+}
+
 export interface Producto {
   id: string;
   tenant_id: string;
@@ -32,12 +47,13 @@ export interface Producto {
   presentacion: string | null;
   categoria: string | null;
   unidad_venta: string;
-  precio: number | null;       // centavos (entero exacto)
+  precio: number | null;       // centavos (entero exacto) — nivel implícito "normal"
   costo: number | null;        // centavos
   activo: boolean;
   vendido_por: "unidad" | "peso"; // Sprint 6
   existencia: number;          // Sprint 5 — solo se toca vía crear_venta()/ajustar_inventario()
   stock_minimo: number | null; // Sprint 5 — umbral de alerta, editable directo
+  niveles: PrecioNivel[];      // Sprint 9A — niveles de precio adicionales (embebido vía PostgREST); [] si no tiene
   created_at: string;
   updated_at: string;
 }
@@ -71,6 +87,7 @@ export interface VentaLinea {
   costo_unitario: number | null; // centavos — congelado al vender (Sprint 8); null en ventas previas a este cambio
   cantidad: number;
   importe: number;         // centavos
+  nivel_precio: string;    // Sprint 9A — snapshot del nombre del nivel aplicado ('normal' si fue el precio base)
   created_at: string;
 }
 

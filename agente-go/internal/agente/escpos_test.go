@@ -124,6 +124,58 @@ func TestVentaNormalSinMarcadorCredito(t *testing.T) {
 	}
 }
 
+// ---- Niveles de precio (Sprint 9A) ----
+
+// Una línea a nivel de mayoreo imprime "(nombre del nivel)" junto al producto;
+// una línea normal (Nivel nil) sale sin paréntesis. Se arma a mano para no
+// depender de un fixture nuevo.
+func TestNivelMayoreoImprimeEtiqueta(t *testing.T) {
+	mayoreo := "Mayoreo"
+	tk := TicketVenta{
+		Area:    AreaTicket,
+		Negocio: "TIENDA",
+		Folio:   "C1-000031",
+		Fecha:   "2026-07-04T18:30:00.000Z",
+		Lineas: []LineaTicket{
+			{Nombre: "Refresco 2L", Cantidad: 3, PrecioUnitario: 2500, Importe: 7500, Nivel: &mayoreo},
+			{Nombre: "Pan", Cantidad: 1, PrecioUnitario: 1500, Importe: 1500}, // normal
+		},
+		Subtotal: 9000,
+		Total:    9000,
+		Pagos:    []PagoTicket{{Forma: FormaEfectivo, Monto: 9000, Recibido: ptrInt64(9000), Cambio: ptrInt64(0)}},
+	}
+	b := renderTicket(tk, zonaFija(), 80)
+	if !bytes.Contains(b, []byte("Refresco 2L (Mayoreo)")) {
+		t.Error("la línea de mayoreo debe imprimir el nombre del nivel entre paréntesis")
+	}
+	// La línea normal no debe llevar paréntesis de nivel.
+	if bytes.Contains(b, []byte("Pan (")) {
+		t.Error("una línea normal (Nivel nil) no debe imprimir etiqueta de nivel")
+	}
+}
+
+// Un Nivel == "normal" (defensa: la app no lo manda, pero si llegara) NO debe
+// ensuciar la línea — se trata igual que nil.
+func TestNivelNormalNoEnsucia(t *testing.T) {
+	normal := "normal"
+	tk := TicketVenta{
+		Area:     AreaTicket,
+		Negocio:  "TIENDA",
+		Folio:    "C1-000032",
+		Fecha:    "2026-07-04T18:30:00.000Z",
+		Lineas:   []LineaTicket{{Nombre: "Pan", Cantidad: 1, PrecioUnitario: 1500, Importe: 1500, Nivel: &normal}},
+		Subtotal: 1500,
+		Total:    1500,
+		Pagos:    []PagoTicket{{Forma: FormaTarjeta, Monto: 1500}},
+	}
+	b := renderTicket(tk, zonaFija(), 80)
+	if bytes.Contains(b, []byte("Pan (")) {
+		t.Error(`un Nivel == "normal" no debe imprimir etiqueta`)
+	}
+}
+
+func ptrInt64(v int64) *int64 { return &v }
+
 // ---- Ancho de papel configurable (58 / 80mm) ----
 
 func TestAnchoCaracteres(t *testing.T) {

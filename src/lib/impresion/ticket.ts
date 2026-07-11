@@ -22,6 +22,12 @@ export interface LineaTicket {
   precioUnitario: number; // centavos
   importe: number;        // centavos
   vendidoPor?: "unidad" | "peso";
+  // Nivel de precio aplicado (Sprint 9A). OPCIONAL y solo presente cuando NO es
+  // el precio normal: se imprime como etiqueta corta en la línea (pantalla y
+  // papel) para dar transparencia al cliente de mayoreo. Ausente = precio
+  // normal → la línea sale idéntica a antes (los golden del agente Go no
+  // cambian, igual que el bloque de crédito).
+  nivel?: string;
 }
 
 export interface PagoTicket {

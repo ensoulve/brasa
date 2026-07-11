@@ -1,12 +1,12 @@
 # Sprint 9 — Niveles de precio (mayoreo y más) 🛒
 
 *Plan de construcción para Claude Code. Planeación: 7 de julio de 2026 (Cowork).*
-**Estado:** 📋 **Listo para construir** — detalle del stub del Sprint 9 en [Backlog_Piloto_Comercio.md](Backlog_Piloto_Comercio.md).
-**Dividido en dos partes** (decisión de Jesús, 7-jul) para desarrollarlo y revisarlo con calma: **9A** (base + niveles + F11 manual, aquí vive todo el candado del dinero) y **9B** (automático por cantidad, sin migración, puro frontend).
+**Estado:** ✅ **9A construido, verificado y en `main`** (11-jul-2026, rama `feat/niveles-precio-9a`) — 📋 **9B pendiente** (auto por cantidad, sin migración). Detalle del stub en [Backlog_Piloto_Comercio.md](Backlog_Piloto_Comercio.md).
+**Dividido en dos partes** (decisión de Jesús, 7-jul) para desarrollarlo y revisarlo con calma: **9A** (base + niveles + forzar por botón, aquí vive todo el candado del dinero) y **9B** (automático por cantidad, sin migración, puro frontend).
 
-> ⚠️ **A reconciliar antes de construir 9A (9-jul):** Jesús decidió eliminar TODAS las F-keys del sistema (ver [Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md)) — "ni combos ni F-keys, solo teclas universales + botones". Este documento todavía especifica **F11** para forzar/ciclar el nivel de precio en decenas de puntos (§4A.2, checklist, pruebas). Nada de eso se construyó todavía (PR #26 solo trajo este documento, sin tocar `src/`), así que no hay ningún F11 real que revertir — pero el mecanismo de "forzar nivel" hay que rediseñarlo con botón/toggle (o una tecla universal) antes de empezar 9A, no calcar F11 tal cual está escrito aquí.
+> ✅ **RESUELTO (9-jul):** el mecanismo de "forzar nivel" es un **control por renglón (botón/pastilla), NO F11** — Jesús eliminó todas las F-keys ([Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md)). El documento ya está actualizado a ese esquema en §4A.2/§4B.2. *(Si queda algún "F11" en prose vieja, ignorar — el mecanismo oficial es el control por renglón, operable por Tab+Enter y por toque.)* Nada se construyó todavía, así que no hay F11 real que revertir.
 
-> **Meta del sprint:** vender con **varios precios por producto** (menudeo, medio mayoreo, mayoreo, los que el dueño quiera), que el cajero puede **forzar con F11** (9A) y que **bajan solos al llegar a una cantidad** (por saco, por caja) (9B). Es la 2ª de las 3 cosas paridad-crítico ([Investigacion_Eleventa §9](../04-investigacion/Investigacion_Eleventa.md)): teclado (Sprint 8) → **precios/mayoreo (este)** → devoluciones (Sprint 10).
+> **Meta del sprint:** vender con **varios precios por producto** (menudeo, medio mayoreo, mayoreo, los que el dueño quiera), que el cajero puede **forzar con un botón por renglón** (9A) y que **bajan solos al llegar a una cantidad** (por saco, por caja) (9B). Es la 2ª de las 3 cosas paridad-crítico ([Investigacion_Eleventa §9](../04-investigacion/Investigacion_Eleventa.md)): teclado (Sprint 8) → **precios/mayoreo (este)** → devoluciones (Sprint 10).
 
 ---
 
@@ -19,7 +19,7 @@ Qué hace Eleventa hoy (re-investigado en su doc oficial, 7-jul): **un solo** se
 - **Que baje solo por cantidad** — el flujo natural de abarrotes y forrajes ("por caja", "por saco") que hoy obliga al cajero a acordarse de apretar F11.
 
 **Por eso el Sprint 9 construye las dos cosas**, repartidas así:
-- **9A:** N niveles de precio por producto, **definibles por el dueño** (nombre y precio), que el cajero **fuerza con F11**. Ya supera a Eleventa (multi-nivel) y es entregable/revisable por sí solo.
+- **9A:** N niveles de precio por producto, **definibles por el dueño** (nombre y precio), que el cajero **fuerza con un botón por renglón** (que cicla, sin F-keys). Ya supera a Eleventa (multi-nivel) y es entregable/revisable por sí solo.
 - **9B:** cada nivel puede tener una **cantidad-umbral**: al alcanzarla, el precio se aplica **solo**. F11 sigue para forzar a mano.
 
 Aplica a **cualquier producto, incluido peso/granel** (el umbral se expresa en piezas o kg según el producto — clave para los forrajes del papá, "desde 1 saco / 20 kg").
@@ -32,10 +32,10 @@ Aplica a **cualquier producto, incluido peso/granel** (el umbral se expresa en p
 
 ## 1. Dependencia y secuencia
 
-- **9A depende del Sprint 8 (teclado), en construcción en `feat/teclado-cobro`.** F11 es una **F-key del cobro**; el Sprint 8 monta el andamiaje de teclas en `cobro-client.tsx` y el concepto de "línea activa", y **reservó F11 para este sprint** sin implementarlo.
+- **9A depende del Sprint 8 (teclado), ya en `main`.** El control de nivel es un **botón por renglón** (no una F-key); reusa el andamiaje del carrito del Sprint 8 en `cobro-client.tsx` (renglones navegables por ↑/↓, el concepto de "renglón activo") — el botón de nivel vive en cada renglón, alcanzable por Tab.
 - **9B depende de 9A** (usa la tabla y el `crear_venta` que 9A entrega; **no** lleva migración propia — la columna del umbral ya nace en 9A).
 - **Ramas:** `feat/niveles-precio-9a` **desde `main` tras el merge del Sprint 8**; `feat/niveles-precio-9b` **desde `main` tras el merge de 9A**. No en paralelo, para no reconciliar el mismo `switch` de teclas ni el mismo `crear_venta` dos veces.
-- **F-keys tomadas (no pisar):** F1 cobrar+imprimir · F2 cobrar sin imprimir · F3 catálogo · F4 inventario · F12 cobrar · **F11 = ciclar nivel de precio (este sprint)**. Confirmar el mapa final contra lo que deje el Sprint 8.
+- **Sin F-keys** (decisión final, ver [Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md)): el nivel se cambia con el **botón por renglón** (Tab+Enter o toque), no con una tecla de función. El teclado universal (Enter, Esc, ↑↓, Supr, "?") no se toca.
 
 ---
 
@@ -54,8 +54,8 @@ create table if not exists public.precio_nivel (
   producto_id     uuid        not null references public.producto(id) on delete cascade,
   nombre          text        not null,              -- "medio mayoreo", "mayoreo"…
   precio          integer     not null,              -- centavos; > 0
-  cantidad_minima numeric(12,3),                     -- NULL = solo manual (F11); > 0 = umbral automático (lo USA 9B)
-  orden           smallint    not null default 0,    -- orden de despliegue / ciclo de F11
+  cantidad_minima numeric(12,3),                     -- NULL = solo manual (botón); > 0 = umbral automático (lo USA 9B)
+  orden           smallint    not null default 0,    -- orden de despliegue / ciclo del botón de nivel
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now(),
   constraint precio_nivel_precio_pos check (precio > 0),
@@ -94,9 +94,9 @@ El dinero ya queda en `precio_unitario`/`importe`. `nivel_precio` es un **snapsh
 
 ---
 
-# PARTE 9A — Niveles de precio + mayoreo manual (F11)
+# PARTE 9A — Niveles de precio + mayoreo manual (botón por renglón)
 
-**Qué entrega:** el dueño define varios precios con nombre por producto; el cajero los fuerza con F11 en la línea; todo el camino del dinero cerrado y probado. **Ya supera a Eleventa** (multi-nivel). Sin auto por cantidad todavía.
+**Qué entrega:** el dueño define varios precios con nombre por producto; el cajero los fuerza con un **botón por renglón** (que cicla Normal → niveles → Normal, Tab+Enter o toque, sin F-keys); todo el camino del dinero cerrado y probado. **Ya supera a Eleventa** (multi-nivel). Sin auto por cantidad todavía. **✅ Construido y en `main` (11-jul-2026).**
 
 ## 3A. `crear_venta()` — el candado del dinero
 
@@ -157,13 +157,12 @@ Archivos: `agregar-form.tsx`, `catalogo-client.tsx`, actions del catálogo, `src
 - **Acciones servidor:** CRUD de `precio_nivel` scoped por tenant (RLS aísla); validar `precio>0` en la action.
 - **Rol:** consistente con `precio` (editable por cajero y dueño-admin; restricción por campo **diferida**, AGENTS.md). **Anotar que definir niveles es candidato a "solo dueño-admin"** en el pase de roles.
 
-### 4A.2 Cobro — forzar nivel con F11
+### 4A.2 Cobro — forzar nivel con un control por renglón (SIN F-keys)
 Archivo: `cobro-client.tsx`.
 - **Estado por línea:** `CarritoLinea` gana `nivelForzado: string | null` (`null` = Normal; `string` = id de nivel). *(En 9A no hay "auto"; el resting state es Normal.)*
 - **Precio de la línea y total:** usan el precio del `nivelForzado` (o `producto.precio` si es Normal).
-- **F11 (teclado):** cicla la **línea activa** por `Normal → nivel₁ → … → nivelₙ → Normal` (por `orden`). **Decidido:** el ciclo pone los niveles **primero** (no Normal) porque el uso real de F11 es forzar mayoreo a un cliente conocido que lleva poco — así el **primer F11 cae directo en el primer nivel** (= "mayoreo" en el caso de un solo nivel, un solo golpe). El dueño ordena los niveles por `orden` (convención menudeo→mayoreo). Si el producto no tiene niveles, F11 no hace nada + aviso corto. `preventDefault()` (F11 = pantalla completa del navegador). *(Shift+F11 hacia atrás = nice-to-have opcional, no requerido.)*
-- **Toggle táctil (tablet):** control tocable (≥44×44px) por renglón para cambiar de nivel (mismo ciclo o selector). El teclado se **suma**, no sustituye.
-- **Indicador visual:** línea que no es Normal resaltada (token `--color-warning`, el amarillo de stock bajo — guiño a Eleventa) con **etiqueta del nivel** (ej. `Mayoreo`). Contraste AA en claro/oscuro.
+- **Control de nivel por renglón (EL MECANISMO — decisión de Jesús 9-jul, NO F-keys):** cada renglón del carrito muestra un **botón/pastilla con el nivel actual** ("Normal", "Mayoreo"…). Al activarlo **cicla** `Normal → nivel₁ → … → nivelₙ → Normal` por `orden` — los niveles **primero** (no Normal), para que el primer toque caiga directo en el primer nivel (= "mayoreo" en el caso de un solo nivel, un solo golpe). El dueño ordena por `orden` (menudeo→mayoreo). **Operable por teclado y por toque:** es un `<button>` real — alcanzable por **Tab** y activable con **Enter/Espacio** (comportamiento nativo, ≥44×44px para tablet). Si el producto no tiene niveles, el control **no aparece** (o deshabilitado con aviso corto). **Nada de F11 ni ninguna F-key** (ver [Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md)).
+- **Indicador visual:** renglón que no es Normal resaltado (token `--color-warning`, el amarillo de stock bajo — guiño a Eleventa) con la **etiqueta del nivel** en el propio botón (ej. `Mayoreo`). Contraste AA en claro/oscuro.
 - **Envío a la action:** `LineaCarritoInput` gana `nivel_id?: string | null` = `nivelForzado`. Default del RPC (`null` → Normal) cubre ventas viejas y offline.
 
 ### 4A.3 Ticket (pantalla **y** papel)
@@ -186,25 +185,25 @@ El `nivel_id` viaja como campo más del objeto de línea serializado a IndexedDB
 - ✅ Ticket mixto (una línea Normal + una nivel) cuadra, cada `nivel_precio` correcto.
 - ✅ Ganancia honesta: `costo_unitario` se congela igual con nivel que sin nivel.
 
-**Camino feliz (una vez, base real):** crear 2 niveles a un producto en `/catalogo` → en `/cobro` agregarlo → **F11** cicla y baja el precio, línea amarilla con el nombre del nivel → agregar un producto Normal → cobrar efectivo → corte/ticket reflejan niveles. ≤5 capturas. Claro/oscuro y responsive por diseño (leer el componente).
+**Camino feliz (una vez, base real):** crear 2 niveles a un producto en `/catalogo` → en `/cobro` agregarlo → el **botón de nivel del renglón** (Tab+Enter o clic) cicla y baja el precio, renglón amarillo con el nombre del nivel → agregar un producto Normal → cobrar efectivo → corte/ticket reflejan niveles. ≤5 capturas. Claro/oscuro y responsive por diseño (leer el componente).
 
 **Cierre:** `tsc` / `next build` / `npm run db:test` verdes una vez.
 
 ## DoD 9A
-- [ ] Migración completa (`precio_nivel` con RLS/CHECKs/unique/DELETE + `cantidad_minima` presente + `venta_linea.nivel_precio`) + prueba de aislamiento.
-- [ ] `crear_venta` cobra el precio del nivel **recalculado del catálogo**, congela precio aplicado + snapshot `nivel_precio`, costo sin cambio, `nivel_id` inválido truena.
-- [ ] Catálogo: alta/edición/borrado de niveles (nombre, precio) + indicador + advertencia suave.
-- [ ] Cobro: **F11** fuerza/cicla nivel en la línea activa (sin mouse) + toggle táctil + etiqueta/resaltado; total correcto; no rompe el Sprint 8 ni el táctil.
-- [ ] Ticket muestra el nivel en pantalla **y en papel** (agente Go, solo líneas no-Normal, minimal; requiere reinstalar el agente).
-- [ ] Offline: venta con nivel sincroniza con `nivel_id` intacto.
-- [ ] Pruebas SQL en verde; camino feliz verificado; `tsc`/`build`/`db:test` verdes.
-- [ ] Revisado por Jesús en pantalla real.
+- [x] Migración completa (`precio_nivel` con RLS/CHECKs/unique/DELETE + `cantidad_minima` presente + `venta_linea.nivel_precio`) + prueba de aislamiento. → `20260709000001_niveles_precio.sql`
+- [x] `crear_venta` cobra el precio del nivel **recalculado del catálogo**, congela precio aplicado + snapshot `nivel_precio`, costo sin cambio, `nivel_id` inválido truena. → 8 aserciones §5A en `rls_isolation.sql`, todas verdes.
+- [x] Catálogo: alta/edición/borrado de niveles (nombre, precio) + indicador + advertencia suave. → `niveles-editor.tsx` + actions CRUD por tenant.
+- [x] Cobro: **botón por renglón** fuerza/cicla el nivel (Tab+Enter, sin mouse) + tocable en tablet + etiqueta/resaltado; total correcto; no rompe el Sprint 8 ni el táctil.
+- [x] Ticket muestra el nivel en pantalla **y en papel** (agente Go, solo líneas no-Normal, minimal). → código listo + 2 tests Go. **Falta reinstalar el agente `.exe` en la tienda** (paso físico, con la prueba de Jesús).
+- [x] Offline: venta con nivel sincroniza con `nivel_id` intacto. → `nivel_id` viaja dentro de `LineaCarritoInput` en la cola; el servidor revalida al subir.
+- [x] Pruebas SQL en verde; camino feliz verificado; `tsc`/`build`/`db:test` verdes. → camino feliz en navegador: folio C1-000043, total $180 al nivel Mayoreo.
+- [ ] Revisado por Jesús en pantalla real. *(pendiente)*
 
 ## Desglose 9A (historias, en orden)
 1. **Datos + candado:** migración + `crear_venta` por `nivel_id` + pruebas SQL. *(El corazón.)*
 2. **Tipos + carga:** `PrecioNivel`, `Producto.niveles`, `LineaCarritoInput.nivel_id`, `CarritoLinea.nivelForzado`.
 3. **Catálogo:** editor de niveles (nombre/precio) + indicador + actions CRUD.
-4. **Cobro:** total por nivel, F11/ciclo (coordinado con el mapa del Sprint 8), toggle táctil, etiqueta/resaltado.
+4. **Cobro:** total por nivel, botón de nivel por renglón (ciclo, Tab+Enter + toque), etiqueta/resaltado.
 5. **Ticket** (pantalla + papel Go, minimal) + **verificación offline + camino feliz + cierre.**
 
 ---
@@ -225,8 +224,8 @@ El `nivel_id` viaja como campo más del objeto de línea serializado a IndexedDB
   - Si `nivelManual === undefined` (**modo auto**) → entre los niveles con `cantidad_minima != null && cantidad >= cantidad_minima`, elegir el de **mayor `cantidad_minima`**; si ninguno → Normal.
 - **Estado por línea:** `nivelForzado` (9A) pasa a `nivelManual: string | null | undefined`, donde **`undefined` = modo auto** (nuevo resting state por default al agregar).
 - **Recalcular al cambiar la cantidad** (el auto puede saltar de nivel al subir/bajar piezas).
-- **F11** ahora cicla incluyendo el estado Auto, manteniendo los niveles primero (mismo criterio ergonómico que 9A): `Auto → nivel₁ → … → nivelₙ → Normal → Auto`. El resting state por default pasa a **Auto**; forzar **Normal** (raro) queda al final antes de volver a Auto.
-- **Etiqueta:** además del nombre del nivel, indicar si vino por **`auto`** o **`F11`** (ej. `Mayoreo · auto` vs `Mayoreo · F11`).
+- **El botón de nivel por renglón** ahora cicla incluyendo el estado Auto, manteniendo los niveles primero (mismo criterio que 9A): `Auto → nivel₁ → … → nivelₙ → Normal → Auto`. El resting state por default pasa a **Auto**; forzar **Normal** (raro) queda al final antes de volver a Auto.
+- **Etiqueta:** además del nombre del nivel, indicar si vino por **`auto`** o **`manual`** (ej. `Mayoreo · auto` vs `Mayoreo · manual`).
 - **Envío:** el cliente **resuelve** a un `nivel_id` explícito (o null) con el helper **antes** de enviar — el contrato con `crear_venta` (9A) no cambia.
 
 ### 4B.3 Offline
@@ -239,7 +238,7 @@ La auto-selección es cliente, así que **funciona offline** (los `niveles` viaj
 
 ## DoD 9B
 - [ ] Campo **cantidad mínima** en el editor de niveles (piezas/kg según producto) + advertencia de umbrales repetidos.
-- [ ] Cobro: **auto por cantidad** (baja solo al cruzar el umbral; sube/baja al cambiar piezas) con **F11 para forzar/ciclar** incluyendo estado Auto; etiqueta dice el nivel y si fue auto o F11.
+- [ ] Cobro: **auto por cantidad** (baja solo al cruzar el umbral; sube/baja al cambiar piezas) con el **botón por renglón para forzar/ciclar** incluyendo estado Auto; etiqueta dice el nivel y si fue auto o manual.
 - [ ] Helper `resolverNivel` con prueba unitaria en verde; funciona offline.
 - [ ] Camino feliz verificado; `tsc`/`build`/`db:test` verdes.
 - [ ] Revisado por Jesús en pantalla real.
@@ -253,7 +252,7 @@ La auto-selección es cliente, así que **funciona offline** (los `niveles` viaj
 ---
 
 ## 6. Casos borde (referencia para ambas partes)
-1. **Producto sin niveles + F11:** no hace nada, aviso claro. `nivel_id` inexistente en el RPC (offline tras borrar el nivel) → **truena**. *(9A)*
+1. **Producto sin niveles:** el botón de nivel no aparece (o deshabilitado con aviso). `nivel_id` inexistente en el RPC (offline tras borrar el nivel) → **truena**. *(9A)*
 2. **Nivel más caro que el normal / umbrales repetidos:** permitido; solo advertencia en catálogo. *(9A precio, 9B umbral)*
 3. **Bajar la cantidad bajo el umbral en modo auto:** el precio **regresa** al nivel que corresponda (o Normal); en forzado, se queda. *(9B)*
 4. **Peso + niveles:** `cantidad_minima` en kg, `precio` por kg, redondeo a 3 decimales idéntico. *(9A precio, 9B umbral)*
