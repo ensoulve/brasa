@@ -209,7 +209,7 @@ Cerradas por defecto para que el plan sea construible sin bloquear a Jesús. Tod
 - [ ] **(10B)** Devolución de venta a crédito baja el saldo del cliente (nota de crédito en `movimiento_cuenta`), sin tocar efectivo/corte; caso mixto (parte pagada) manejado; prueba SQL del saldo.
 - [ ] **(10C)** Reimprimir ticket (marca "REIMPRESIÓN"), por el camino de impresión existente.
 - [x] Tipos (`Devolucion`, `DevolucionLinea`, `TipoMovimientoInventario += 'devolucion'`) y actions (`src/lib/ventas/actions.ts`).
-- [x] `tsc`/`build`/`db:test` verdes. *(Camino feliz en navegador: pendiente — el dev server arranca y `/ventas` gatea bien, falta un login dueño-admin del dev.)*
+- [x] `tsc`/`build`/`db:test` verdes. **Camino feliz verificado en navegador contra la base real** (12-jul, sesión dueño-admin): venta 3×$100 efectivo (folio C1-000047) → efectivo esperado subió a $1,300 → devolución parcial de 1 ("Devuelta parcial", "Ya devuelto −$100", confirmación de dos toques) → cancelar el resto ("Cancelada", "Devuelto 3 · Quedan 0") → **efectivo esperado de vuelta a $1,000 con "−$300.00 en devoluciones"** (flujo de efectivo §4, sin doble-conteo). Inventario neto 0.
 - [ ] Revisado por Jesús.
 
 ## 10. Desglose (historias, en orden)
