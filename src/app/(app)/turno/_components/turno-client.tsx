@@ -82,7 +82,15 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
       try {
         const nuevo = await abrirTurno(fondo);
         setTurno(nuevo);
-        setResumen({ numVentas: 0, totalVentas: 0, totalesFormaPago: {}, totalesAbonos: {}, ventasSinTurno: 0 });
+        setResumen({
+          numVentas: 0,
+          totalVentas: 0,
+          totalesFormaPago: {},
+          totalesAbonos: {},
+          totalDevoluciones: 0,
+          efectivoEsperado: nuevo.fondo_inicial,
+          ventasSinTurno: 0,
+        });
         setFondoStr("");
         setStep("resumen");
       } catch (e) {
@@ -201,6 +209,20 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
             </div>
           )}
 
+          {resumen && resumen.totalDevoluciones > 0 && (
+            <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
+              <span>Devoluciones (efectivo)</span>
+              <span className="mono tabular-nums text-destructive">−{formatPeso(resumen.totalDevoluciones)}</span>
+            </div>
+          )}
+
+          {resumen && (
+            <div className="mt-3 flex items-baseline justify-between border-t border-border pt-3">
+              <span className="text-sm text-muted-foreground">Efectivo esperado en caja</span>
+              <span className="font-heading text-lg font-semibold tabular-nums">{formatPeso(resumen.efectivoEsperado)}</span>
+            </div>
+          )}
+
           {resumen && resumen.ventasSinTurno > 0 && (
             <p className="mt-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
               {resumen.ventasSinTurno} venta{resumen.ventasSinTurno !== 1 ? "s" : ""} en este rango de tiempo sin turno asignado.
@@ -278,6 +300,12 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
               <span className="mono tabular-nums">{formatPeso(monto)}</span>
             </div>
           ))}
+          {(turnoCerrado.total_devoluciones ?? 0) > 0 && (
+            <div className="flex items-baseline justify-between text-sm">
+              <span className="text-muted-foreground">Devoluciones (efectivo)</span>
+              <span className="mono tabular-nums text-destructive">−{formatPeso(turnoCerrado.total_devoluciones ?? 0)}</span>
+            </div>
+          )}
           <div className="flex items-baseline justify-between text-sm">
             <span className="text-muted-foreground">Efectivo esperado</span>
             <span className="mono tabular-nums">{formatPeso(turnoCerrado.efectivo_esperado ?? 0)}</span>

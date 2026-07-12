@@ -8,7 +8,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { requireSesion } from "@/lib/auth/dal";
-import type { FormaPago, MovimientoCuenta, Turno } from "@/lib/types";
+import type { EstadoVenta, FormaPago, MovimientoCuenta, Turno } from "@/lib/types";
 
 export async function turnoAbierto(): Promise<Turno | null> {
   await requireSesion();
@@ -54,6 +54,13 @@ export type ResumenTurno = {
   // vivo de turno.total_abonos que congela cerrar_turno(). El efectivo de aquí
   // SÍ cuenta para el efectivo esperado del corte; una venta a crédito no.
   totalesAbonos: Partial<Record<FormaPago, number>>; // centavos
+  // Devoluciones del turno (Sprint 10A). El reembolso SIEMPRE sale en efectivo,
+  // así que BAJA el efectivo esperado. Espejo en vivo de turno.total_devoluciones.
+  totalDevoluciones: number; // centavos
+  // Efectivo esperado en vivo (espejo de cerrar_turno §4): fondo + efectivo
+  // FÍSICO que entró por ventas (TODAS, sin filtrar estado) + abonos efectivo −
+  // devoluciones. NO cuenta las ventas sin turno (se muestran aparte).
+  efectivoEsperado: number; // centavos
   // Ventas cobradas en la misma ventana de tiempo de este turno que no
   // quedaron con turno_id (p. ej. otro cajero cobró en el mismo dispositivo
   // sin turno propio) — se muestran, nunca se esconden (ver nota de
@@ -65,15 +72,15 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
   await requireSesion();
   const supabase = await createClient();
 
-  // Solo ventas cobradas (espejo del filtro de cerrar_turno() — ver
-  // migración 20260703000002_corte_solo_cobradas.sql). Hoy no hay ventas
-  // canceladas, pero el resumen en vivo debe cuadrar con el corte congelado
-  // el día que las haya.
+  // TODAS las ventas del turno (con estado). El DESGLOSE de ventas filtra
+  // 'cobrada' en código ("cuánto vendí"), pero el EFECTIVO FÍSICO cuenta el
+  // efectivo de todas — una venta cancelada igual metió efectivo al cajón; su
+  // reembolso se resta como devolución (filtrar Y restar sería doble-conteo).
+  // Espejo exacto de cerrar_turno() (§4 de 20260712000001_devoluciones.sql).
   const qVentas = supabase
     .from("venta")
-    .select("id, total, pago ( forma, monto )")
-    .eq("turno_id", turno.id)
-    .eq("estado", "cobrada");
+    .select("id, total, estado, pago ( forma, monto )")
+    .eq("turno_id", turno.id);
 
   // Abonos atribuidos a este turno (por movimiento_cuenta.turno_id, igual que
   // el corte congelado — no por ventana de tiempo), NETOS de reversos: un
@@ -84,6 +91,13 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
     .eq("turno_id", turno.id)
     .in("tipo", ["abono", "reverso_abono"]);
 
+  // Devoluciones del turno (Sprint 10A): reembolsos en efectivo que bajan el
+  // esperado. Se atribuyen por devolucion.turno_id (el turno ABIERTO al devolver).
+  const qDevoluciones = supabase
+    .from("devolucion")
+    .select("total")
+    .eq("turno_id", turno.id);
+
   let qSinTurno = supabase
     .from("venta")
     .select("id", { count: "exact", head: true })
@@ -91,21 +105,35 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
     .gte("created_at", turno.apertura);
   if (turno.cierre) qSinTurno = qSinTurno.lte("created_at", turno.cierre);
 
-  // Las tres consultas son independientes (filtros distintos) — van en paralelo.
+  // Las consultas son independientes (filtros distintos) — van en paralelo.
   const [
     { data: ventas, error },
     { data: abonos, error: errorAbonos },
+    { data: devoluciones, error: errorDev },
     { count: ventasSinTurno, error: errorSinTurno },
-  ] = await Promise.all([qVentas, qAbonos, qSinTurno]);
+  ] = await Promise.all([qVentas, qAbonos, qDevoluciones, qSinTurno]);
 
   if (error) throw new Error(error.message);
   if (errorAbonos) throw new Error(errorAbonos.message);
+  if (errorDev) throw new Error(errorDev.message);
   if (errorSinTurno) throw new Error(errorSinTurno.message);
 
-  const filas = (ventas ?? []) as { id: string; total: number; pago: { forma: FormaPago; monto: number }[] }[];
+  const filas = (ventas ?? []) as {
+    id: string;
+    total: number;
+    estado: EstadoVenta;
+    pago: { forma: FormaPago; monto: number }[];
+  }[];
   const totalesFormaPago: Partial<Record<FormaPago, number>> = {};
   let totalVentas = 0;
+  let numVentas = 0;
+  let efectivoFisico = 0; // efectivo que entró por ventas, sin filtrar estado
   for (const v of filas) {
+    for (const p of v.pago ?? []) {
+      if (p.forma === "efectivo") efectivoFisico += p.monto;
+    }
+    if (v.estado !== "cobrada") continue; // el desglose de VENTAS no cuenta canceladas
+    numVentas += 1;
     totalVentas += v.total;
     for (const p of v.pago ?? []) {
       totalesFormaPago[p.forma] = (totalesFormaPago[p.forma] ?? 0) + p.monto;
@@ -118,11 +146,17 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
     totalesAbonos[a.forma] = (totalesAbonos[a.forma] ?? 0) + signo * a.monto;
   }
 
+  const totalDevoluciones = ((devoluciones ?? []) as { total: number }[]).reduce((s, d) => s + d.total, 0);
+  const efectivoEsperado =
+    turno.fondo_inicial + efectivoFisico + (totalesAbonos.efectivo ?? 0) - totalDevoluciones;
+
   return {
-    numVentas: filas.length,
+    numVentas,
     totalVentas,
     totalesFormaPago,
     totalesAbonos,
+    totalDevoluciones,
+    efectivoEsperado,
     ventasSinTurno: ventasSinTurno ?? 0,
   };
 }

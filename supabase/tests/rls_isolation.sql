@@ -67,6 +67,12 @@ insert into public.usuario_rol (tenant_id, perfil_id, rol_id)
 insert into public.producto (tenant_id, codigo_barras, nombre, precio, costo, existencia) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000003', 'Aceite 1L', 4500, 2000, 10);
 
+-- Producto dedicado a las pruebas de Devoluciones (Sprint 10A), existencia
+-- inicial conocida (100) para asertar "sube/baja exactamente N". precio 10000
+-- ($100) para que la aritmética del corte de §4 cuadre con la tabla del plan.
+insert into public.producto (tenant_id, codigo_barras, nombre, precio, costo, existencia) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000006', 'Devolución test', 10000, 4000, 100);
+
 -- Proveedores de prueba (Sprint 9), uno por tenant, para las pruebas de
 -- aislamiento y de registrar_compra()/marcar_compra_pagada() de más abajo.
 insert into public.proveedor (tenant_id, nombre, telefono) values
@@ -163,11 +169,11 @@ begin
   select count(*) into v_tenants from public.tenant;
   assert v_tenants = 1, format('Tenant A debería ver solo su tenant, vio %s', v_tenants);
 
-  -- producto: Tenant A ve 7 propios (Sprint 5 Frijol, peso Maíz, Sprint 8 Arroz
+  -- producto: Tenant A ve 8 propios (Sprint 5 Frijol, peso Maíz, Sprint 8 Arroz
   -- de Reportes, Sprint 9 Aceite de Proveedores, Sprint 9A Refresco de niveles,
-  -- + 2 seed), cero del B.
+  -- Sprint 10A Devolución test, + 2 seed), cero del B.
   select count(*) into v_prods from public.producto;
-  assert v_prods = 7, format('Tenant A debería ver 7 productos propios, vio %s', v_prods);
+  assert v_prods = 8, format('Tenant A debería ver 8 productos propios, vio %s', v_prods);
 
   select count(*) into v_prods_b from public.producto
    where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -1522,6 +1528,392 @@ begin
     format('costo_unitario no debe cambiar retroactivamente al editar producto.costo; quedó en %s', v_costo);
 end $$;
 
+-- ============================================================================
+-- Sprint 10A — DEVOLUCIONES / cancelación de ventas PAGADAS + corte por flujo
+-- de efectivo. El dinero y el inventario se prueban con aserciones SQL (el
+-- corte de §4 es el corazón). Seguimos en el contexto DUEÑO-ADMIN (sub=…0da)
+-- fijado arriba para la reversa de compras — registrar_devolucion() lo exige.
+-- No hay turno abierto en este punto (el T4 de crédito ya cerró).
+-- ============================================================================
+
+-- ---- (candado) escritura directa en devolucion/devolucion_linea TRUENA ------
+-- Mismo candado que venta/movimiento_cuenta: solo registrar_devolucion()
+-- (SECURITY DEFINER) escribe. Ni siquiera el dueño-admin (que a nivel de BD es
+-- `authenticated`) puede insertar/actualizar/borrar directo por PostgREST.
+do $$
+begin
+  begin
+    insert into public.devolucion (tenant_id, venta_id, total)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cccccccc-cccc-cccc-cccc-ccccccccccc1', 100);
+    raise exception 'FUGA: se pudo insertar en devolucion directo (sin pasar por registrar_devolucion())';
+  exception when insufficient_privilege then null; end;
+
+  begin
+    update public.devolucion set total = 1 where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: se pudo actualizar devolucion directo';
+  exception when insufficient_privilege then null; end;
+
+  begin
+    delete from public.devolucion where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: se pudo borrar devolucion directo';
+  exception when insufficient_privilege then null; end;
+
+  begin
+    insert into public.devolucion_linea (devolucion_id, tenant_id, venta_linea_id, nombre, precio_unitario, cantidad, importe)
+    values (gen_random_uuid(), 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', gen_random_uuid(), 'x', 100, 1, 100);
+    raise exception 'FUGA: se pudo insertar en devolucion_linea directo';
+  exception when insufficient_privilege then null; end;
+end $$;
+
+-- ---- (rol) un CAJERO no puede devolver; el dueño-admin sí -------------------
+-- Cambiamos al usuario A (cajero). El gate está al inicio del RPC, así que
+-- truena insufficient_privilege antes de tocar la venta, y no crea nada.
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+do $$
+declare v_vl uuid; v_fallo boolean := false; v_cnt int;
+begin
+  select id into v_vl from public.venta_linea where venta_id = 'cccccccc-cccc-cccc-cccc-ccccccccccc1';
+  begin
+    perform public.registrar_devolucion(
+      'cccccccc-cccc-cccc-cccc-ccccccccccc1',
+      jsonb_build_array(jsonb_build_object('venta_linea_id', v_vl, 'cantidad', 1)));
+  exception when insufficient_privilege then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: un cajero (sin rol dueño-admin) pudo registrar una devolución';
+
+  select count(*) into v_cnt from public.devolucion where venta_id = 'cccccccc-cccc-cccc-cccc-ccccccccccc1';
+  assert v_cnt = 0, format('un intento de devolución rechazado no debió crear una devolución, hay %s', v_cnt);
+end $$;
+
+-- ---- De vuelta al DUEÑO-ADMIN para las pruebas positivas --------------------
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+-- ---- (feliz) sube existencia + movimiento 'devolucion' + reembolso al precio
+-- CONGELADO + anti-sobre-devolución + total→cancelada / parcial→cobrada -------
+-- Producto dedicado (existencia 100, precio 10000). Sin turno abierto aún: la
+-- devolución queda con turno_id null (permitido; la UI exige turno, el RPC no).
+do $$
+declare
+  v_prod   uuid;
+  v_venta  public.venta;
+  v_vl     uuid;
+  v_dev    public.devolucion;
+  v_exist  numeric;
+  v_movs   int;
+  v_pu     integer;
+  v_estado text;
+  v_fallo  boolean := false;
+  v_dev_b  int;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000006';
+
+  -- Venta de 5 unidades en efectivo (existencia 100 -> 95).
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 5)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 50000, 'recibido', 50000)),
+    'd0100000-0000-0000-0000-000000000001'::uuid
+  ) into v_venta;
+  select id into v_vl from public.venta_linea where venta_id = v_venta.id;
+
+  select existencia into v_exist from public.producto where id = v_prod;
+  assert v_exist = 95, format('precondición: existencia debió ser 95 tras vender 5, fue %s', v_exist);
+
+  -- El catálogo cambia de precio DESPUÉS de vender — el reembolso NO debe usarlo.
+  update public.producto set precio = 99999 where id = v_prod;
+
+  -- Devolver 2 -> reembolso 2 x 10000 (CONGELADO, no 99999) = 20000; 95 -> 97.
+  select * from public.registrar_devolucion(
+    v_venta.id,
+    jsonb_build_array(jsonb_build_object('venta_linea_id', v_vl, 'cantidad', 2)),
+    'producto dañado'
+  ) into v_dev;
+  assert v_dev.total = 20000,
+    format('reembolso debió ser 2 x 10000 (precio congelado en venta_linea), fue %s', v_dev.total);
+
+  select existencia into v_exist from public.producto where id = v_prod;
+  assert v_exist = 97, format('existencia debió subir a 97 (95 + 2 devueltas), fue %s', v_exist);
+
+  select count(*) into v_movs from public.movimiento_inventario
+   where producto_id = v_prod and tipo = 'devolucion' and venta_id = v_venta.id and cantidad = 2;
+  assert v_movs = 1, format('debió quedar 1 movimiento_inventario tipo=devolucion cantidad=+2, hay %s', v_movs);
+
+  select precio_unitario into v_pu from public.devolucion_linea where devolucion_id = v_dev.id;
+  assert v_pu = 10000, format('devolucion_linea.precio_unitario debió congelar 10000, fue %s', v_pu);
+
+  select estado into v_estado from public.venta where id = v_venta.id;
+  assert v_estado = 'cobrada', format('una devolución PARCIAL debe dejar la venta cobrada, quedó %s', v_estado);
+
+  -- Aislamiento: la devolución es del Tenant A, ninguna del B.
+  select count(*) into v_dev_b from public.devolucion where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  assert v_dev_b = 0, format('FUGA: Tenant A vio %s devolución(es) del Tenant B', v_dev_b);
+
+  -- Anti-sobre-devolución: pendiente = 3; devolver 4 truena y NO mueve nada.
+  begin
+    perform public.registrar_devolucion(
+      v_venta.id,
+      jsonb_build_array(jsonb_build_object('venta_linea_id', v_vl, 'cantidad', 4)));
+  exception when raise_exception then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: se pudo devolver más de lo pendiente (sobre-devolución)';
+
+  select existencia into v_exist from public.producto where id = v_prod;
+  assert v_exist = 97, format('una sobre-devolución rechazada no debió mover existencia, quedó %s', v_exist);
+
+  -- Devolver los 3 restantes -> todo devuelto -> venta 'cancelada'; existencia 100.
+  select * from public.registrar_devolucion(
+    v_venta.id,
+    jsonb_build_array(jsonb_build_object('venta_linea_id', v_vl, 'cantidad', 3))
+  ) into v_dev;
+  assert v_dev.total = 30000, format('reembolso de las 3 restantes debió ser 30000, fue %s', v_dev.total);
+
+  select existencia into v_exist from public.producto where id = v_prod;
+  assert v_exist = 100, format('existencia debió volver a 100 (todo devuelto), fue %s', v_exist);
+
+  select estado into v_estado from public.venta where id = v_venta.id;
+  assert v_estado = 'cancelada', format('devolver TODO lo pendiente debió marcar la venta cancelada, quedó %s', v_estado);
+
+  -- Una venta ya cancelada no se devuelve otra vez.
+  v_fallo := false;
+  begin
+    perform public.registrar_devolucion(
+      v_venta.id,
+      jsonb_build_array(jsonb_build_object('venta_linea_id', v_vl, 'cantidad', 1)));
+  exception when raise_exception then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: se pudo devolver una venta ya cancelada';
+
+  -- Restaurar el precio para que la aritmética del corte de abajo cuadre.
+  update public.producto set precio = 10000 where id = v_prod;
+end $$;
+
+-- ---- (idempotencia) doble clic / reintento con la misma clave no duplica ----
+do $$
+declare
+  v_prod  uuid;
+  v_venta public.venta;
+  v_vl    uuid;
+  v_d1    public.devolucion;
+  v_d2    public.devolucion;
+  v_exist numeric;
+  v_cnt   int;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000006';
+
+  -- Venta de 1 (existencia 100 -> 99).
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 10000, 'recibido', 10000)),
+    'd0100000-0000-0000-0000-000000000002'::uuid
+  ) into v_venta;
+  select id into v_vl from public.venta_linea where venta_id = v_venta.id;
+
+  select * from public.registrar_devolucion(
+    v_venta.id, jsonb_build_array(jsonb_build_object('venta_linea_id', v_vl, 'cantidad', 1)),
+    null, 'd0100000-0000-0000-0000-0000000000f1'::uuid
+  ) into v_d1;
+  -- Reintento con la MISMA idempotencia: regresa la ya creada, no una nueva.
+  select * from public.registrar_devolucion(
+    v_venta.id, jsonb_build_array(jsonb_build_object('venta_linea_id', v_vl, 'cantidad', 1)),
+    null, 'd0100000-0000-0000-0000-0000000000f1'::uuid
+  ) into v_d2;
+
+  assert v_d1.id = v_d2.id, 'un reintento idempotente debió regresar la MISMA devolución';
+  select count(*) into v_cnt from public.devolucion where idempotencia = 'd0100000-0000-0000-0000-0000000000f1';
+  assert v_cnt = 1, format('la devolución idempotente no debe duplicarse, hay %s', v_cnt);
+
+  -- existencia: vendió 1 (−1) + devolvió 1 (+1) UNA sola vez -> vuelve a 100.
+  select existencia into v_exist from public.producto where id = v_prod;
+  assert v_exist = 100, format('existencia debió quedar en 100 (devolución idempotente no re-suma), fue %s', v_exist);
+end $$;
+
+-- ============================================================================
+-- CORTE por FLUJO DE EFECTIVO — los 4 casos de §4 (el corazón del sprint).
+-- ============================================================================
+
+-- ---- TD1: casos 1 (efectivo cancelada), 2 (tarjeta cancelada) y 4 (parcial) -
+-- fondo 50000. V1 efectivo 10000 (cancelada), V2 tarjeta 10000 (cancelada),
+-- V3 efectivo 50000 con devolución parcial de 2 (de 5). Efectivo esperado:
+--   50000 + (10000 V1 + 50000 V3)  [tarjeta V2 no es efectivo]
+--         − (10000 + 10000 + 20000) [las 3 devoluciones, reembolso en efectivo]
+--         = 50000 + 60000 − 40000 = 70000.
+-- El DESGLOSE de ventas (solo cobradas) muestra solo V3: efectivo 50000, sin
+-- tarjeta — divergencia deliberada entre "cuánto vendí" y "cuánto efectivo hay".
+do $$
+declare
+  v_prod    uuid;
+  v_td1     public.turno;
+  v_v1      public.venta; v_v2 public.venta; v_v3 public.venta;
+  v_l1 uuid; v_l2 uuid; v_l3 uuid;
+  v_cerrado public.turno;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000006';
+
+  select * from public.abrir_turno(50000) into v_td1;
+
+  select * from public.crear_venta(null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 10000, 'recibido', 10000)),
+    'd0100000-0000-0000-0000-000000000011'::uuid) into v_v1;
+  select id into v_l1 from public.venta_linea where venta_id = v_v1.id;
+
+  select * from public.crear_venta(null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'tarjeta', 'monto', 10000)),
+    'd0100000-0000-0000-0000-000000000012'::uuid) into v_v2;
+  select id into v_l2 from public.venta_linea where venta_id = v_v2.id;
+
+  select * from public.crear_venta(null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 5)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 50000, 'recibido', 50000)),
+    'd0100000-0000-0000-0000-000000000013'::uuid) into v_v3;
+  select id into v_l3 from public.venta_linea where venta_id = v_v3.id;
+
+  -- Cancelar V1 (efectivo) y V2 (tarjeta) por completo; devolución parcial de V3.
+  perform public.registrar_devolucion(v_v1.id,
+    jsonb_build_array(jsonb_build_object('venta_linea_id', v_l1, 'cantidad', 1)));
+  perform public.registrar_devolucion(v_v2.id,
+    jsonb_build_array(jsonb_build_object('venta_linea_id', v_l2, 'cantidad', 1)));
+  perform public.registrar_devolucion(v_v3.id,
+    jsonb_build_array(jsonb_build_object('venta_linea_id', v_l3, 'cantidad', 2)));
+
+  -- Las cancelaciones totales dejaron V1/V2 'cancelada'; V3 sigue 'cobrada'.
+  assert (select estado from public.venta where id = v_v1.id) = 'cancelada', 'V1 debió quedar cancelada';
+  assert (select estado from public.venta where id = v_v2.id) = 'cancelada', 'V2 debió quedar cancelada';
+  assert (select estado from public.venta where id = v_v3.id) = 'cobrada',   'V3 (parcial) debió seguir cobrada';
+
+  select * from public.cerrar_turno(v_td1.id, 70000) into v_cerrado;
+
+  assert v_cerrado.efectivo_esperado = 70000,
+    format('CORTE §4 casos 1/2/4: esperado 50000 + 60000 efectivo físico − 40000 devoluciones = 70000, fue %s', v_cerrado.efectivo_esperado);
+  assert v_cerrado.total_devoluciones = 40000,
+    format('total_devoluciones del turno debió congelar 40000, fue %s', v_cerrado.total_devoluciones);
+  assert v_cerrado.diferencia = 0, format('diferencia debió ser 0 (conteo=esperado), fue %s', v_cerrado.diferencia);
+  -- Desglose de VENTAS: solo la cobrada (V3, efectivo 50000). La tarjeta (V2) y
+  -- la efectivo (V1) canceladas NO cuentan como venta.
+  assert (v_cerrado.totales_forma_pago ->> 'efectivo')::integer = 50000,
+    format('ventas efectivo del corte (solo cobradas) debió ser 50000, fue %s', v_cerrado.totales_forma_pago ->> 'efectivo');
+  assert coalesce((v_cerrado.totales_forma_pago ->> 'tarjeta')::integer, 0) = 0,
+    format('la venta con tarjeta fue cancelada: no debe contar como venta, contó %s', v_cerrado.totales_forma_pago ->> 'tarjeta');
+end $$;
+
+-- ---- TD2: caso 3 — venta de un turno CERRADO (TD1) devuelta en el turno
+-- ABIERTO ahora. El reembolso pega en TD2, no reabre el corte de TD1 -----------
+-- fondo 30000. VA efectivo 20000 (venta nueva de TD2). Se devuelve 1 más de V3
+-- (que vive en TD1, ya cerrado). Esperado TD2 = 30000 + 20000 − 10000 = 40000.
+-- Y el corte de TD1 queda CONGELADO (70000 / 40000).
+do $$
+declare
+  v_prod        uuid;
+  v_td1_id      uuid;
+  v_td1_esp     integer;
+  v_td1_dev     integer;
+  v_td2         public.turno;
+  v_va          public.venta;
+  v_lva         uuid;
+  v_v3_id       uuid;
+  v_l3          uuid;
+  v_cerrado     public.turno;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000006';
+
+  -- Snapshot congelado de TD1 (el turno de arriba, ya cerrado). Se identifica
+  -- por su total_devoluciones=40000 (único: es el único turno con devoluciones).
+  -- NO por `cierre` más reciente: dentro de UNA transacción now() es constante,
+  -- así que todos los turnos cerrados aquí comparten el mismo `cierre`.
+  select id, efectivo_esperado, total_devoluciones into v_td1_id, v_td1_esp, v_td1_dev
+    from public.turno
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+     and estado = 'cerrado' and total_devoluciones = 40000;
+  assert v_td1_esp = 70000 and v_td1_dev = 40000,
+    format('precondición: TD1 debió congelar 70000/40000, tiene %s/%s', v_td1_esp, v_td1_dev);
+
+  -- V3 (de TD1) todavía tiene pendiente (5 vendidas − 2 devueltas = 3).
+  select v.id, vl.id into v_v3_id, v_l3
+    from public.venta v join public.venta_linea vl on vl.venta_id = v.id
+   where v.idempotencia = 'd0100000-0000-0000-0000-000000000013';
+
+  select * from public.abrir_turno(30000) into v_td2;
+
+  -- Venta nueva de TD2 en efectivo (20000).
+  select * from public.crear_venta(null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 2)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 20000, 'recibido', 20000)),
+    'd0100000-0000-0000-0000-000000000021'::uuid) into v_va;
+  select id into v_lva from public.venta_linea where venta_id = v_va.id;
+
+  -- Devolver 1 más de V3 (turno viejo) — el reembolso cae en TD2.
+  perform public.registrar_devolucion(v_v3_id,
+    jsonb_build_array(jsonb_build_object('venta_linea_id', v_l3, 'cantidad', 1)));
+
+  select * from public.cerrar_turno(v_td2.id, 40000) into v_cerrado;
+
+  assert v_cerrado.efectivo_esperado = 40000,
+    format('CORTE §4 caso 3: TD2 = fondo 30000 + ventas 20000 − 10000 (devolución de venta de TD1) = 40000, fue %s', v_cerrado.efectivo_esperado);
+  assert v_cerrado.total_devoluciones = 10000,
+    format('total_devoluciones de TD2 debió ser 10000 (la devolución cae en el turno actual), fue %s', v_cerrado.total_devoluciones);
+
+  -- CLAVE: el corte de TD1 quedó CONGELADO (no se reescribe retroactivamente).
+  select efectivo_esperado, total_devoluciones into v_td1_esp, v_td1_dev
+    from public.turno where id = v_td1_id;
+  assert v_td1_esp = 70000 and v_td1_dev = 40000,
+    format('un corte cerrado no se reescribe: TD1 debía seguir 70000/40000, fue %s/%s', v_td1_esp, v_td1_dev);
+end $$;
+
+-- ---- (peso) devolución en kg cuadra con redondeo a 3 decimales --------------
+-- Maíz a granel (2500/kg). Devolver 1.2344 kg redondea a 1.234 ANTES de calcular
+-- el reembolso (2500 x 1.234 = 3085), igual criterio que crear_venta.
+do $$
+declare
+  v_prod        uuid;
+  v_venta       public.venta;
+  v_vl          uuid;
+  v_dev         public.devolucion;
+  v_exist_antes numeric;
+  v_exist_desp  numeric;
+  v_cant        numeric;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000002'; -- Maíz peso
+  select existencia into v_exist_antes from public.producto where id = v_prod;
+
+  select * from public.crear_venta(null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 2)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 5000, 'recibido', 5000)),
+    'd0100000-0000-0000-0000-000000000031'::uuid) into v_venta;
+  select id into v_vl from public.venta_linea where venta_id = v_venta.id;
+
+  select * from public.registrar_devolucion(v_venta.id,
+    jsonb_build_array(jsonb_build_object('venta_linea_id', v_vl, 'cantidad', 1.2344))) into v_dev;
+
+  assert v_dev.total = 3085,
+    format('peso: reembolso debió redondear a 3085 (2500 x 1.234), fue %s', v_dev.total);
+  select cantidad into v_cant from public.devolucion_linea where devolucion_id = v_dev.id;
+  assert v_cant = 1.234, format('devolucion_linea.cantidad debió redondear a 1.234, fue %s', v_cant);
+
+  select existencia into v_exist_desp from public.producto where id = v_prod;
+  assert v_exist_desp = v_exist_antes - 2 + 1.234,
+    format('existencia debió ser inicial −2 +1.234 (=%s), fue %s', v_exist_antes - 2 + 1.234, v_exist_desp);
+end $$;
+
 -- ---- Como usuario del TENANT B ---------------------------------------------
 reset role;
 select set_config(
@@ -1595,6 +1987,17 @@ begin
   -- Tenant A generó varios movimientos de cuenta; B no debe ver ninguno.
   select count(*) into v_mov from public.movimiento_cuenta;
   assert v_mov = 0, format('FUGA: Tenant B vio %s movimiento(s) de cuenta (ninguno es suyo)', v_mov);
+end $$;
+
+-- ---- devolucion / devolucion_linea: Tenant B aislado del A (Sprint 10A) ------
+do $$
+declare v_dev int; v_devl int;
+begin
+  -- Tenant A registró varias devoluciones arriba; B no debe ver ninguna.
+  select count(*) into v_dev from public.devolucion;
+  assert v_dev = 0, format('FUGA: Tenant B vio %s devolución(es) (ninguna es suya)', v_dev);
+  select count(*) into v_devl from public.devolucion_linea;
+  assert v_devl = 0, format('FUGA: Tenant B vio %s línea(s) de devolución del Tenant A', v_devl);
 end $$;
 
 -- ---- Sin tenant (sesión sin claim): no debe ver nada -----------------------
