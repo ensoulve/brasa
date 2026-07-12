@@ -201,18 +201,26 @@ export async function toggleActivo(id: string, activo: boolean): Promise<void> {
 // en el pase de roles del piloto: definir precios de mayoreo es una decisión
 // del dueño, no del cajero.
 //
-// En 9A un nivel es solo { nombre, precio }. La columna `cantidad_minima`
-// existe en la tabla (nace en 9A) pero NO se expone aquí hasta 9B.
+// Sprint 9B: un nivel es { nombre, precio, cantidad_minima }. `cantidad_minima`
+// (null o > 0) es el umbral de auto-selección por cantidad: para productos por
+// unidad son piezas, por peso son kg (la MISMA unidad que la cantidad del
+// carrito, para que crear_venta compare cantidad >= cantidad_minima). null =
+// "solo manual" (nunca se autoselecciona). No es regla de seguridad: el servidor
+// no valida el umbral, solo cobra el nivel que se le indica (ver la migración).
 
-export type NivelInput = { nombre: string; precio: number }; // precio en centavos, > 0
+export type NivelInput = { nombre: string; precio: number; cantidad_minima?: number | null }; // precio centavos > 0; cantidad_minima null o > 0
 
-function validarNivel(input: NivelInput): { nombre: string; precio: number } {
+function validarNivel(input: NivelInput): { nombre: string; precio: number; cantidad_minima: number | null } {
   const nombre = input.nombre.trim();
   if (!nombre) throw new Error("El nivel necesita un nombre.");
   if (!Number.isInteger(input.precio) || input.precio <= 0) {
     throw new Error("El precio del nivel debe ser mayor a cero.");
   }
-  return { nombre, precio: input.precio };
+  const cantidad_minima = input.cantidad_minima ?? null;
+  if (cantidad_minima != null && !(cantidad_minima > 0)) {
+    throw new Error("La cantidad mínima debe ser mayor a cero (o dejarse vacía).");
+  }
+  return { nombre, precio: input.precio, cantidad_minima };
 }
 
 // Lista los niveles de UN producto ordenados por `orden`. Se usa para devolver
@@ -233,7 +241,7 @@ async function listarNivelesDe(
 
 export async function crearNivel(productoId: string, input: NivelInput): Promise<PrecioNivel[]> {
   const sesion = await requireSesion();
-  const { nombre, precio } = validarNivel(input);
+  const { nombre, precio, cantidad_minima } = validarNivel(input);
   const supabase = await createClient();
 
   // `orden` correlativo (se agrega al final) — el ciclo del botón en /cobro
@@ -246,6 +254,7 @@ export async function crearNivel(productoId: string, input: NivelInput): Promise
     producto_id: productoId,
     nombre,
     precio,
+    cantidad_minima,
     orden:       siguienteOrden,
   });
   if (error) throw new Error(error.message);
@@ -259,12 +268,12 @@ export async function actualizarNivel(
   input: NivelInput,
 ): Promise<PrecioNivel[]> {
   await requireSesion();
-  const { nombre, precio } = validarNivel(input);
+  const { nombre, precio, cantidad_minima } = validarNivel(input);
   const supabase = await createClient();
   // La policy (USING tenant_id = current) impide tocar niveles de otro tenant.
   const { error } = await supabase
     .from("precio_nivel")
-    .update({ nombre, precio })
+    .update({ nombre, precio, cantidad_minima })
     .eq("id", nivelId);
   if (error) throw new Error(error.message);
   revalidatePath("/catalogo");

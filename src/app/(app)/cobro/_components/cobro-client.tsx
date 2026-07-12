@@ -25,6 +25,7 @@ import { esCodigoBarras } from "@/lib/barcode";
 import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
 import { buscarPorBarcode } from "@/lib/catalogo/actions";
 import { crearVenta, type LineaCarritoInput, type PagoInput } from "@/lib/cobro/actions";
+import { resolverNivelId, nivelPorId, siguienteNivelManual, type NivelManual } from "@/lib/cobro/precio-nivel";
 import { encolarVenta, esErrorDeRed } from "@/lib/offline/cola";
 import { imprimir } from "@/lib/impresion/imprimir";
 import { construirTicket, type LineaTicket, type PagoTicket, type TicketVenta } from "@/lib/impresion/ticket";
@@ -80,40 +81,36 @@ interface CarritoLinea {
   producto: Producto;
   cantidad: number;
   cantidadStr?: string;
-  // Nivel de precio forzado en este renglón (Sprint 9A). null = Normal
-  // (producto.precio); string = id de un precio_nivel del producto. En 9A el
-  // resting state es Normal (no hay "auto" — eso llega en 9B).
-  nivelForzado: string | null;
+  // Estado del nivel de precio de este renglón (Sprint 9B). undefined = AUTO
+  // (el nivel se elige por la cantidad-umbral); null = Normal forzado a mano;
+  // string = id de un precio_nivel forzado a mano. El resting state al agregar
+  // es AUTO. Ver los helpers en @/lib/cobro/precio-nivel.
+  nivelManual: NivelManual;
 }
 
-// Helpers de nivel (puros, a nivel de módulo para no re-crearse por render ni
-// entrar en las dependencias de los useMemo). El precio realmente cobrado lo
-// recalcula el servidor desde el catálogo (crear_venta); esto es solo el
-// espejo local para el total y el ticket en pantalla.
+// Helpers de nivel por línea (envuelven los helpers puros de precio-nivel.ts con
+// la forma CarritoLinea; a nivel de módulo para no re-crearse por render). El
+// nivel se RESUELVE de la cantidad actual: en modo auto puede saltar solo al
+// cambiar las piezas. El precio realmente cobrado lo recalcula el servidor
+// (crear_venta); esto es solo el espejo local para el total y el ticket.
 
-// El precio_nivel forzado del renglón, o null si es Normal (o si el nivel ya no
-// existe en el catálogo — p. ej. lo borraron con el carrito abierto: cae a
-// Normal de forma segura, igual que hará el servidor tras revalidar).
+// nivel_id a enviar (o null = Normal): en manual, lo forzado tal cual; en auto,
+// el que la cantidad dispare.
+function nivelIdDeLinea(l: CarritoLinea): string | null {
+  return resolverNivelId(l.producto, l.cantidad, l.nivelManual);
+}
+
+// El PrecioNivel resuelto del renglón, o null si es Normal (o si el id forzado
+// ya no existe en la copia del producto — cae a Normal en el espejo; el servidor
+// TRUENA al cobrarlo, comportamiento buscado offline, caso-borde #1 del plan).
 function nivelDeLinea(l: CarritoLinea): PrecioNivel | null {
-  if (l.nivelForzado == null) return null;
-  return l.producto.niveles.find((n) => n.id === l.nivelForzado) ?? null;
+  return nivelPorId(l.producto, nivelIdDeLinea(l));
 }
 
-// Precio unitario aplicado (centavos): el del nivel forzado, o el normal.
+// Precio unitario aplicado (centavos): el del nivel resuelto, o el normal.
 function precioUnitAplicado(l: CarritoLinea): number {
   const nivel = nivelDeLinea(l);
   return nivel ? nivel.precio : (l.producto.precio ?? 0);
-}
-
-// Siguiente nivel en el ciclo del botón: Normal → nivel₁ → … → nivelₙ → Normal
-// (los niveles van en su `orden`, ya ordenados al cargar). Devuelve el id
-// siguiente (o null para Normal).
-function siguienteNivel(l: CarritoLinea): string | null {
-  const niveles = l.producto.niveles;
-  if (niveles.length === 0) return null;
-  const secuencia: (string | null)[] = [null, ...niveles.map((n) => n.id)];
-  const idx = secuencia.findIndex((v) => v === l.nivelForzado);
-  return secuencia[(idx + 1) % secuencia.length];
 }
 
 type Step = "carrito" | "pago" | "ticket";
@@ -340,7 +337,8 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           return l;
         });
       }
-      return [...prev, { producto: p, cantidad: p.vendido_por === "peso" ? 0 : cantidadExtra, cantidadStr: p.vendido_por === "peso" ? "" : String(cantidadExtra), nivelForzado: null }];
+      // nivelManual: undefined = AUTO (resting state 9B — el nivel lo elige la cantidad).
+      return [...prev, { producto: p, cantidad: p.vendido_por === "peso" ? 0 : cantidadExtra, cantidadStr: p.vendido_por === "peso" ? "" : String(cantidadExtra), nivelManual: undefined }];
     });
     setQuery("");
     inputRef.current?.focus();
@@ -388,12 +386,13 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     setCarrito((prev) => prev.filter((l) => l.cantidad > 0));
   }
 
-  // Cicla el nivel de precio del renglón (Sprint 9A): Normal → nivel₁ → … →
-  // Normal. El precio a cobrar lo recalcula el servidor desde el catálogo por
-  // el nivel_id que se envía; esto solo mueve el estado local.
+  // Cicla el estado de nivel del renglón (Sprint 9B): Auto → nivel₁ → … → nivelₙ
+  // → Normal → Auto. Auto deja que la cantidad elija; forzar un nivel/Normal
+  // ignora el umbral. El precio a cobrar lo recalcula el servidor por el
+  // nivel_id resuelto que se envía; esto solo mueve el estado local.
   function ciclarNivelLinea(productoId: string) {
     setCarrito((prev) =>
-      prev.map((l) => (l.producto.id === productoId ? { ...l, nivelForzado: siguienteNivel(l) } : l)),
+      prev.map((l) => (l.producto.id === productoId ? { ...l, nivelManual: siguienteNivelManual(l.producto, l.nivelManual) } : l)),
     );
   }
 
@@ -659,7 +658,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     const lineas: LineaCarritoInput[] = carrito.map((l) => ({
       producto_id: l.producto.id,
       cantidad: l.cantidad,
-      nivel_id: l.nivelForzado, // null = Normal; el servidor recobra el precio del nivel
+      // Nivel resuelto (manual tal cual, o auto por cantidad). null = Normal; el
+      // servidor recobra el precio del nivel por su id (nunca del cliente).
+      nivel_id: nivelIdDeLinea(l),
     }));
     const lineasTicket: LineaTicket[] = carrito.map((l) => {
       const nivel = nivelDeLinea(l);
@@ -1014,8 +1015,13 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           ) : (
             <ul className="flex-1 divide-y divide-border overflow-y-auto">
               {carrito.map((l, i) => {
-                const nivel = nivelDeLinea(l);       // null = Normal
+                const nivel = nivelDeLinea(l);       // PrecioNivel resuelto, null = Normal
                 const precioU = precioUnitAplicado(l);
+                const esAuto = l.nivelManual === undefined;
+                // Botón de nivel: texto principal (Auto/Normal/nombre) + sufijo
+                // (auto|manual) solo cuando hay un nivel de mayoreo aplicado.
+                const textoNivel = nivel ? nivel.nombre : esAuto ? "Auto" : "Normal";
+                const sufijoNivel = nivel ? (esAuto ? "auto" : "manual") : null;
                 return (
                 <li
                   key={l.producto.id}
@@ -1048,10 +1054,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
                   {step === "carrito" ? (
                     <>
-                      {/* Botón de nivel por renglón (Sprint 9A, decisión Jesús
-                          9-jul: NO F-keys). <button> real → alcanzable por Tab y
-                          activable con Enter/Espacio nativo, ≥44px para tablet.
-                          Cicla Normal → niveles → Normal. Solo aparece si el
+                      {/* Botón de nivel por renglón (Sprint 9A · ciclo 9B, decisión
+                          Jesús 9-jul: NO F-keys). <button> real → alcanzable por Tab
+                          y activable con Enter/Espacio nativo, ≥44px para tablet.
+                          Cicla Auto → niveles → Normal → Auto. Muestra si el nivel
+                          vino solo (auto) o forzado (manual). Solo aparece si el
                           producto tiene niveles. */}
                       {l.producto.niveles.length > 0 && (
                         <button
@@ -1061,8 +1068,8 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                           // burbuja para que el onKeyDown del renglón (que en
                           // "peso" salta al input de kg con Enter) no actúe también.
                           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); }}
-                          aria-label={`Nivel de precio de ${l.producto.nombre}: ${nivel ? nivel.nombre : "Normal"}. Toca para cambiar.`}
-                          title="Cambiar nivel de precio (mayoreo)"
+                          aria-label={`Nivel de precio de ${l.producto.nombre}: ${textoNivel}${sufijoNivel ? ` (${sufijoNivel})` : ""}. Toca para cambiar.`}
+                          title="Cambiar nivel de precio (mayoreo). Auto lo elige por la cantidad."
                           className={cn(
                             "flex h-11 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors",
                             nivel
@@ -1071,7 +1078,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                           )}
                         >
                           <Tags className="size-3.5 shrink-0" />
-                          <span className="max-w-24 truncate">{nivel ? nivel.nombre : "Normal"}</span>
+                          <span className="max-w-28 truncate">{textoNivel}</span>
+                          {sufijoNivel && (
+                            <span className="text-[10px] font-normal opacity-70">· {sufijoNivel}</span>
+                          )}
                         </button>
                       )}
                       <div className="flex shrink-0 items-center gap-1">
