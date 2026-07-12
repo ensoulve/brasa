@@ -210,7 +210,7 @@ Cerradas por defecto para que el plan sea construible sin bloquear a Jesús. Tod
 - [ ] **(10C)** Reimprimir ticket (marca "REIMPRESIÓN"), por el camino de impresión existente.
 - [x] Tipos (`Devolucion`, `DevolucionLinea`, `TipoMovimientoInventario += 'devolucion'`) y actions (`src/lib/ventas/actions.ts`).
 - [x] `tsc`/`build`/`db:test` verdes. **Camino feliz verificado en navegador contra la base real** (12-jul, sesión dueño-admin): venta 3×$100 efectivo (folio C1-000047) → efectivo esperado subió a $1,300 → devolución parcial de 1 ("Devuelta parcial", "Ya devuelto −$100", confirmación de dos toques) → cancelar el resto ("Cancelada", "Devuelto 3 · Quedan 0") → **efectivo esperado de vuelta a $1,000 con "−$300.00 en devoluciones"** (flujo de efectivo §4, sin doble-conteo). Inventario neto 0.
-- [ ] Revisado por Jesús.
+- [x] Revisado por Jesús (OK para merge tras el camino feliz en navegador) → **mergeado a `main` (PR #34) y desplegado**.
 
 ## 10. Desglose (historias, en orden)
 
