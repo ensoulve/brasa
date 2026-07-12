@@ -17,10 +17,19 @@ import type { PrecioNivel } from "@/lib/types";
 type ConNiveles = { niveles: PrecioNivel[] };
 
 // nivel_id a ENVIAR al servidor (o null = Normal).
-//   • Manual (nivelManual definido): se respeta tal cual lo forzado, incluido un
-//     id que ya no exista — el servidor lo revalida y TRUENA al sincronizar
-//     (comportamiento buscado offline; ver caso-borde #1 del plan). El umbral se
-//     ignora: forzar es forzar.
+//   • Manual (nivelManual definido): se respeta tal cual lo forzado — EXCEPTO
+//     cuando el id ya no existe en la copia LOCAL de producto.niveles (el
+//     dueño borró ese nivel con el carrito abierto, misma sesión y online: el
+//     cliente ya se entera de la baja). Ahí cae a Normal (null), para que lo
+//     mostrado (nivelPorId también cae a null) y lo enviado coincidan —
+//     arreglo de un caso borde real: antes la UI mostraba "Normal" pero se
+//     mandaba el id borrado, y crear_venta TRONABA al cobrar (mostraba una
+//     cosa, fallaba con otra). El umbral se ignora igual: forzar es forzar.
+//     Distinto del caso OFFLINE (caso-borde #1 del plan): ahí el cliente NO
+//     sabe de la baja (producto.niveles sigue cacheado CON el id), así que
+//     esta guarda no se dispara — se manda el id igual que antes, y el
+//     servidor sigue tronando al sincronizar (revalidación server-side
+//     intacta, sin cambios).
 //   • Auto (nivelManual === undefined): entre los niveles cuyo umbral ya alcanzó
 //     la cantidad (cantidad >= cantidad_minima), se elige el de MAYOR
 //     cantidad_minima (el "más mayoreo" que aplica); si ninguno, Normal (null).
@@ -31,7 +40,12 @@ export function resolverNivelId(
   cantidad: number,
   nivelManual: string | null | undefined,
 ): string | null {
-  if (nivelManual !== undefined) return nivelManual; // Normal (null) o nivel forzado (id)
+  if (nivelManual !== undefined) {
+    if (nivelManual !== null && !producto.niveles.some((n) => n.id === nivelManual)) {
+      return null; // nivel forzado ya no existe localmente → cae a Normal
+    }
+    return nivelManual; // Normal (null) o nivel forzado (id), válido en la copia local
+  }
 
   let elegido: PrecioNivel | null = null;
   let maxUmbral = -Infinity;

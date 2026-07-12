@@ -53,6 +53,15 @@ test("manual: nivelManual definido IGNORA el umbral", () => {
   assert.equal(resolverNivelId(prod, 1, "especial"), "especial");
 });
 
+test("manual: nivel forzado que ya NO existe localmente cae a Normal (no al id borrado)", () => {
+  // Caso borde real: el dueño borró el nivel con el carrito abierto (misma
+  // sesión, online) — producto.niveles ya no lo tiene. Antes del arreglo esto
+  // devolvía el id borrado tal cual (la UI mostraba Normal vía nivelPorId,
+  // pero se enviaba el id borrado y crear_venta tronaba al cobrar). Ahora
+  // debe caer a Normal para que lo mostrado y lo enviado coincidan.
+  assert.equal(resolverNivelId(prod, 1, "idQueNoExiste"), null);
+});
+
 test("peso: el umbral se compara en kg (decimales)", () => {
   // Forraje por kg: mayoreo desde 20 kg (un saco).
   const forraje = { niveles: [nivel("saco", 1500, 20, 0)] };
