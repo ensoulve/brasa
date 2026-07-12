@@ -1,10 +1,10 @@
 # Sprint 9 — Niveles de precio (mayoreo y más) 🛒
 
 *Plan de construcción para Claude Code. Planeación: 7 de julio de 2026 (Cowork).*
-**Estado:** ✅ **9A construido, verificado y en `main`** (11-jul-2026, rama `feat/niveles-precio-9a`) — 📋 **9B pendiente** (auto por cantidad, sin migración). Detalle del stub en [Backlog_Piloto_Comercio.md](Backlog_Piloto_Comercio.md).
+**Estado:** ✅ **9A en `main`** · ✅ **9B construido y verificado en rama `feat/niveles-precio-9b`** (11-jul-2026, auto por cantidad, sin migración) — **pendiente OK de Jesús para mergear**. Detalle en [ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md).
 **Dividido en dos partes** (decisión de Jesús, 7-jul) para desarrollarlo y revisarlo con calma: **9A** (base + niveles + forzar por botón, aquí vive todo el candado del dinero) y **9B** (automático por cantidad, sin migración, puro frontend).
 
-> ✅ **RESUELTO (9-jul):** el mecanismo de "forzar nivel" es un **control por renglón (botón/pastilla), NO F11** — Jesús eliminó todas las F-keys ([Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md)). El documento ya está actualizado a ese esquema en §4A.2/§4B.2. *(Si queda algún "F11" en prose vieja, ignorar — el mecanismo oficial es el control por renglón, operable por Tab+Enter y por toque.)* Nada se construyó todavía, así que no hay F11 real que revertir.
+> ✅ **RESUELTO (9-jul → prosa reconciliada 11-jul):** el mecanismo de "forzar nivel" es un **control por renglón (botón/pastilla), NO F11** — Jesús eliminó todas las F-keys ([Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md)); **así se construyó 9A** (operable por Tab+Enter y por toque). Los únicos "F11" que quedan en este documento describen a **Eleventa** (el POS original, que sí usa esa tecla), no a nuestro mecanismo.
 
 > **Meta del sprint:** vender con **varios precios por producto** (menudeo, medio mayoreo, mayoreo, los que el dueño quiera), que el cajero puede **forzar con un botón por renglón** (9A) y que **bajan solos al llegar a una cantidad** (por saco, por caja) (9B). Es la 2ª de las 3 cosas paridad-crítico ([Investigacion_Eleventa §9](../04-investigacion/Investigacion_Eleventa.md)): teclado (Sprint 8) → **precios/mayoreo (este)** → devoluciones (Sprint 10).
 
@@ -20,7 +20,7 @@ Qué hace Eleventa hoy (re-investigado en su doc oficial, 7-jul): **un solo** se
 
 **Por eso el Sprint 9 construye las dos cosas**, repartidas así:
 - **9A:** N niveles de precio por producto, **definibles por el dueño** (nombre y precio), que el cajero **fuerza con un botón por renglón** (que cicla, sin F-keys). Ya supera a Eleventa (multi-nivel) y es entregable/revisable por sí solo.
-- **9B:** cada nivel puede tener una **cantidad-umbral**: al alcanzarla, el precio se aplica **solo**. F11 sigue para forzar a mano.
+- **9B:** cada nivel puede tener una **cantidad-umbral**: al alcanzarla, el precio se aplica **solo**. El botón por renglón sigue para forzar a mano.
 
 Aplica a **cualquier producto, incluido peso/granel** (el umbral se expresa en piezas o kg según el producto — clave para los forrajes del papá, "desde 1 saco / 20 kg").
 
@@ -142,7 +142,7 @@ values
 - El cliente manda un **`nivel_id`, jamás un precio**. El servidor cobra el `precio` que ese nivel tiene **en el catálogo ahora** — misma filosofía con la que ya recalcula `producto.precio`.
 - `nivel_id` de otro producto o inexistente → **truena** (no cae silenciosamente al normal).
 - `costo_unitario` se congela igual → la **ganancia honesta de Reportes** sigue correcta: `ganancia = importe(al nivel) − costo·cantidad`.
-- **La cantidad-umbral NO es regla de seguridad**, es sugerencia de UX (9B). Como F11 permite forzar cualquier nivel con cualquier cantidad (igual que Eleventa), no existe el invariante "mayoreo exige N piezas". Por eso el servidor **no valida umbral**: solo cobra el nivel que se le indica. La auto-selección (9B) resuelve a un `nivel_id` explícito **en el cliente antes de enviar**. Esto mantiene `crear_venta` mínimo y el candado nítido.
+- **La cantidad-umbral NO es regla de seguridad**, es sugerencia de UX (9B). Como forzar a mano permite cualquier nivel con cualquier cantidad (igual que Eleventa con su F11), no existe el invariante "mayoreo exige N piezas". Por eso el servidor **no valida umbral**: solo cobra el nivel que se le indica. La auto-selección (9B) resuelve a un `nivel_id` explícito **en el cliente antes de enviar**. Esto mantiene `crear_venta` mínimo y el candado nítido.
 
 `grant execute` se re-emite igual (misma firma).
 
@@ -215,7 +215,7 @@ El `nivel_id` viaja como campo más del objeto de línea serializado a IndexedDB
 ## 4B. Frontend de 9B
 
 ### 4B.1 Catálogo — agregar el umbral
-- En el editor de niveles (9A), añadir el campo **cantidad mínima** por nivel (en piezas o kg según `producto.vendido_por`; vacío = "solo manual con F11").
+- En el editor de niveles (9A), añadir el campo **cantidad mínima** por nivel (en piezas o kg según `producto.vendido_por`; vacío = "solo manual con el botón por renglón").
 - **Guarda de UX:** avisar si dos niveles comparten la misma `cantidad_minima`.
 
 ### 4B.2 Cobro — auto-selección por cantidad
@@ -233,20 +233,20 @@ La auto-selección es cliente, así que **funciona offline** (los `niveles` viaj
 
 ## 5B. Verificación de 9B
 - ✅ **Prueba unitaria del helper `resolverNivel`** (lógica pura, sin navegador): bajo umbral → Normal; en/arriba → nivel correcto; varios umbrales → el mayor alcanzado; `nivelManual` definido ignora umbral; peso (umbral en kg).
-- **Camino feliz (una vez):** producto con un nivel con umbral → en `/cobro` subir la cantidad hasta cruzarlo y ver el precio bajar solo → bajarla y ver que regresa → F11 forzar con poca cantidad. ≤3 capturas.
+- **Camino feliz (una vez):** producto con un nivel con umbral → en `/cobro` subir la cantidad hasta cruzarlo y ver el precio bajar solo → bajarla y ver que regresa → forzar con el botón con poca cantidad. ≤3 capturas.
 - **Cierre:** `tsc` / `next build` / `npm run db:test` verdes (sin cambios de DB, pero corre la suite igual).
 
 ## DoD 9B
-- [ ] Campo **cantidad mínima** en el editor de niveles (piezas/kg según producto) + advertencia de umbrales repetidos.
-- [ ] Cobro: **auto por cantidad** (baja solo al cruzar el umbral; sube/baja al cambiar piezas) con el **botón por renglón para forzar/ciclar** incluyendo estado Auto; etiqueta dice el nivel y si fue auto o manual.
-- [ ] Helper `resolverNivel` con prueba unitaria en verde; funciona offline.
-- [ ] Camino feliz verificado; `tsc`/`build`/`db:test` verdes.
-- [ ] Revisado por Jesús en pantalla real.
+- [x] Campo **cantidad mínima** en el editor de niveles (piezas/kg según producto) + advertencia de umbrales repetidos.
+- [x] Cobro: **auto por cantidad** (baja solo al cruzar el umbral; sube/baja al cambiar piezas) con el **botón por renglón para forzar/ciclar** incluyendo estado Auto; etiqueta dice el nivel y si fue auto o manual.
+- [x] Helper `resolverNivel` con prueba unitaria en verde (11 casos, `npm run test:unit`); funciona offline (el `nivel_id` se resuelve antes de encolar).
+- [x] Camino feliz verificado en navegador contra la base real; `tsc`/`build`/`db:test` verdes.
+- [ ] Revisado por Jesús en pantalla real. *(pendiente)*
 
 ## Desglose 9B (historias, en orden)
 1. **Helper `resolverNivel` + prueba unitaria** (aislado, sin UI).
 2. **Catálogo:** campo cantidad mínima + advertencia.
-3. **Cobro:** integrar el helper (modo auto por default), recálculo por cantidad, ciclo de F11 con Auto, etiqueta auto/F11.
+3. **Cobro:** integrar el helper (modo auto por default), recálculo por cantidad, ciclo del botón con Auto, etiqueta auto/manual.
 4. **Verificación offline + camino feliz + cierre.**
 
 ---
@@ -257,8 +257,8 @@ La auto-selección es cliente, así que **funciona offline** (los `niveles` viaj
 3. **Bajar la cantidad bajo el umbral en modo auto:** el precio **regresa** al nivel que corresponda (o Normal); en forzado, se queda. *(9B)*
 4. **Peso + niveles:** `cantidad_minima` en kg, `precio` por kg, redondeo a 3 decimales idéntico. *(9A precio, 9B umbral)*
 5. **Editar un nivel con el producto ya en un carrito abierto:** el carrito usó el snapshot al agregarlo; el RPC recobra del catálogo al cobrar — igual que hoy con `precio`.
-6. **Ciclo de F11 idempotente:** volver a Auto/Normal reproduce la resolución esperada.
-7. **3–4 niveles (caso realista):** el ciclo de F11 y el selector táctil siguen usables; el editor puede sugerir un máximo razonable.
+6. **Ciclo del botón idempotente:** volver a Auto/Normal reproduce la resolución esperada.
+7. **3–4 niveles (caso realista):** el ciclo del botón y el selector táctil siguen usables; el editor puede sugerir un máximo razonable.
 
 ## 7. Nota de arquitectura (por qué este esquema)
 El precio "normal" se queda en `producto.precio` para no migrar datos ni tocar la lógica probada. Los niveles extra en `precio_nivel` (1..N) hacen el modelo **extensible sin re-migrar**: hoy N niveles con umbral opcional; mañana vigencia por fecha, nivel por cliente, o promociones, sin rediseñar. La auto-selección vive en el cliente (WYSIWYG y offline); el servidor solo **cobra el nivel que se le indica recalculando su precio** — el candado del dinero queda tan simple y auditable como hoy. Partir el sprint en 9A/9B concentra el riesgo de dinero en 9A (con toda la migración y las pruebas SQL) y deja 9B como una capa de UX sin base de datos.
