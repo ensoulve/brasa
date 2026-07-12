@@ -120,12 +120,15 @@ export interface Turno {
   diferencia: number | null;          // centavos; solo al cerrar
   totales_forma_pago: Partial<Record<FormaPago, number>> | null; // centavos; ventas por forma, solo al cerrar
   total_abonos: Partial<Record<FormaPago, number>> | null;       // Sprint 7 — abonos por forma en el turno, solo al cerrar
+  total_devoluciones: number | null;                             // Sprint 10A — centavos reembolsados por devoluciones en el turno, solo al cerrar
   created_at: string;
 }
 
 // ---- Inventario (Sprint 5 · E5) ---------------------------------------------
 
-export type TipoMovimientoInventario = "venta" | "entrada" | "merma" | "ajuste";
+// 'devolucion' (Sprint 10A) entra al inventario con cantidad POSITIVA — la
+// contraparte del 'venta' (negativo) cuando la mercancía regresa.
+export type TipoMovimientoInventario = "venta" | "entrada" | "merma" | "ajuste" | "devolucion";
 
 export interface MovimientoInventario {
   id: string;
@@ -234,6 +237,37 @@ export interface SaldoProveedor {
   telefono: string | null;
   activo: boolean;
   saldo: number; // centavos — total en compras con estado 'pendiente'
+}
+
+// ---- Devoluciones / cancelación (Sprint 10A) --------------------------------
+// Evento compensatorio inmutable: la venta/líneas/pagos NUNCA se editan; una
+// devolución es un hecho nuevo que compensa (mismo patrón que reverso_abono).
+// Escritura SOLO por registrar_devolucion() (SECURITY DEFINER) — libro de
+// dinero/inventario.
+
+export interface Devolucion {
+  id: string;
+  tenant_id: string;
+  venta_id: string;
+  turno_id: string | null;   // turno abierto al devolver (el reembolso pega aquí)
+  total: number;             // centavos reembolsados (recalculado en el servidor)
+  motivo: string | null;
+  usuario_id: string | null;
+  idempotencia: string | null;
+  created_at: string;
+}
+
+export interface DevolucionLinea {
+  id: string;
+  devolucion_id: string;
+  tenant_id: string;
+  venta_linea_id: string;
+  producto_id: string | null;
+  nombre: string;
+  precio_unitario: number;   // centavos — copiado de venta_linea (el realmente cobrado)
+  cantidad: number;          // lo devuelto (positivo)
+  importe: number;           // centavos = round(precio_unitario * cantidad)
+  created_at: string;
 }
 
 // Pantalla principal según la familia del tenant (Plataforma_y_Verticales).
