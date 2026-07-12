@@ -1,7 +1,7 @@
 # Sprint 10 — Devoluciones / cancelación + reimprimir ticket ↩️
 
 *Plan de construcción para Claude Code. Planeación: 11 de julio de 2026 (Cowork).*
-**Estado:** 📋 **plan listo, sin construir.** Es el **3º y último paridad-crítico** de la investigación Eleventa (teclado → mayoreo → **devoluciones**). Toca **dinero e inventario**, así que aquí vive el candado — se planea con cuidado antes de codear.
+**Estado:** 📋 **plan cerrado, listo para construir.** Es el **3º y último paridad-crítico** de la investigación Eleventa (teclado → mayoreo → **devoluciones**). Toca **dinero e inventario**, así que aquí vive el candado. Las decisiones de alcance las cerró **Cowork por defecto** (§8) — **reversibles por Jesús** cuando revise. Dividido en **10A** (devoluciones + corte de caja — todo el riesgo de dinero) y **10B** (reimprimir ticket — sin riesgo).
 
 > **Meta del sprint:** desde una pantalla **"Ventas del día"** poder **devolver un artículo** (parcial) o **cancelar una venta** (completa) — la mercancía **vuelve al inventario**, el reembolso **sale del efectivo del turno actual** (para que el corte cuadre), y todo queda como **historial inmutable + evento compensatorio** (mismo patrón que los reversos de abono/compra que ya construimos). Incluye **reimprimir el ticket** de una venta. Fuente: [Investigacion_Eleventa §9.2](../04-investigacion/Investigacion_Eleventa.md).
 
@@ -88,7 +88,7 @@ Cuerpo (SECURITY DEFINER, `set search_path = public`):
 - `movimiento_inventario` ya está revocada (Sprint 5) — la devolución escribe ahí solo vía este RPC.
 - `venta`/`venta_linea` siguen bajo su candado de Sprint 3 (el RPC, `SECURITY DEFINER`, es quien puede tocar `venta.estado`).
 - El reembolso (`total`) se recalcula **siempre** del `precio_unitario` congelado; un `venta_linea_id` de otra venta/tenant, o `cantidad > pendiente`, **truena** (no cae en silencio).
-- **Rol:** decisión de Jesús (§8). Propuesta: cancelar/devolver = **cajero y dueño-admin** (es operación de mostrador), con la restricción fina diferida; candidato a "solo dueño-admin" si se presta a abuso.
+- **Rol (decidido):** cancelar/devolver = **cajero y dueño-admin** (operación de mostrador, como el cobro), con la restricción fina diferida; candidato a "solo dueño-admin" si se presta a abuso.
 
 ---
 
@@ -138,7 +138,7 @@ efectivo_esperado = fondo_inicial
 - Reconstruir el `TicketVenta` desde `venta`+`venta_linea`+`pago` con el **mismo `construirTicket`** que usa el cobro, y reenviarlo por el camino de impresión existente (agente Go en papel / impresión por navegador). Marcar la copia como **"REIMPRESIÓN"** en el encabezado (para no confundir con el original). Sin tocar dinero.
 
 ### 5.4 Offline
-Devoluciones **exigen turno abierto y conexión** (mueven inventario y efectivo con validación de servidor) — a diferencia de la venta, **no** se encolan offline en esta versión (una devolución a ciegas sin poder validar "pendiente" es riesgosa). Si no hay red, la UI lo dice y bloquea. Reimprimir sí funciona offline (usa datos ya cargados). *(Decisión a confirmar, §8.)*
+Devoluciones **exigen turno abierto y conexión** (mueven inventario y efectivo con validación de servidor) — a diferencia de la venta, **no** se encolan offline en esta versión (una devolución a ciegas sin poder validar "pendiente" es riesgosa). Si no hay red, la UI lo dice y bloquea. Reimprimir sí funciona offline (usa datos ya cargados). *(Decidido: exigen conexión.)*
 
 ---
 
@@ -148,7 +148,7 @@ Devoluciones **exigen turno abierto y conexión** (mueven inventario y efectivo 
 2. **Venta ya cancelada:** no se puede devolver otra vez → truena.
 3. **Devolución parcial que completa la venta:** al llegar todas las líneas a pendiente 0, la venta pasa a `'cancelada'` sola.
 4. **Venta de un turno anterior (cerrado):** se puede devolver; el reembolso pega en el **turno actual** (no reabre el corte viejo). Si no hay turno abierto, la UI bloquea.
-5. **Venta a crédito (fiado) no pagada:** devolver debería **reducir el saldo del cliente**, no dar efectivo. ⚠️ **Interacción con Sprint 7** — decisión abierta (§8); propuesta: en esta versión, si la venta fue a crédito, la devolución **abona a la cuenta del cliente** en vez de salir efectivo (o se difiere y solo se permiten devoluciones de ventas pagadas). **No dar efectivo por algo que no se pagó.**
+5. **Venta a crédito (fiado) no pagada — DIFERIDO en la v1:** devolver aplica solo a ventas **pagadas** (efectivo/tarjeta/transferencia → reembolso en efectivo). Si la venta tiene **saldo a crédito pendiente**, la UI **bloquea** la devolución con aviso ("las devoluciones de ventas fiadas se manejan aparte; ajusta el saldo del cliente en su estado de cuenta"). Así 10A no entrelaza el libro de crédito (Sprint 7) con el candado del corte, y evita el caso raro de "dar efectivo por algo que no se pagó". Se aborda en una iteración posterior.
 6. **Venta por peso (granel):** `cantidad` de devolución en **kg** (decimal), redondeo a 3 decimales idéntico a la venta.
 7. **Producto con nivel de mayoreo (9A/9B):** el reembolso usa el `precio_unitario` **congelado** de `venta_linea` (que ya guardó el precio del nivel cobrado), no el catálogo actual.
 8. **Idempotencia:** doble clic / reintento no debe duplicar la devolución (idempotencia por intento, patrón de `registrar_compra`).
@@ -174,14 +174,16 @@ Devoluciones **exigen turno abierto y conexión** (mueven inventario y efectivo 
 
 ---
 
-## 8. Decisiones abiertas para Jesús (antes o durante la construcción)
+## 8. Decisiones tomadas (defaults de Cowork — **reversibles por Jesús**)
 
-1. **Reembolso de ventas a crédito no pagadas (§6.5):** ¿abonar a la cuenta del cliente, o diferir y solo permitir devolver ventas pagadas? *(Recomendación: abonar a la cuenta — no dar efectivo por lo no cobrado.)*
-2. **Rol:** ¿cancelar/devolver lo puede hacer el **cajero**, o **solo dueño-admin**? *(Recomendación: cajero + dueño-admin, como el cobro; es operación de mostrador. Candidato a restringir si se abusa.)*
-3. **¿Ventana de tiempo para devolver?** ¿Solo ventas del día/turno, o cualquier venta histórica? *(Recomendación: cualquiera, pero la lista por defecto muestra el turno; el corte siempre pega en el turno actual.)*
-4. **Motivo obligatorio u opcional** al devolver. *(Recomendación: opcional, texto libre.)*
-5. **Offline (§5.4):** confirmar que las devoluciones **exigen conexión** (no se encolan). *(Recomendación: sí, exigir conexión.)*
-6. **¿Dividir en 10A (devoluciones + corte, todo el riesgo) y 10B (reimprimir, sin riesgo)?** Como el Sprint 9 (9A/9B). *(Recomendación: sí — reimprimir es independiente y sin dinero; se puede cerrar aparte.)*
+Cerradas por defecto para que el plan sea construible sin bloquear a Jesús. Todas son de bajo compromiso: si al revisar prefiere otra, se cambia sin re-arquitectura.
+
+1. **Ventas a crédito no pagadas → DIFERIDO.** La v1 solo devuelve ventas **pagadas** (reembolso en efectivo); una venta con saldo a crédito pendiente se **bloquea** en la UI con aviso. Mantiene 10A enfocado en el candado del corte, sin entrelazar el libro de crédito. *(Cambio fácil después: permitir que la devolución abone a la cuenta del cliente.)*
+2. **Rol → cajero + dueño-admin.** Como el cobro; es operación de mostrador. Candidato a "solo dueño-admin" si se abusa.
+3. **Ventana → cualquier venta histórica.** La lista por defecto muestra el turno abierto; el reembolso siempre pega en el **turno actual**.
+4. **Motivo → opcional** (texto libre).
+5. **Offline → exigen conexión** (no se encolan; una devolución a ciegas sin validar "pendiente" es riesgosa). Reimprimir sí funciona offline.
+6. **Dividir → sí: 10A** (devoluciones + corte, todo el riesgo de dinero) **y 10B** (reimprimir, sin riesgo). Reimprimir se puede cerrar aparte.
 
 ---
 
@@ -198,11 +200,14 @@ Devoluciones **exigen turno abierto y conexión** (mueven inventario y efectivo 
 
 ## 10. Desglose (historias, en orden)
 
+**10A — Devoluciones + corte (todo el riesgo de dinero):**
 1. **Datos + candado (el corazón):** migración (tablas + RPC `registrar_devolucion` + tipo de movimiento) y el **cambio de corte por flujo de efectivo**. Pruebas SQL (aislamiento, negativas, anti-sobre-devolución, precio congelado, y **los 4 casos de corte**).
 2. **Tipos + actions + `/ventas` lista y detalle** (solo lectura primero).
-3. **Devolver parcial + cancelar total** (UI + wiring al RPC) + refresco del resumen de turno.
-4. **Reimprimir ticket** (independiente, sin dinero — candidato a "10B").
-5. **Verificación offline/bloqueo + camino feliz + cierre.**
+3. **Devolver parcial + cancelar total** (UI + wiring al RPC) + refresco del resumen de turno + bloqueo de ventas a crédito (§8.1) y de offline.
+4. **Verificación + camino feliz + cierre** de 10A.
+
+**10B — Reimprimir (sin riesgo, independiente):**
+5. **Reimprimir ticket** (reconstruye el `TicketVenta` guardado, marca "REIMPRESIÓN", por el camino de impresión existente). Se puede construir y cerrar aparte.
 
 ---
 
