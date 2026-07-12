@@ -1,7 +1,7 @@
 # Sprint 9 — Niveles de precio (mayoreo y más) 🛒
 
 *Plan de construcción para Claude Code. Planeación: 7 de julio de 2026 (Cowork).*
-**Estado:** ✅ **9A en `main`** · ✅ **9B construido y verificado en rama `feat/niveles-precio-9b`** (11-jul-2026, auto por cantidad, sin migración) — **pendiente OK de Jesús para mergear**. Detalle en [ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md).
+**Estado:** ✅ **9A y 9B en `main`** (11-jul-2026; 9B = auto por cantidad, sin migración, [PR #32](https://github.com/ensoulve/brasa/pull/32) desplegado). Pendiente: revisión física de Jesús. Detalle en [ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md).
 **Dividido en dos partes** (decisión de Jesús, 7-jul) para desarrollarlo y revisarlo con calma: **9A** (base + niveles + forzar por botón, aquí vive todo el candado del dinero) y **9B** (automático por cantidad, sin migración, puro frontend).
 
 > ✅ **RESUELTO (9-jul → prosa reconciliada 11-jul):** el mecanismo de "forzar nivel" es un **control por renglón (botón/pastilla), NO F11** — Jesús eliminó todas las F-keys ([Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md)); **así se construyó 9A** (operable por Tab+Enter y por toque). Los únicos "F11" que quedan en este documento describen a **Eleventa** (el POS original, que sí usa esa tecla), no a nuestro mecanismo.
