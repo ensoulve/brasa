@@ -91,12 +91,15 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
     .eq("turno_id", turno.id)
     .in("tipo", ["abono", "reverso_abono"]);
 
-  // Devoluciones del turno (Sprint 10A): reembolsos en efectivo que bajan el
-  // esperado. Se atribuyen por devolucion.turno_id (el turno ABIERTO al devolver).
+  // Devoluciones EN EFECTIVO del turno (a_cuenta=false): reembolsos que salieron
+  // del cajón y bajan el esperado. Las notas de crédito (a_cuenta=true, Sprint
+  // 10B) bajan el saldo del cliente, no el efectivo → se excluyen. Espejo del
+  // filtro de cerrar_turno (20260712000002_devolucion_credito.sql).
   const qDevoluciones = supabase
     .from("devolucion")
     .select("total")
-    .eq("turno_id", turno.id);
+    .eq("turno_id", turno.id)
+    .eq("a_cuenta", false);
 
   let qSinTurno = supabase
     .from("venta")

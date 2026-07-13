@@ -7,7 +7,7 @@
 // reembolso como espejo local.
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { AlertTriangle, ArrowLeft, Ban, Check, Search, Undo2, WifiOff } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Ban, CreditCard, Search, Undo2, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
@@ -166,11 +166,16 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales }: 
 
   const puedeOperar = Boolean(turno) && online;
   const totalPendiente = detalle ? detalle.lineas.reduce((s, l) => s + l.pendiente, 0) : 0;
+  // Venta a crédito (Sprint 10B): la devolución NO da efectivo — genera una nota
+  // de crédito que baja el saldo del cliente. Ya NO bloquea (era el diferido de 10A).
+  const esCredito = detalle?.esCredito ?? false;
   const bloqueada = detalle
-    ? detalle.esCredito || detalle.venta.estado === "cancelada" || totalPendiente <= 0
+    ? detalle.venta.estado === "cancelada" || totalPendiente <= 0
     : true;
+  // Aviso "reembolso en efectivo" SOLO para ventas pagadas (no crédito) con
+  // tarjeta/transferencia — en crédito no sale efectivo.
   const pagoNoEfectivo = detalle
-    ? detalle.pagos.some((p) => p.forma === "tarjeta" || p.forma === "transferencia")
+    ? !esCredito && detalle.pagos.some((p) => p.forma === "tarjeta" || p.forma === "transferencia")
     : false;
 
   function armar(accion: "devolver" | "cancelar") {
@@ -243,15 +248,25 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales }: 
           {online && !turno && (
             <p className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
               <AlertTriangle className="size-4 shrink-0" />
-              Abre un turno para poder devolver — el reembolso sale del efectivo del turno actual.
+              Abre un turno para poder registrar la devolución.
             </p>
           )}
-          {detalle.esCredito && (
-            <p className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-              <AlertTriangle className="size-4 shrink-0" />
-              Esta venta es a crédito. Las devoluciones de ventas a crédito llegan en una próxima
-              versión (bajan el saldo del cliente, no dan efectivo).
-            </p>
+          {esCredito && !bloqueada && (
+            <div className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+              <p className="flex items-center gap-2 text-foreground">
+                <CreditCard className="size-4 shrink-0 text-primary" />
+                Venta a crédito: la devolución <strong>se abona a la cuenta del cliente</strong> (baja
+                su saldo), no sale efectivo de la caja.
+              </p>
+              {detalle.cliente && (
+                <p className="mt-1 pl-6">
+                  Cuenta de <strong className="text-foreground">{detalle.cliente.nombre}</strong> · saldo
+                  actual{" "}
+                  <span className="mono tabular-nums text-foreground">{formatPeso(detalle.cliente.saldo)}</span>
+                  {detalle.cliente.saldo < 0 && " (a favor)"}
+                </p>
+              )}
+            </div>
           )}
           {puedeOperar && !bloqueada && pagoNoEfectivo && (
             <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
@@ -317,7 +332,9 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales }: 
 
               {seleccion.reembolso > 0 && (
                 <div className="flex items-baseline justify-between rounded-lg border border-primary/30 bg-primary/5 px-3 py-2">
-                  <span className="text-sm text-muted-foreground">Reembolso a devolver</span>
+                  <span className="text-sm text-muted-foreground">
+                    {esCredito ? "Se abona a la cuenta" : "Reembolso a devolver"}
+                  </span>
                   <span className="font-heading text-lg font-semibold tabular-nums text-primary">
                     {formatPeso(seleccion.reembolso)}
                   </span>
@@ -335,7 +352,11 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales }: 
                       disabled={pending || seleccion.lineas.length === 0}
                       className="h-11 flex-1 text-base"
                     >
-                      {pending ? "Devolviendo…" : `Confirmar devolución · ${formatPeso(seleccion.reembolso)}`}
+                      {pending
+                        ? esCredito ? "Abonando…" : "Devolviendo…"
+                        : esCredito
+                          ? `Confirmar · se abona ${formatPeso(seleccion.reembolso)} a la cuenta`
+                          : `Confirmar devolución · ${formatPeso(seleccion.reembolso)}`}
                     </Button>
                     <Button
                       variant="outline"
@@ -354,7 +375,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales }: 
                     className="h-11 gap-2 text-base"
                   >
                     <Undo2 className="size-4" />
-                    Devolver seleccionadas
+                    {esCredito ? "Devolver a la cuenta" : "Devolver seleccionadas"}
                   </Button>
                 )}
 
@@ -393,12 +414,21 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales }: 
             </>
           )}
 
-          {bloqueada && !detalle.esCredito && (
-            <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-              {detalle.venta.estado === "cancelada"
-                ? "Esta venta ya está cancelada."
-                : "Esta venta ya no tiene nada por devolver."}
-            </p>
+          {bloqueada && (
+            <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              <p>
+                {detalle.venta.estado === "cancelada"
+                  ? "Esta venta ya está cancelada."
+                  : "Esta venta ya no tiene nada por devolver."}
+              </p>
+              {esCredito && detalle.cliente && (
+                <p className="mt-1">
+                  Cuenta de <strong className="text-foreground">{detalle.cliente.nombre}</strong> · saldo{" "}
+                  <span className="mono tabular-nums text-foreground">{formatPeso(detalle.cliente.saldo)}</span>
+                  {detalle.cliente.saldo < 0 && " (a favor)"}
+                </p>
+              )}
+            </div>
           )}
         </section>
       </div>

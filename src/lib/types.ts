@@ -172,10 +172,12 @@ export interface Proveedor {
 }
 
 // 'reverso_abono' deshace un abono equivocado (suma de vuelta, como un cargo).
-export type TipoMovimientoCuenta = "cargo" | "abono" | "reverso_abono";
+// 'nota_credito' (Sprint 10B) = devolución de una venta a crédito: baja el saldo
+// como un abono, pero no es efectivo (no toca el corte).
+export type TipoMovimientoCuenta = "cargo" | "abono" | "reverso_abono" | "nota_credito";
 
 // Libro de cuenta inmutable — el saldo se deriva de estos: cargo (+), abono (−),
-// reverso_abono (+, deshace el abono).
+// reverso_abono (+, deshace el abono), nota_credito (−, devolución a crédito).
 export interface MovimientoCuenta {
   id: string;
   tenant_id: string;
@@ -254,6 +256,7 @@ export interface Devolucion {
   motivo: string | null;
   usuario_id: string | null;
   idempotencia: string | null;
+  a_cuenta: boolean;         // Sprint 10B — true = nota de crédito (baja el saldo, no efectivo); false = reembolso en efectivo
   created_at: string;
 }
 

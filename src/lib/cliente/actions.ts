@@ -13,9 +13,10 @@ import { requireSesion, requireRol } from "@/lib/auth/dal";
 import type { Cliente, FormaPago, MovimientoCuenta, SaldoCliente } from "@/lib/types";
 
 // Saldo derivado del libro: cargo (+), abono (−), reverso_abono (+, deshace el
-// abono). Misma regla que la vista saldo_cliente y que registrar_abono.
+// abono), nota_credito (−, devolución a crédito). Misma regla que la vista
+// saldo_cliente y que registrar_abono.
 function signoMovimiento(tipo: MovimientoCuenta["tipo"]): 1 | -1 {
-  return tipo === "abono" ? -1 : 1;
+  return tipo === "abono" || tipo === "nota_credito" ? -1 : 1;
 }
 
 // ---------------------------------------------------------------------------
