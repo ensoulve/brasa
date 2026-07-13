@@ -16,7 +16,7 @@ const manifiestoOK = `{
 }`
 
 func TestParsearManifiestoOK(t *testing.T) {
-	m, err := ParsearManifiesto([]byte(manifiestoOK))
+	m, err := ParsearManifiesto([]byte(manifiestoOK), false)
 	if err != nil {
 		t.Fatalf("manifiesto válido debió parsear, error: %v", err)
 	}
@@ -46,9 +46,21 @@ func TestManifiestoRechazaInvalidos(t *testing.T) {
 		"min_sop negativo": `{"version":3,"min_soportado":-1,"binarios":{"amd64":{"url":"https://x/y","sha256":"` + strings.Repeat("0", 64) + `"}}}`,
 	}
 	for nombre, js := range casos {
-		if _, err := ParsearManifiesto([]byte(js)); err == nil {
+		if _, err := ParsearManifiesto([]byte(js), false); err == nil {
 			t.Errorf("caso %q: debió rechazar el manifiesto, no lo hizo", nombre)
 		}
+	}
+}
+
+// La URL http se rechaza en producción (inseguro=false) pero se acepta en modo
+// de prueba (inseguro=true) — la firma sigue siendo la barrera real.
+func TestManifiestoHttpSoloEnInseguro(t *testing.T) {
+	js := `{"version":3,"binarios":{"amd64":{"url":"http://127.0.0.1:8099/a.exe","sha256":"` + strings.Repeat("0", 64) + `"}}}`
+	if _, err := ParsearManifiesto([]byte(js), false); err == nil {
+		t.Error("una URL http debió rechazarse en producción (inseguro=false)")
+	}
+	if _, err := ParsearManifiesto([]byte(js), true); err != nil {
+		t.Errorf("una URL http debió aceptarse en modo inseguro, error: %v", err)
 	}
 }
 

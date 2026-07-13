@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/windows/svc"
@@ -62,13 +64,23 @@ func (m *servicioAgente) Execute(args []string, r <-chan svc.ChangeRequest, chan
 	logInfo("ENSOULVE Agente escuchando en 127.0.0.1:%d (transporte %s, config %s)",
 		arr.Config.Puerto, arr.Config.Transporte, arr.RutaConfig)
 
-	// Auto-actualización (Sprint 11B): al aplicar una versión nueva, cierra
-	// `reiniciar` una sola vez; el bucle de abajo detiene el servicio con fallo
-	// para que el SCM lo relance con el binario nuevo.
+	// Auto-actualización (Sprint 11B): al aplicar una versión nueva, lanza un
+	// HELPER desprendido que relanza el servicio tras un respiro, y cierra
+	// `reiniciar` para que el bucle de abajo detenga el servicio LIMPIAMENTE.
+	// Por qué helper y no SCM recovery: verificado en VM que el SCM NO trata la
+	// parada del servicio como fallo (no genera el evento 7031) cuando el propio
+	// servicio reporta STOPPED, así que la acción "Restart" nunca dispara —
+	// sin importar el código de salida. El helper es determinista (plan §4.3
+	// opción 2). El recovery del SCM se mantiene como red para CRASHES reales.
 	reiniciar := make(chan struct{})
 	var unaVez sync.Once
 	cancelUpd := agente.IniciarActualizador(
-		func() { unaVez.Do(func() { close(reiniciar) }) },
+		func() {
+			unaVez.Do(func() {
+				lanzarReinicioServicio(logInfo)
+				close(reiniciar)
+			})
+		},
 		logInfo,
 	)
 	defer cancelUpd()
@@ -105,13 +117,26 @@ loop:
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = arr.Servidor.Shutdown(ctx)
+	_ = porUpdate // el reinicio lo hace el helper (lanzarReinicioServicio); paramos limpio
 	changes <- svc.Status{State: svc.Stopped}
-	if porUpdate {
-		// errno≠0 => el SCM lo trata como fallo y aplica la acción de recovery
-		// (Restart), relanzando el binario nuevo. Ver instalarServicio().
-		return false, 1
-	}
 	return false, 0
+}
+
+// lanzarReinicioServicio lanza un proceso DESPRENDIDO que, tras un respiro (para
+// dar tiempo a que el servicio termine de detenerse), lo relanza con `sc start`.
+// Es el mecanismo determinista de reinicio tras auto-actualizar; no depende del
+// recovery del SCM (que no dispara ante una parada limpia — verificado en VM).
+// El servicio corre como LocalSystem, así que el helper hereda privilegios para
+// `sc start`. DETACHED_PROCESS hace que el helper sobreviva a que el proceso del
+// servicio termine.
+func lanzarReinicioServicio(logf func(string, ...interface{})) {
+	cmd := exec.Command("cmd", "/c", "ping -n 8 127.0.0.1 >nul & sc start "+nombreServicio)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x00000008}
+	if err := cmd.Start(); err != nil {
+		logf("actualizador: no se pudo lanzar el reinicio del servicio: %v", err)
+		return
+	}
+	logf("actualizador: reinicio del servicio programado (sc start %s tras un respiro)", nombreServicio)
 }
 
 func correrComoServicio() error {

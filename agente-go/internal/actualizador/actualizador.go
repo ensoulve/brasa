@@ -60,7 +60,7 @@ func ObtenerManifiesto(cfg Config) (Manifiesto, error) {
 	if err != nil {
 		return Manifiesto{}, fmt.Errorf("actualizador: no se pudo bajar el manifiesto: %w", err)
 	}
-	return ParsearManifiesto(datos)
+	return ParsearManifiesto(datos, cfg.PermitirInseguro)
 }
 
 // DescargarBinario baja el .exe de una arquitectura y lo VERIFICA (host + sha256

@@ -48,21 +48,24 @@ type Manifiesto struct {
 	Binarios map[string]BinarioManifiesto `json:"binarios"`
 }
 
-// ParsearManifiesto decodifica y VALIDA el JSON del manifiesto. Rechaza campos
-// desconocidos no; sí valida coherencia (versión, binarios, formato de sha256).
-func ParsearManifiesto(datos []byte) (Manifiesto, error) {
+// ParsearManifiesto decodifica y VALIDA el JSON del manifiesto. `permitirInseguro`
+// solo lo relaja el transporte (acepta http además de https en las URLs) para
+// pruebas de VM contra un servidor local; producción lo deja en false.
+func ParsearManifiesto(datos []byte, permitirInseguro bool) (Manifiesto, error) {
 	var m Manifiesto
 	if err := json.Unmarshal(datos, &m); err != nil {
 		return Manifiesto{}, fmt.Errorf("manifiesto: JSON inválido: %w", err)
 	}
-	if err := m.Validar(); err != nil {
+	if err := m.Validar(permitirInseguro); err != nil {
 		return Manifiesto{}, err
 	}
 	return m, nil
 }
 
-// Validar comprueba que el manifiesto tenga sentido antes de confiar en él.
-func (m Manifiesto) Validar() error {
+// Validar comprueba que el manifiesto tenga sentido antes de confiar en él. En
+// producción exige https en toda URL; con permitirInseguro=true (solo pruebas)
+// acepta también http — la firma se sigue exigiendo, así que no abre un hueco real.
+func (m Manifiesto) Validar(permitirInseguro bool) error {
 	if m.Version <= 0 {
 		return fmt.Errorf("manifiesto: version debe ser > 0, es %d", m.Version)
 	}
@@ -73,7 +76,7 @@ func (m Manifiesto) Validar() error {
 		return fmt.Errorf("manifiesto: no trae ningún binario")
 	}
 	for arch, b := range m.Binarios {
-		if !strings.HasPrefix(b.URL, "https://") {
+		if !urlAceptada(b.URL, permitirInseguro) {
 			return fmt.Errorf("manifiesto: binario %q: la URL debe ser https, es %q", arch, b.URL)
 		}
 		if err := validarHexSHA256(b.SHA256); err != nil {
@@ -81,6 +84,14 @@ func (m Manifiesto) Validar() error {
 		}
 	}
 	return nil
+}
+
+// urlAceptada: https siempre; http solo en modo inseguro (pruebas de VM).
+func urlAceptada(u string, permitirInseguro bool) bool {
+	if strings.HasPrefix(u, "https://") {
+		return true
+	}
+	return permitirInseguro && strings.HasPrefix(u, "http://")
 }
 
 // BinarioPara devuelve el binario de una arquitectura ("amd64"/"386"), o false
