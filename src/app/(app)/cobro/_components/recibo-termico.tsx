@@ -96,6 +96,11 @@ export function ReciboTermico({ ticket }: Props) {
             {/* TODO: domicilio/RFC/teléfono configurables por tenant — no
                 inventar datos fiscales; se omite hasta que existan. */}
 
+            {/* Reimpresión (Sprint 10C): copia desde /ventas, no el original. */}
+            {ticket.reimpresion && (
+              <div style={{ textAlign: "center", fontWeight: 700 }}>REIMPRESIÓN</div>
+            )}
+
             <Divisoria />
 
             <Fila izq={`Folio: ${ticket.folio}`} der={formatHora(ticket.fecha)} />

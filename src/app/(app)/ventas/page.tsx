@@ -28,7 +28,12 @@ export default async function VentasPage() {
         <h1 className="font-heading text-2xl font-semibold tracking-tight">Ventas del día</h1>
       </div>
 
-      <VentasClient turnoInicial={turno} resumenInicial={resumen} ventasIniciales={ventas} />
+      <VentasClient
+        turnoInicial={turno}
+        resumenInicial={resumen}
+        ventasIniciales={ventas}
+        negocio={sesion.tenant.nombre}
+      />
     </div>
   );
 }

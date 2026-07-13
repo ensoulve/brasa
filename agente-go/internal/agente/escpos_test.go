@@ -174,6 +174,38 @@ func TestNivelNormalNoEnsucia(t *testing.T) {
 	}
 }
 
+// ---- Reimpresión (Sprint 10C) ----
+
+// Un ticket marcado Reimpresion imprime "REIMPRESIÓN" en el encabezado; una
+// venta normal (Reimpresion false, el caso de todo ticket recién cobrado) NO,
+// así el golden no cambia. Se arma a mano para no depender de un fixture nuevo.
+func TestReimpresionImprimeEtiqueta(t *testing.T) {
+	tk := TicketVenta{
+		Area:        AreaTicket,
+		Negocio:     "TIENDA",
+		Folio:       "C1-000047",
+		Fecha:       "2026-07-12T18:30:00.000Z",
+		Lineas:      []LineaTicket{{Nombre: "Pan", Cantidad: 1, PrecioUnitario: 1500, Importe: 1500}},
+		Subtotal:    1500,
+		Total:       1500,
+		Pagos:       []PagoTicket{{Forma: FormaEfectivo, Monto: 1500, Recibido: ptrInt64(1500), Cambio: ptrInt64(0)}},
+		Reimpresion: true,
+	}
+	b := renderTicket(tk, zonaFija(), 80)
+	if !bytes.Contains(b, codificarCP1252("REIMPRESIÓN")) {
+		t.Error("una reimpresión debe marcar el encabezado con REIMPRESIÓN")
+	}
+}
+
+// Una venta normal (Reimpresion ausente = false) no debe llevar la marca — el
+// ticket recién cobrado sale idéntico al golden.
+func TestVentaNormalSinMarcadorReimpresion(t *testing.T) {
+	b := RenderizarTicket(mustTicket(t, jsonEfectivo), 80)
+	if bytes.Contains(b, codificarCP1252("REIMPRESIÓN")) {
+		t.Error("una venta normal no debe imprimir el marcador de reimpresión")
+	}
+}
+
 func ptrInt64(v int64) *int64 { return &v }
 
 // ---- Ancho de papel configurable (58 / 80mm) ----

@@ -153,6 +153,16 @@ func renderTicket(t TicketVenta, loc *time.Location, anchoPapelMM int) []byte {
 	b.raw(txtBoldOn)
 	b.println(t.Negocio)
 	b.raw(txtBoldOff)
+
+	// Reimpresión (Sprint 10C): bloque OPCIONAL. Si t.Reimpresion es false (toda
+	// venta recién cobrada), NO se emite ni un byte aquí → el ESC-POS queda
+	// idéntico al golden. Al reimprimir una copia desde /ventas se marca centrado
+	// y en negrita "REIMPRESIÓN", para no confundir la copia con el original.
+	if t.Reimpresion {
+		b.raw(txtBoldOn)
+		b.println("REIMPRESIÓN")
+		b.raw(txtBoldOff)
+	}
 	b.drawLine()
 
 	// --- Folio / fecha / cajero ---
