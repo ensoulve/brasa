@@ -72,7 +72,8 @@ El agente puede tener **varias impresoras configuradas** (cocina, barra, parrill
 
 ## 5. Distribución
 - **Instalador de Windows** (p. ej. Inno Setup) que instala el agente, lo registra como **servicio de auto-arranque** y abre el puerto loopback. Es un paso del **onboarding** (parte del alta del cliente, [Arquitectura_Tecnica.md](Arquitectura_Tecnica.md) §5).
-- **Auto-actualización** después: el agente consulta un endpoint de versión y se actualiza solo.
+- **Auto-actualización:** el agente consulta un endpoint de versión y se actualiza solo. **Diseño y construcción en [Sprint 11](../06-entrega/Sprint_11_Agente_Sin_Friccion.md)** (manifiesto + `minio/selfupdate` con `sha256`/rollback + reinicio del servicio), junto con el **agente tonto** (el render del ticket se mueve a la app para que un cambio de layout no obligue a reinstalar el `.exe`).
+- **🔖 PENDIENTE AGENDADO — firma de código del `.exe` (antes de vender a terceros).** Decisión de Jesús (12-jul-2026): **se difiere** el certificado de code-signing comercial — no hay presupuesto y **no hace falta para el piloto** (la única instalación manual se pasa con un clic de "ejecutar de todas formas" en una PC propia; las auto-actualizaciones no disparan SmartScreen porque el agente escribe el `.exe` sin pasar por el navegador → sin Mark-of-the-Web). **Hacerlo cuando el agente se instale en PCs de clientes terceros** (donde nadie de ENSOULVE estará para autorizar el aviso). Opción recomendada por costo/facilidad: **Azure Trusted Signing** (~$120 USD/año, en la nube sin token físico, confianza SmartScreen instantánea) — verificar elegibilidad entonces (requisito de antigüedad de la organización / preview para individuos). No existe certificado gratis para software cerrado (los gratis son solo open-source). Sustento e investigación: [Sprint_11 §7 y §11](../06-entrega/Sprint_11_Agente_Sin_Friccion.md).
 - macOS/Linux: más adelante, mismo código Node.
 
 ---
