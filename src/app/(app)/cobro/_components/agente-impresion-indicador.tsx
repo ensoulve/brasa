@@ -6,15 +6,17 @@
 // re-comprobar la conexión. Ver docs/03-tecnico/Arquitectura_de_Impresion.md §5.
 
 import { useState } from "react";
-import { Printer, X, RotateCw } from "lucide-react";
+import { Printer, X, RotateCw, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface Props {
   conectado: boolean | null;
+  /** Agente conectado pero más viejo que el camino tonto (v>=2) — Sprint 11A. */
+  necesitaActualizar?: boolean;
   onProbar: () => void;
 }
 
-export function AgenteImpresionIndicador({ conectado, onProbar }: Props) {
+export function AgenteImpresionIndicador({ conectado, necesitaActualizar = false, onProbar }: Props) {
   const [abierto, setAbierto] = useState(false);
 
   return (
@@ -24,18 +26,22 @@ export function AgenteImpresionIndicador({ conectado, onProbar }: Props) {
         onClick={() => setAbierto((v) => !v)}
         className={cn(
           "mono flex h-11 items-center gap-1.5 rounded-full border px-3 text-[11px] transition-colors",
-          conectado === true
-            ? "border-success/40 bg-success/10 text-success"
-            : "border-border text-muted-foreground hover:bg-accent",
+          necesitaActualizar
+            ? "border-warning/40 bg-warning/10 text-warning"
+            : conectado === true
+              ? "border-success/40 bg-success/10 text-success"
+              : "border-border text-muted-foreground hover:bg-accent",
         )}
         title="Estado de impresión"
       >
-        <Printer className="size-3.5" />
-        {conectado === true
-          ? "Agente conectado"
-          : conectado === false
-            ? "Impresión por navegador"
-            : "Comprobando…"}
+        {necesitaActualizar ? <TriangleAlert className="size-3.5" /> : <Printer className="size-3.5" />}
+        {necesitaActualizar
+          ? "Actualiza el agente"
+          : conectado === true
+            ? "Agente conectado"
+            : conectado === false
+              ? "Impresión por navegador"
+              : "Comprobando…"}
       </button>
 
       {abierto && (
@@ -55,18 +61,20 @@ export function AgenteImpresionIndicador({ conectado, onProbar }: Props) {
           <p
             className={cn(
               "mono mb-2 text-[11px]",
-              conectado === true
-                ? "text-success"
-                : conectado === false
-                  ? "text-muted-foreground"
+              necesitaActualizar
+                ? "text-warning"
+                : conectado === true
+                  ? "text-success"
                   : "text-muted-foreground",
             )}
           >
-            {conectado === true
-              ? "Conectado — imprime silencioso (con corte y cajón)."
-              : conectado === false
-                ? "Sin agente — imprime por el navegador."
-                : "Comprobando…"}
+            {necesitaActualizar
+              ? "Conectado, pero es una versión vieja — imprime igual. Se actualizará solo; si tarda, reinstálalo desde Configuración."
+              : conectado === true
+                ? "Conectado — imprime silencioso (con corte y cajón)."
+                : conectado === false
+                  ? "Sin agente — imprime por el navegador."
+                  : "Comprobando…"}
           </p>
 
           <p className="mb-2 text-[11px] text-muted-foreground">

@@ -1,3 +1,13 @@
+// ⚠️ CONGELADO desde Sprint 11A (agente tonto). El render canónico del ticket
+// AHORA vive en la app: src/lib/impresion/escpos.ts (se despliega con git push,
+// sin reinstalar el .exe). Este archivo se conserva SOLO para /imprimir (JSON,
+// camino legado de agentes v1 en transición); una vez que toda instalación sea
+// v>=2 se puede borrar junto con /imprimir y validar.go. NO agregar aquí
+// cambios de layout del ticket (etiquetas, sellos, bloques nuevos) — van SOLO
+// en escpos.ts. La prueba de paridad (escpos.test.ts) confirma que la app
+// produce bytes idénticos a lo que este archivo producía. Ver AGENTS.md y
+// docs/06-entrega/Sprint_11_Agente_Sin_Friccion.md.
+//
 // Renderiza un TicketVenta a bytes ESC-POS. Réplica 1:1 de agente/src/escpos.ts,
 // que usa node-thermal-printer (tipo EPSON, code page WPC1252). La secuencia de
 // bytes se verificó IDÉNTICA a la salida real de node-thermal-printer (ver el hex
