@@ -152,22 +152,26 @@
 - **9A — Niveles + mayoreo manual (botón por renglón):** ✅ **hecho y en `main`** (11-jul, `feat/niveles-precio-9a`) — migración `20260709000001_niveles_precio.sql` (`precio_nivel` + `venta_linea.nivel_precio`), `crear_venta` por `nivel_id`, 8 pruebas SQL del dinero, editor de niveles en catálogo, botón de nivel por renglón en cobro, ticket (pantalla + papel Go), offline. Verificado en navegador (folio C1-000043 al nivel Mayoreo). **Aquí vivía todo el riesgo de dinero; el candado quedó intacto.** Supera a Eleventa (multi-nivel). *Pendiente: revisión física de Jesús + reinstalar el agente Go para el nivel en papel.*
 - **9B — Automático por cantidad:** ✅ **hecho y en `main`** (11-jul, `feat/niveles-precio-9b`, [PR #32](https://github.com/ensoulve/brasa/pull/32)) — **sin migración** (la columna `cantidad_minima` ya nace en 9A): puro frontend. El dueño pone una **cantidad-umbral** por nivel (piezas/kg) y el precio **baja solo** al cruzarla; el botón por renglón cicla **Auto → niveles → Normal → Auto** para forzar a mano (ignora el umbral), con etiqueta `auto`/`manual`. Helper puro `resolverNivel` con **11 pruebas unitarias** (`npm run test:unit`, `node --test` nativo). Candado del dinero intacto (el cobro manda un `nivel_id` que 9A ya sabe cobrar). Verificado en navegador contra la base real. *Pendiente: revisión física de Jesús.*
 
-## Sprint 10 — Devoluciones / cancelación + reimprimir ticket ("Ventas del día")  → ✅ **10A mergeado a `main` ([PR #34](https://github.com/ensoulve/brasa/pull/34)) y desplegado**; 10B/10C sin construir
+## Sprint 10 — Devoluciones / cancelación + reimprimir ticket ("Ventas del día")  → ✅ **10A + 10B en `main`** ([PR #34](https://github.com/ensoulve/brasa/pull/34)/[#35](https://github.com/ensoulve/brasa/pull/35)); **10C en PR** ([#36](https://github.com/ensoulve/brasa/pull/36), sin mergear)
 **Plan detallado: [Sprint_10_Devoluciones.md](Sprint_10_Devoluciones.md)** (11-jul-2026).
 Pantalla `/ventas` → **devolver artículo** (parcial) o **cancelar venta** (completa), regresando al inventario y reflejándose en el corte del **turno actual** (patrón de reversa como abono/compra: venta inmutable + `devolucion`/`devolucion_linea` + `registrar_devolucion()` `SECURITY DEFINER`). Incluye **reimprimir ticket**. **Punto delicado (resuelto en el plan):** el reembolso es una **salida de efectivo** del turno → el corte pasa a **flujo de efectivo físico** (entró − salió), no "filtra canceladas". Plan **cerrado y revisado con investigación web de la doc oficial de Eleventa** (11-jul; decisiones de alcance por defecto de Cowork, reversibles por Jesús); dividido en **10A** (devoluciones de ventas pagadas + corte), **10B** (devoluciones de ventas a **crédito** → reduce el saldo del cliente, la investigación corrigió que Eleventa sí lo soporta) y **10C** (reimprimir). Listo para construir.
 
-## Sprint 11 — Ventas pendientes / varios tickets (paridad Eleventa)  → 📝 título (moldear al llegar)
+## Sprint 11 — Agente de impresión sin fricción (agente tonto + auto-actualización)  → 📋 **PLAN CERRADO** (12-jul-2026)
+**Plan detallado: [Sprint_11_Agente_Sin_Friccion.md](Sprint_11_Agente_Sin_Friccion.md).**
+**Por qué se coló aquí (decisión de Jesús, 12-jul):** cada cambio de cómo se ve el ticket (mayoreo 9A/9B, "A CRÉDITO" 7, "REIMPRESIÓN" 10C) obliga a **recompilar y reinstalar el `.exe` del agente** — deuda de arquitectura que ya nos mordió 3 veces. Se sube a Sprint 11 y **los demás se recorren**. Dos piezas: **11A — agente tonto** (el render del ticket se mueve a la app y se verifica byte-idéntico contra el golden Go; el agente gana `/imprimir-crudo` y solo empuja bytes → un cambio de ticket **ya nunca toca el agente**) y **11B — auto-actualización** (manifiesto de versión + `minio/selfupdate` con `sha256`/rollback + reinicio del servicio). **No toca dinero ni inventario.** **Timing clave:** el agente aún NO está instalado en la tienda, así que hacerlo **antes del arranque** = la tienda nace con la versión buena y **nunca distribuimos el agente gordo**. Cumple la promesa de auto-update que la [Arquitectura de Impresión §5](../03-tecnico/Arquitectura_de_Impresion.md) ya hacía sin construir.
+
+## Sprint 12 — Ventas pendientes / varios tickets (paridad Eleventa)  → 📝 título (moldear al llegar)
 Dejar una venta **en espera** para atender a otro cliente y regresar — Eleventa maneja varios tickets a la vez (pestañas "Ticket 13 / 15", tecla F6). **Gap real que destapó la foto de la tienda.** Toca la UI de cobro (varios carritos en memoria) sin cambiar el candado del dinero: la venta solo se materializa al cobrar. Detalle al llegar.
 
-## Sprint 12 — Movimientos de efectivo: entradas / salidas de caja (paridad Eleventa)  → 📝 título (moldear al llegar)
-Meter/sacar dinero del cajón fuera de las ventas (F7 entradas / F8 salidas), con motivo, reflejado en el **corte**. **Gap real de la foto.** Toca dinero/corte → RPC con candado + prueba SQL (mismo patrón que el resto del dinero). Detalle al llegar.
+## Sprint 13 — Movimientos de efectivo: entradas / salidas de caja (paridad Eleventa)  → 📝 título (moldear al llegar)
+Meter/sacar dinero del cajón fuera de las ventas (F7 entradas / F8 salidas), con motivo, reflejado en el **corte**. **Gap real de la foto.** Toca dinero/corte → RPC con candado + prueba SQL (mismo patrón que el resto del dinero). Detalle al llegar. *(La [Arquitectura de Impresión §4](../03-tecnico/Arquitectura_de_Impresion.md) y el corte del Sprint 10 §4 ya dejaron la puerta abierta a sumar estos movimientos al `efectivo_esperado`.)*
 
-## Sprint 13 — Producto común ("Varios") + Verificador de precios (paridad Eleventa)  → 📝 título (moldear al llegar)
+## Sprint 14 — Producto común ("Varios") + Verificador de precios (paridad Eleventa)  → 📝 título (moldear al llegar)
 Dos funciones de mostrador de la foto: **producto común** (vender algo sin registrar, tecleando el precio al vuelo — INS/CTRL+P en Eleventa) y **verificador de precios** (consultar un precio sin agregarlo a la venta — F9). Ambas acotadas. Detalle al llegar.
 
 ---
 
-## Sprint 14 — Rediseño: pulido visual + acento claymorphism (deleite)  → 📝 título (moldear al llegar)
+## Sprint 15 — Rediseño: pulido visual + acento claymorphism (deleite)  → 📝 título (moldear al llegar)
 > 🎯 **Objetivo visual CONGELADO** (aprobado por Jesús 7-jul): reproducir **tal cual** [Rediseno_Claymorphism_Referencia.html](../02-producto/Rediseno_Claymorphism_Referencia.html) (ábrelo en el navegador). Receta exacta (colores, sombras, radios): [Rediseno_Claymorphism_Spec.md](../02-producto/Rediseno_Claymorphism_Spec.md). No interpretar — reproducir.
 
 Después de la paridad (que se sienta como Eleventa) y **antes del arranque**: que se vea **moderno y bonito** sin romper el anti-look-IA. Idea original de Jesús; lo respalda la [decisión de diseño §1.1](../02-producto/Anti_Look_IA.md) (investigación imparcial del 7-jul). Dos frentes:
@@ -177,7 +181,7 @@ Depende de: cerrar antes la regla §1.1 (quitarle el "borrador" con tu OK). Deta
 
 ---
 
-## Sprint 15 — Catálogo real + Observabilidad (cierra E1 y E7)  → 📝 título (re-secuenciado tras paridad + rediseño)
+## Sprint 16 — Catálogo real + Observabilidad (cierra E1 y E7)  → 📝 título (re-secuenciado tras paridad + rediseño)
 Ya no es lo primero: para que el papá opere necesita **sentirlo como Eleventa** (paridad) antes que **cargarle sus 1000+ productos**. Contenido (a detallar al llegar):
 - **Importador del catálogo real de Eleventa** (`scripts/import-eleventa.mjs`): upsert idempotente por `codigo_barras`, dry-run + `--apply`, reporte; maneja productos a granel y carga costos (habilita la ganancia real en `/reportes`). *Depende del export que saque Jesús en la tienda.*
 - **Observabilidad** (cierra los 2 pendientes del Sprint 7): health-check + alerta a Jesús si se cae; captura de errores (Sentry); telemetría mínima (tiempo de cobro, ventas offline sincronizadas).

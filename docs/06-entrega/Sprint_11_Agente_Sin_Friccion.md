@@ -1,0 +1,185 @@
+# Sprint 11 — Agente de impresión sin fricción (agente tonto + auto-actualización) 🖨️♻️
+
+*Plan de construcción para Claude Code. Planeación: 12 de julio de 2026 (Cowork).*
+**Estado:** 📋 **plan cerrado, listo para construir.** Nace de un problema real que nos mordió tres veces (mayoreo 9A/9B, "A CRÉDITO" del 7, "REIMPRESIÓN" del 10C): **cada cambio de cómo se ve el ticket obliga a recompilar y reinstalar el `.exe` del agente.** Es deuda de arquitectura, no de disciplina. Decisión de Jesús (12-jul): **resolverlo de una vez por todas**, subiéndolo a **Sprint 11** y recorriendo los demás (Ventas pendientes → 12, Entradas/salidas → 13, Producto común → 14, Rediseño → 15, Catálogo real → 16). Toca **solo impresión** — no roza dinero ni inventario, así que aquí NO vive el candado.
+
+> **Meta del sprint:** que **un cambio de layout del ticket nunca más toque el agente** (se despliega con la web, fricción cero), y que **el agente se actualice solo** cuando de verdad haya que cambiarlo. Dos piezas: **11A — agente tonto** (el render del ticket se mueve a la app; el agente solo empuja bytes a la impresora) y **11B — auto-actualización** (el agente consulta un manifiesto de versión y se reemplaza solo). Cierra la promesa que la [Arquitectura de Impresión §5](../03-tecnico/Arquitectura_de_Impresion.md) ya hacía ("auto-actualización después: el agente consulta un endpoint de versión y se actualiza solo") y que nunca se construyó.
+
+---
+
+## 0. Por qué ahora (y por qué duele)
+
+### 0.1 El diagnóstico exacto
+El agente Go es un binario **instalado** en la PC del mostrador, y **la lógica de cómo se ve el ticket vive DENTRO del binario** (`agente-go/internal/agente/escpos.go`). Entonces cada vez que la app cambia el ticket —una etiqueta de mayoreo, un bloque "A CRÉDITO", el sello "REIMPRESIÓN"— hay que **recompilar el `.exe` y reinstalarlo en la tienda**. Peor: el render está **duplicado** (una vez en Go para papel, otra en HTML para el fallback de navegador), así que tocamos dos lados por cada cambio. La causa raíz es **dónde vive la lógica**, no que falte disciplina ni un updater.
+
+Contraste con "muchos sistemas": los POS en la nube bien hechos mantienen el componente local como un **puente tonto** (recibe algo casi inmutable y lo empuja al hardware) y ponen toda la lógica que cambia seguido en la **capa que se auto-actualiza** (la web / la app). Nosotros hicimos lo contrario sin querer.
+
+### 0.2 La ventana de oportunidad (por esto es urgente)
+**El agente todavía NO está instalado físicamente en la tienda** — el piloto no ha arrancado (ver [Backlog §Hito: arranque en sitio](Backlog_Piloto_Comercio.md)). Eso significa que si construimos el Sprint 11 **antes** del arranque, la tienda recibe **desde el día uno** el agente tonto + auto-actualizable, y **nunca distribuimos el agente gordo**. No hay "una última reinstalación manual" que cargar: la primera instalación real ya es la buena. Hacerlo después del arranque cuesta una visita/reinstalación en sitio. **Por eso va ahora, antes del arranque.**
+
+---
+
+## 1. Qué construye
+
+1. **11A — Agente tonto (el arreglo de raíz):** el ESC-POS se **renderiza en la app** (módulo TypeScript, portado del agente Node viejo y **verificado byte-idéntico** contra el golden Go actual) y se manda al agente como **bytes crudos**. El agente gana un endpoint `POST /imprimir-crudo` que **solo empuja los bytes** a la impresora (red/USB) — sin render, sin conocer el formato del ticket. **Resultado: un cambio de layout de ticket ya nunca toca el agente.**
+2. **11B — Auto-actualización:** el agente consulta un **manifiesto de versión** en una URL estable; si hay una versión nueva, **descarga, verifica y se reemplaza solo** (con reinicio del servicio y rollback si falla). Más el **pipeline de distribución** (publicar `.exe` + manifiesto al soltar una versión). Así la migración al agente tonto —y cualquier cambio futuro raro del transporte— llega **sin que nadie reinstale nada**.
+3. **Red de seguridad (parte de 11A):** la app lee la **versión** del agente por `/salud`; si es más vieja de la que necesita, **degrada con gracia** (usa el camino viejo o el fallback de navegador) y muestra un aviso discreto *"actualiza el agente de impresión"* — nada se rompe en silencio aunque el auto-update falle.
+
+---
+
+## 2. Principio de diseño: separar "qué imprime" de "cómo llega al hardware"
+
+| Capa | Qué es | ¿Cambia seguido? | Dónde debe vivir |
+|---|---|---|---|
+| **Qué imprime** (layout del ticket: líneas, totales, etiquetas, sellos) | Lógica de negocio/presentación | **Sí** (cada sprint de features toca el ticket) | **En la app** (se auto-despliega en cada push) |
+| **Cómo llega al hardware** (USB por spooler RAW / TCP:9100, cajón, corte, autodetección) | Puente nativo al SO/impresora | **Casi nunca** | **En el agente** (binario instalado) |
+
+Hoy tenemos la primera capa metida en el binario. El Sprint 11 la saca de ahí. El agente se queda **solo** con la segunda —que es justo la que **no cambia**— y por eso deja de necesitar reinstalaciones.
+
+> **Nota:** el fallback por navegador (`recibo-termico.tsx`, HTML + `window.print()`) **se queda como está** — imprime DOM, no ESC-POS, y vive en la app (ya se auto-despliega). Seguirán existiendo dos renderizadores del ticket (ESC-POS para el agente + HTML para el navegador) porque son medios distintos; la duplicación es inherente. **La victoria no es "un solo render", es "cero reinstalaciones"**: ambos renders viven en la app y se despliegan con `git push`.
+
+---
+
+## 3. 11A — Agente tonto (render en la app)
+
+### 3.1 Nuevo endpoint del agente: `POST /imprimir-crudo`
+- **Body:** los bytes ESC-POS ya listos (`Content-Type: application/octet-stream`). **Exige token** y respeta el mismo candado CORS/Origin/loopback que `/imprimir` (ver `servidor.go`). Tope de cuerpo igual (256 KiB).
+- **Qué hace:** `s.imp.Enviar(bytes, cfg)` y ya. **No parsea, no valida semántica, no renderiza.** El transporte (red/USB) y el ancho de papel salen de la config de la instalación, igual que hoy.
+- **Por qué es seguro sin validar el ticket:** el agente escucha **solo en loopback**, con **token** y **Origin permitido** — lo llama únicamente nuestra app, que es la fuente de verdad. La validación estructural (`validar.go`) tenía sentido cuando el agente interpretaba el ticket; con bytes crudos, el agente es un puente y el que arma el ticket correcto es la app. Se conserva el tope de tamaño y el candado de autorización.
+
+### 3.2 Render ESC-POS en la app (TypeScript)
+- Nuevo módulo **`src/lib/impresion/escpos.ts`**: arma los bytes ESC-POS a partir del `TicketVenta` (mismo tipo de `src/lib/impresion/ticket.ts`) — encabezado, líneas (con etiqueta de nivel 9A, sello "REIMPRESIÓN" 10C, bloque "A CRÉDITO" 7), totales, pagos, **pulso de cajón** (`abrirCajon`), corte, y **codificación CP1252** + **ancho 58/80** por instalación.
+- **No se inventa:** se **porta** del renderizador que YA existe en el agente Node de referencia (`agente/src/escpos.ts`) — misma lógica que Go replicó 1:1. La app ya conoce el ancho de papel (`leerConfigAgente().anchoPapel`, hoy usado por `recibo-termico.tsx`).
+- **Garantía de paridad (la prueba clave):** un test que confirma que `escpos.ts` produce **bytes idénticos** a los golden hex del agente Go (`agente-go/internal/agente/escpos_test.go` ya tiene los golden de efectivo/tarjeta/mayoreo/crédito). Se portan esos golden a un test TS (`escpos.test.ts`, con `node --test`, como los de Sprint 9B). **Si el byte no cuadra, el test truena** — así el papel no cambia ni un pixel al mover el render.
+
+### 3.3 Despacho: la app elige camino por versión
+En `imprimir.ts` / `agente-cliente.ts`:
+- Health-check a `/salud` ya devuelve `version` (hoy fija en `1`). El agente tonto sube a **`version: 2`**.
+- **Agente v≥2:** la app **renderiza los bytes** (`escpos.ts`) y hace `POST /imprimir-crudo`.
+- **Agente v1** (viejo, aún no actualizado): la app cae al camino de hoy (`POST /imprimir` con el `TicketVenta` JSON, el agente renderiza) **y** muestra el aviso *"actualiza el agente"*. Así una instalación vieja sigue imprimiendo mientras se actualiza (11B lo hará solo).
+- **Sin agente:** fallback por navegador, como hoy.
+
+### 3.4 Qué pasa con `escpos.go` / `validar.go` en el agente
+- El agente v2 **conserva** `/imprimir` (JSON→render) por **compatibilidad de transición** (una app vieja hablando con un agente nuevo sigue funcionando), pero **congela** `escpos.go`: deja de ser el render canónico. El canónico es `escpos.ts` en la app.
+- **Regla nueva (candado de proceso):** de aquí en adelante, **los cambios de ticket se hacen SOLO en `escpos.ts` (app)**; `escpos.go` no se vuelve a tocar. Se marca con un comentario grande en el archivo y una nota en `AGENTS.md`. (Más adelante, cuando toda instalación sea v≥2, se puede borrar `/imprimir` + `escpos.go` + `validar.go` del agente — limpieza, no urgente.)
+
+---
+
+## 4. 11B — Auto-actualización del agente
+
+### 4.1 Manifiesto de versión (la fuente de verdad de "qué versión toca")
+Un JSON en una **URL estable** que el agente consulta:
+```json
+{
+  "version": 3,
+  "url": "https://brasa.ensoulve.com/descargas/agente-3.<arch>.exe",
+  "sha256": "…",
+  "min_soportado": 1,
+  "notas": "texto corto opcional"
+}
+```
+- **Dónde se hospeda:** el manifiesto (chico, versionado) se sirve desde la **app** (`public/descargas/agente-manifest.json`) — se despliega con `git push`, gratis. El **binario** (`.exe`, pesado) va a **Cloudflare R2** (ya lo usamos para respaldos) para no inflar el repo, servido por una URL pública estable. *(Alternativa de bajo esfuerzo para el piloto: ambos en `public/descargas/`. Decisión menor, §7.)*
+- **Por arquitectura:** hay `.exe` de `windows/amd64` **y** `windows/386` (Win7 32-bit) — el manifiesto expone la URL por arch (o el agente sabe la suya y pide `agente-3.386.exe` / `agente-3.amd64.exe`).
+
+### 4.2 El mecanismo (probado por muchos: `minio/selfupdate`)
+- Librería **`github.com/minio/selfupdate`** (Go puro → compila en **Go 1.20**, nuestra restricción por Win7). Hace exactamente el baile correcto en Windows: descarga a `.exe.new`, **renombra** el `.exe` en ejecución a `.exe.old` (en Windows **sí** se puede renombrar un binario en ejecución, aunque no borrarlo/sobrescribirlo — por eso el `.old` se **oculta** en vez de borrarse), mueve el nuevo a su lugar, y **hace rollback** (renombra `.old` de vuelta) si algo falla.
+- **Flujo del agente:**
+  1. Al arrancar y luego cada **N horas** (config), GET al manifiesto.
+  2. Si `manifiesto.version > version_actual`: descarga el `.exe`, **verifica el `sha256`** (y, si hay firma, la firma — §4.4). Si no cuadra, aborta y deja el actual.
+  3. `selfupdate.Apply()` para hacer el reemplazo.
+  4. **Reinicia el servicio** para tomar el binario nuevo (§4.3).
+  5. **Verificación post-arranque:** el agente nuevo se auto-checa (`/salud` OK); si no arranca bien, **rollback** al `.old`.
+
+### 4.3 Reinicio del servicio (la parte peluda de Windows)
+Un servicio de Windows no puede "recargarse" en caliente. Opciones (a elegir en construcción, la 1 es la recomendada):
+1. **SCM recovery + auto-arranque:** el instalador configura el servicio para **reiniciarse al detenerse** (recovery "Restart"); tras `Apply()`, el agente se detiene solo y el SCM lo relanza con el binario nuevo. Simple, sin proceso helper.
+2. **Helper efímero:** el agente lanza un proceso desprendido que espera a que el servicio pare, y lo reinicia. Más control, más piezas.
+- El instalador (`agente.iss`) ya registra el servicio con auto-arranque (`x/sys/windows/svc`); aquí solo se le suma la **política de recovery**.
+
+### 4.4 Seguridad e integridad (no descargar y correr a ciegas)
+- **`sha256` obligatorio** contra el valor del manifiesto — un binario alterado no se aplica.
+- **Firma (recomendado, decisión de Jesús §7):** `minio/selfupdate` soporta **verificación de firma** (clave pública embebida en el agente, el manifiesto trae la firma). Encarece un poco el pipeline pero cierra el hueco de "y si alguien secuestra la URL del manifiesto".
+- **Code-signing del `.exe` (decisión de Jesús §7):** un `.exe` sin firmar dispara **SmartScreen** y sube el riesgo de **falso positivo de antivirus** (peor con binarios que se auto-reemplazan). Un certificado de firma de código (~$100–400/año) lo calma. Para el piloto (una PC, control físico) se puede arrancar **sin firmar** y añadir el certificado antes de vender a terceros — pero hay que **decidirlo**, no dejarlo implícito.
+- **Rollback y binario previo:** se conserva el `.exe.old` hasta confirmar que el nuevo arranca sano.
+- El manifiesto se pide por **HTTPS**; el agente solo acepta descargas del **host esperado**.
+
+### 4.5 Pipeline de distribución
+- Un script/artefacto (`agente-go/build.ps1` ya compila los dos arches) que, al **soltar una versión**, sube los `.exe` a R2 y **actualiza el manifiesto** (bump de `version` + `sha256`). Idealmente un workflow de CI (`.github/workflows/`) disparado por un **tag** `agente-vN` — mismo estilo que el deploy de la web. Manual es aceptable para el piloto; el CI es el objetivo.
+- El número de versión vive en un solo lugar del código Go (hoy `respSalud{…Version: 1}` está hardcodeado — se centraliza en una constante `VersionAgente`).
+
+---
+
+## 5. Casos borde
+
+1. **Sin internet:** el agente imprime igual (es local); el chequeo de manifiesto falla en silencio y **reintenta luego**. Una actualización nunca bloquea imprimir. *(Requisito offline intacto — el mismo de toda la arquitectura.)*
+2. **Update a media descarga / corte de luz:** el `.exe` en ejecución sigue intacto (el nuevo va a `.exe.new`); si el `sha256` no cuadra o el proceso muere antes de `Apply()`, **no pasa nada** — se reintenta al próximo arranque.
+3. **El binario nuevo no arranca:** verificación post-arranque falla → **rollback** al `.old`. La caja no se queda sin imprimir.
+4. **App nueva + agente viejo (v1):** la app degrada al `POST /imprimir` JSON (el agente v1 renderiza el ticket **viejo**, sin el sello/etiqueta nuevos, pero **imprime**) y avisa "actualiza el agente"; 11B lo pone al día solo. *(Ventana chica: entre que sale una feature de ticket y el agente se auto-actualiza. Aceptable — el ticket sale, solo sin el adorno nuevo por unas horas.)*
+5. **App vieja + agente nuevo (v2):** el agente v2 conserva `/imprimir` JSON → funciona. (En la práctica la app siempre es la más nueva: se auto-despliega.)
+6. **Antivirus bloquea el reemplazo o el `.exe`:** se detecta (el `Apply()` falla o el post-arranque no responde) → rollback + aviso; mitigación real = **firmar el binario** (§4.4). Documentar el síntoma para soporte.
+7. **Win7 32-bit:** el manifiesto sirve el `.exe` de `windows/386`; `minio/selfupdate` y el baile de rename funcionan igual en Win7. Se prueba en una VM Win7.
+8. **Dos actualizaciones seguidas / carrera:** el chequeo es idempotente por `version`; si ya está en la versión del manifiesto, no hace nada.
+
+---
+
+## 6. Verificación (protocolo AGENTS.md — sin dinero, la prueba es de bytes y de swap)
+
+**No toca dinero ni inventario** → no hay aserciones SQL nuevas. El rigor aquí es **paridad de bytes** y **robustez del swap**.
+
+- ✅ **Paridad ESC-POS (la prueba madre):** `escpos.ts` (app) produce **bytes idénticos** a los golden hex del agente Go para: efectivo, tarjeta, mayoreo (9A), crédito (7), reimpresión (10C), y ancho 58/80. Test con `node --test` (`npm run test:unit`), reusando los golden ya capturados. **Byte distinto = test rojo.**
+- ✅ **Endpoint `/imprimir-crudo`:** test Go de que empuja los bytes al transporte (mock impresora) y exige token/Origin igual que `/imprimir` (negativas: sin token → 401; Origin ajeno → 403).
+- ✅ **Despacho por versión:** test de que la app elige `/imprimir-crudo` con agente v2 y cae a `/imprimir` (o navegador) con v1/sin agente.
+- ✅ **Auto-update en seco:** test del verificador de `sha256` (rechaza binario alterado) y del parseo del manifiesto; el `Apply()`+rollback se prueba en una **VM Windows** (swap real, reinicio del servicio, verificación post-arranque, rollback forzado). Prueba en **Win7 32-bit** y Win10/11.
+- **Camino feliz físico (con Jesús, cuando haya impresora):** imprimir un ticket vía `/imprimir-crudo` (bytes desde la app) en la impresora real, y **provocar una auto-actualización** (subir un manifiesto con `version+1`) viendo al agente actualizarse solo y seguir imprimiendo. Esto se ancla al **arranque en sitio** (mismo hito donde ya estaba pendiente la primera prueba física de impresión).
+- **Cierre:** `tsc` / `next build` / `go test ./...` / `npm run test:unit` / `db:test` verdes (db:test corre igual, sin cambios de DB).
+
+---
+
+## 7. Decisiones (defaults de Cowork — reversibles por Jesús)
+
+1. **Construir 11A y 11B en este sprint, en ese orden.** 11A mata la fricción de hoy (cambios de ticket ya no tocan el agente); 11B distribuye el cambio y los futuros sin reinstalar. Si Jesús quisiera parar tras 11A, el 90% del dolor ya está resuelto (a cambio de una reinstalación manual la próxima vez que el transporte cambie — que casi nunca pasa).
+2. **Render canónico = `escpos.ts` en la app; `escpos.go` se congela** (se conserva por compat de transición, no se vuelve a tocar; se puede borrar cuando toda instalación sea v≥2).
+3. **Hospedaje:** manifiesto en la app (`public/descargas/`), binario en **R2**. *(Alternativa piloto: ambos en `public/descargas/` — más simple, infla un poco el repo. Reversible.)*
+4. **Librería de self-update = `minio/selfupdate`** (Go puro, Go 1.20, maneja el rename de Windows y el rollback). No reinventar el baile de swap.
+5. **Reinicio del servicio = SCM recovery "Restart"** (sin proceso helper). Reversible a helper si el SCM da guerra.
+6. **⚠️ Decisión de Jesús (no default): firma.** (a) **Firma del manifiesto/binario en `selfupdate`** (clave embebida) — recomendado, cierra el secuestro de URL. (b) **Code-signing del `.exe`** (~$100–400/año) contra SmartScreen/antivirus — se puede diferir para el piloto (una PC, control físico) y añadir antes de vender a terceros, **pero hay que decidirlo**. Cowork recomienda: (a) **sí** desde ahora (es barato en esfuerzo); (b) **diferir** al piloto, **agendar** para pre-venta.
+7. **Frecuencia de chequeo:** al arrancar + cada **6 h** (config). Bajo tráfico, sin costo.
+
+---
+
+## 8. DoD
+
+- [ ] **11A:** endpoint `/imprimir-crudo` (bytes, token/Origin/loopback, tope de cuerpo) + `s.imp.Enviar` sin render. `version` del agente → `2` (constante centralizada).
+- [ ] **11A:** `src/lib/impresion/escpos.ts` (render ESC-POS en la app, CP1252, 58/80, cajón, corte) portado del agente Node, con **test de paridad byte-idéntica** contra los golden Go (efectivo/tarjeta/mayoreo/crédito/reimpresión).
+- [ ] **11A:** `imprimir.ts` elige `/imprimir-crudo` (v≥2) / `/imprimir` (v1) / navegador (sin agente); aviso *"actualiza el agente"* cuando el agente es más viejo que la app. `escpos.go` congelado + nota en `AGENTS.md` ("los cambios de ticket van solo en `escpos.ts`").
+- [ ] **11B:** manifiesto de versión + chequeo periódico + `minio/selfupdate` (descarga, `sha256`, `Apply()`, rollback) + reinicio del servicio (SCM recovery). Verificación post-arranque.
+- [ ] **11B:** pipeline de distribución (build de los dos arches → R2 + bump del manifiesto; CI por tag `agente-vN`, o manual documentado). Firma según decisión §7.
+- [ ] **Verificación:** paridad de bytes en verde; `/imprimir-crudo` con negativas de auth; swap+rollback probados en VM Win7/Win10/11; `tsc`/`build`/`go test`/`test:unit`/`db:test` verdes.
+- [ ] **Docs:** actualizar [Arquitectura_de_Impresion.md](../03-tecnico/Arquitectura_de_Impresion.md) (§5 auto-update deja de ser promesa; nuevo §"agente tonto") y `AGENTS.md` (regla del render canónico). ESTADO al cierre.
+- [ ] **Físico (con Jesús, en el arranque en sitio):** imprimir por `/imprimir-crudo` en impresora real + ver una auto-actualización real.
+
+## 9. Desglose (historias, en orden)
+
+**11A — Agente tonto (render en la app):**
+1. `escpos.ts` en la app + **test de paridad byte-idéntica** contra los golden Go (el corazón: si esto cuadra, mover el render es seguro).
+2. Endpoint `/imprimir-crudo` en el agente (bytes, mismo candado de auth, sin render) + `version: 2` + tests Go (positivo con mock, negativas de token/Origin).
+3. Despacho por versión en `imprimir.ts` + aviso "actualiza el agente" + congelar `escpos.go` + nota en `AGENTS.md`.
+
+**11B — Auto-actualización:**
+4. Manifiesto + chequeo + `minio/selfupdate` (descarga/`sha256`/`Apply`/rollback) + verificación post-arranque. Tests del verificador y el parseo; swap real en VM.
+5. Reinicio del servicio (SCM recovery en el instalador) + pipeline de distribución (R2 + manifiesto; CI por tag) + firma según §7.
+6. Docs (Arquitectura de Impresión, AGENTS.md, ESTADO) + verificación de cierre.
+
+---
+
+## 10. Nota de arquitectura (por qué este esquema)
+
+El agente debe ser un **puente tonto al hardware**, no un renderizador. La regla es la misma que separa un *driver* de la *aplicación*: lo que cambia seguido (el ticket) vive donde el despliegue es barato (la app, `git push`), y lo que casi nunca cambia (hablar USB/TCP a la impresora, abrir el cajón) vive en el binario instalado. Meter el render en el binario fue el error que nos costó tres reinstalaciones; sacarlo lo cura de raíz. La auto-actualización es el complemento honesto: como el agente ya casi no cambiará, no necesitamos un updater a prueba de balas —basta uno simple con `sha256` + rollback— y lo que ganamos es que **la migración al agente tonto, y el arranque en cualquier tienda futura, ocurren sin que nadie toque la PC**. Y como el agente aún no está instalado en la tienda, construir esto **antes** del arranque significa que **jamás distribuimos el agente gordo**: la tienda nace con la versión buena.
+
+---
+
+## 11. Fuentes (investigación web, 12-jul-2026)
+
+- [`minio/selfupdate`](https://github.com/minio/selfupdate) — self-update de binarios Go: reemplazo por **rename** (`.old`/`.new`), en **Windows oculta** el `.exe` viejo bloqueado en vez de borrarlo, **rollback** si el rename final falla, verificación de **firma** y `sha256`. Go puro (compila en Go 1.20). Doc: [pkg.go.dev/github.com/minio/selfupdate](https://pkg.go.dev/github.com/minio/selfupdate).
+- [Making your Go CLI binaries self-updatable — One2N](https://one2n.io/blog/making-your-go-cli-binaries-self-updatable) — patrón de manifiesto de versión + chequeo + `Apply`.
+- Contexto de la arquitectura vigente: [Arquitectura_de_Impresion.md](../03-tecnico/Arquitectura_de_Impresion.md) (§3 diseño del agente, §5 distribución — ya prometía auto-update, §3.2 loopback exento de Local Network Access de Chrome).
