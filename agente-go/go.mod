@@ -12,4 +12,10 @@ module github.com/ensoulve/brasa/agente-go
 // loopback), net (transporte de red), syscall (spooler RAW de Windows por winspool).
 go 1.20
 
-require golang.org/x/sys v0.15.0
+require (
+	aead.dev/minisign v0.2.0
+	github.com/minio/selfupdate v0.6.0
+	golang.org/x/sys v0.15.0
+)
+
+require golang.org/x/crypto v0.0.0-20211209193657-4570a0811e8b // indirect

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"golang.org/x/sys/windows/svc"
@@ -61,8 +62,20 @@ func (m *servicioAgente) Execute(args []string, r <-chan svc.ChangeRequest, chan
 	logInfo("ENSOULVE Agente escuchando en 127.0.0.1:%d (transporte %s, config %s)",
 		arr.Config.Puerto, arr.Config.Transporte, arr.RutaConfig)
 
+	// Auto-actualización (Sprint 11B): al aplicar una versión nueva, cierra
+	// `reiniciar` una sola vez; el bucle de abajo detiene el servicio con fallo
+	// para que el SCM lo relance con el binario nuevo.
+	reiniciar := make(chan struct{})
+	var unaVez sync.Once
+	cancelUpd := agente.IniciarActualizador(
+		func() { unaVez.Do(func() { close(reiniciar) }) },
+		logInfo,
+	)
+	defer cancelUpd()
+
 	changes <- svc.Status{State: svc.Running, Accepts: aceptados}
 
+	porUpdate := false
 loop:
 	for {
 		select {
@@ -81,6 +94,10 @@ loop:
 				logErr("el servidor terminó: %v", e)
 			}
 			break loop
+		case <-reiniciar:
+			logInfo("actualizador: deteniendo el servicio para reiniciar con el binario nuevo")
+			porUpdate = true
+			break loop
 		}
 	}
 
@@ -89,6 +106,11 @@ loop:
 	defer cancel()
 	_ = arr.Servidor.Shutdown(ctx)
 	changes <- svc.Status{State: svc.Stopped}
+	if porUpdate {
+		// errno≠0 => el SCM lo trata como fallo y aplica la acción de recovery
+		// (Restart), relanzando el binario nuevo. Ver instalarServicio().
+		return false, 1
+	}
 	return false, 0
 }
 
@@ -122,6 +144,28 @@ func instalarServicio() error {
 		return fmt.Errorf("no se pudo crear el servicio: %w", err)
 	}
 	defer s.Close()
+
+	// Recovery del SCM (Sprint 11B, §4.3): que el SCM RELANCE el servicio si el
+	// proceso termina con fallo. Es la pieza que hace posible el reinicio tras
+	// una auto-actualización: el agente aplica el .exe nuevo y sale con código de
+	// fallo; el SCM lo relanza desde la MISMA ruta (que ahora tiene el binario
+	// nuevo) → toma el código nuevo sin que nadie toque la PC.
+	//   - Tres reintentos de "Restart" con 5 s de espera; ventana de reset 1 día.
+	//   - SetRecoveryActionsOnNonCrashFailures(true) es CLAVE: sin él, el SCM
+	//     solo dispara recovery ante un crash (terminación sin reportar STOP);
+	//     el agente sale limpio pero con errno≠0 (non-crash failure), así que
+	//     hace falta este flag para que el recovery aplique a ese caso.
+	if err := s.SetRecoveryActions([]mgr.RecoveryAction{
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Second},
+		{Type: mgr.ServiceRestart, Delay: 5 * time.Second},
+	}, 86400); err != nil {
+		// Best-effort: si no se pudo, el servicio igual sirve; solo el
+		// auto-reinicio tras update quedaría manual. No abortamos la instalación.
+		fmt.Fprintf(os.Stderr, "agente: aviso: no se pudo configurar recovery del servicio: %v\n", err)
+	} else {
+		_ = s.SetRecoveryActionsOnNonCrashFailures(true)
+	}
 
 	// Registrar la fuente del registro de eventos (best-effort: si ya existe o no
 	// hay permisos, el servicio igual funciona, solo no escribe al Event Log).
