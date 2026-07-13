@@ -122,9 +122,12 @@ export type VentaDetalle = {
   venta: Venta;
   lineas: LineaDetalle[];
   pagos: Pago[];
-  esCredito: boolean;       // tiene cargo a crédito -> devolución bloqueada en 10A (va en 10B)
-  totalDevuelto: number;    // centavos ya reembolsados de esta venta
+  esCredito: boolean;       // tiene cargo a crédito -> la devolución es una nota de crédito (10B), no efectivo
+  totalDevuelto: number;    // centavos ya reembolsados / abonados a cuenta de esta venta
   numDevoluciones: number;
+  // Cliente + su saldo actual (Sprint 10B) — presente si la venta es a crédito.
+  // La UI muestra que la devolución a crédito baja este saldo (nota de crédito).
+  cliente: { id: string; nombre: string; saldo: number } | null;
 };
 
 type VentaLineaRow = {
@@ -169,16 +172,23 @@ export async function detalleVenta(ventaId: string): Promise<VentaDetalle | null
     .select("id", { count: "exact", head: true })
     .eq("venta_id", ventaId)
     .eq("tipo", "cargo");
+  // Saldo del cliente (Sprint 10B): solo si la venta es a crédito. Su cliente_id
+  // ya se conoce del venta cargado arriba, así que va en el mismo lote paralelo.
+  const qCliente = v.cliente_id
+    ? supabase.from("saldo_cliente").select("cliente_id, nombre, saldo").eq("cliente_id", v.cliente_id).maybeSingle()
+    : Promise.resolve({ data: null, error: null });
 
   const [
     { data: devLineas, error: errDevL },
     { data: devoluciones, error: errDev },
     { count: cargos, error: errCargo },
-  ] = await Promise.all([qDevLineas, qDevoluciones, qCargo]);
+    { data: clienteRow, error: errCliente },
+  ] = await Promise.all([qDevLineas, qDevoluciones, qCargo, qCliente]);
 
   if (errDevL) throw new Error(errDevL.message);
   if (errDev) throw new Error(errDev.message);
   if (errCargo) throw new Error(errCargo.message);
+  if (errCliente) throw new Error(errCliente.message);
 
   const devueltoPorLinea = new Map<string, number>();
   for (const d of (devLineas ?? []) as { venta_linea_id: string; cantidad: number }[]) {
@@ -205,6 +215,9 @@ export async function detalleVenta(ventaId: string): Promise<VentaDetalle | null
 
   const totalDevuelto = ((devoluciones ?? []) as { total: number }[]).reduce((s, d) => s + d.total, 0);
 
+  const cr = clienteRow as { cliente_id: string; nombre: string; saldo: number } | null;
+  const cliente = cr ? { id: cr.cliente_id, nombre: cr.nombre, saldo: cr.saldo } : null;
+
   return {
     venta: { ...v, venta_linea: undefined, pago: undefined } as unknown as Venta,
     lineas,
@@ -212,6 +225,7 @@ export async function detalleVenta(ventaId: string): Promise<VentaDetalle | null
     esCredito: (cargos ?? 0) > 0,
     totalDevuelto,
     numDevoluciones: (devoluciones ?? []).length,
+    cliente,
   };
 }
 

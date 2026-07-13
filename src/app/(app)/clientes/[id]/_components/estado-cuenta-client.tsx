@@ -50,9 +50,10 @@ const FORMA_LABEL: Record<FormaPago, string> = {
 
 type MovimientoLocal = MovimientoCuenta & { pendiente?: boolean };
 
-// cargo (+) y reverso_abono (+, deshace el abono) suman; abono (−) resta.
+// cargo (+) y reverso_abono (+, deshace el abono) suman; abono y nota_credito
+// (−, devolución a crédito) restan.
 function signoMovimiento(tipo: MovimientoCuenta["tipo"]): 1 | -1 {
-  return tipo === "abono" ? -1 : 1;
+  return tipo === "abono" || tipo === "nota_credito" ? -1 : 1;
 }
 
 interface Props {
@@ -409,9 +410,11 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
                     <p className="text-sm font-medium">
                       {m.tipo === "cargo"
                         ? "Cargo (venta a crédito)"
-                        : esReverso
-                          ? `Reverso de abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`
-                          : `Abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`}
+                        : m.tipo === "nota_credito"
+                          ? "Nota de crédito (devolución)"
+                          : esReverso
+                            ? `Reverso de abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`
+                            : `Abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`}
                       {m.pendiente && (
                         <span className="ml-2 mono text-[10px] text-primary uppercase">Pendiente</span>
                       )}
@@ -429,7 +432,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
                     <span
                       className={cn(
                         "mono text-sm font-medium tabular-nums",
-                        m.tipo === "abono" ? "text-primary" : esReverso ? "text-muted-foreground" : "text-foreground",
+                        m.tipo === "abono" || m.tipo === "nota_credito" ? "text-primary" : esReverso ? "text-muted-foreground" : "text-foreground",
                       )}
                     >
                       {signoMovimiento(m.tipo) > 0 ? "+" : "−"}{formatPeso(m.monto)}

@@ -45,6 +45,7 @@ insert into public.cliente (id, tenant_id, nombre, telefono, limite_credito, act
   ('ffffffff-ffff-ffff-ffff-fffffffffff3', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Pedro Limite', '6690000003', 5000,  true),
   ('ffffffff-ffff-ffff-ffff-fffffffffff4', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Ana Corte',    null,         null,  true),
   ('ffffffff-ffff-ffff-ffff-fffffffffff5', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Rita Favor',   null,         null,  true),
+  ('ffffffff-ffff-ffff-ffff-fffffffffff6', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Nota Credito', null,         null,  true),
   ('ffffffff-ffff-ffff-ffff-fffffffffffb', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Cliente B',    null,         null,  true);
 
 -- Usuario DUEÑO-ADMIN de Tienda A (endurecimiento del review): fixture para
@@ -204,12 +205,12 @@ begin
   assert v_pagos_b = 0, format('FUGA: Tenant A vio %s pago(s) del Tenant B', v_pagos_b);
 end $$;
 
--- ---- cliente: Tenant A ve sus 4 clientes, cero del B (Sprint 7) -------------
+-- ---- cliente: Tenant A ve sus 5 clientes, cero del B (Sprint 7 + 10B) --------
 do $$
 declare v_cli int; v_cli_b int;
 begin
   select count(*) into v_cli from public.cliente;
-  assert v_cli = 4, format('Tenant A debería ver 4 clientes propios, vio %s', v_cli);
+  assert v_cli = 5, format('Tenant A debería ver 5 clientes propios, vio %s', v_cli);
   select count(*) into v_cli_b from public.cliente
    where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
   assert v_cli_b = 0, format('FUGA: Tenant A vio %s cliente(s) del Tenant B', v_cli_b);
@@ -1912,6 +1913,150 @@ begin
   select existencia into v_exist_desp from public.producto where id = v_prod;
   assert v_exist_desp = v_exist_antes - 2 + 1.234,
     format('existencia debió ser inicial −2 +1.234 (=%s), fue %s', v_exist_antes - 2 + 1.234, v_exist_desp);
+end $$;
+
+-- ============================================================================
+-- Sprint 10B — DEVOLUCIONES de ventas a CRÉDITO (nota de crédito → baja el
+-- saldo, nunca efectivo, nunca toca el corte). Seguimos DUEÑO-ADMIN (sub=…0da),
+-- sin turno abierto (el de 10A ya cerró). Cliente dedicado 'Nota Credito'
+-- (ffff…6, saldo inicial 0) para números deterministas. Producto '7500000000006'
+-- (precio 10000); aquí NO se asertan existencias, solo saldo y corte.
+-- ============================================================================
+
+-- ---- (1) Devolución a crédito BAJA el saldo por el importe + NO altera el corte
+-- Turno con una venta EN EFECTIVO (10000) y una A CRÉDITO (30000). Devolver 1 de
+-- la de crédito genera una NOTA (10000, a_cuenta) que baja el saldo a 20000 y
+-- NO toca el efectivo esperado (que cuenta la venta efectivo, no la nota).
+do $$
+declare
+  v_prod    uuid;
+  v_tdb     public.turno;
+  v_vcash   public.venta;
+  v_vcred   public.venta;
+  v_lcred   uuid;
+  v_dev     public.devolucion;
+  v_saldo   integer;
+  v_notas   int;
+  v_cerrado public.turno;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000006';
+
+  select * from public.abrir_turno(50000) into v_tdb;
+
+  select * from public.crear_venta(null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 10000, 'recibido', 10000)),
+    'd0b00000-0000-0000-0000-000000000001'::uuid) into v_vcash;
+
+  select * from public.crear_venta(null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 3)),
+    jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 30000)),
+    'd0b00000-0000-0000-0000-000000000002'::uuid, null,
+    'ffffffff-ffff-ffff-ffff-fffffffffff6'::uuid, false) into v_vcred;
+  select id into v_lcred from public.venta_linea where venta_id = v_vcred.id;
+
+  select saldo into v_saldo from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff6';
+  assert v_saldo = 30000, format('precondición: saldo tras la venta a crédito debió ser 30000, fue %s', v_saldo);
+
+  -- Devolver 1 de la venta A CRÉDITO → nota de crédito, NO efectivo.
+  select * from public.registrar_devolucion(v_vcred.id,
+    jsonb_build_array(jsonb_build_object('venta_linea_id', v_lcred, 'cantidad', 1))) into v_dev;
+
+  assert v_dev.a_cuenta = true, 'la devolución de una venta a crédito debió marcarse a_cuenta=true';
+  assert v_dev.total = 10000, format('el importe de la nota debió ser 10000, fue %s', v_dev.total);
+
+  select count(*) into v_notas from public.movimiento_cuenta
+   where venta_id = v_vcred.id and tipo = 'nota_credito' and monto = 10000;
+  assert v_notas = 1, format('debió quedar 1 movimiento nota_credito de 10000, hay %s', v_notas);
+
+  select saldo into v_saldo from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff6';
+  assert v_saldo = 20000, format('la nota de crédito debió BAJAR el saldo a 20000 (30000 − 10000), fue %s', v_saldo);
+
+  -- CORTE: la nota de crédito NO es efectivo. esperado = fondo 50000 + venta
+  -- efectivo 10000 − 0 = 60000; total_devoluciones (en efectivo) = 0.
+  select * from public.cerrar_turno(v_tdb.id, 60000) into v_cerrado;
+  assert v_cerrado.efectivo_esperado = 60000,
+    format('la nota de crédito NO debe alterar el corte: esperado 60000 (fondo 50000 + venta efectivo 10000), fue %s', v_cerrado.efectivo_esperado);
+  assert v_cerrado.total_devoluciones = 0,
+    format('una devolución a cuenta NO cuenta como devolución EN EFECTIVO del corte: total_devoluciones debió ser 0, fue %s', v_cerrado.total_devoluciones);
+  assert v_cerrado.diferencia = 0, format('diferencia debió ser 0, fue %s', v_cerrado.diferencia);
+end $$;
+
+-- ---- (2) Saldo a favor: fiado ya pagado, al devolver el saldo queda negativo -
+-- El cliente paga su saldo (20000 → 0); devolver las 2 unidades restantes deja
+-- el saldo en −20000 (crédito a su favor). La venta queda cancelada (todo devuelto).
+do $$
+declare
+  v_vcred_id uuid;
+  v_lcred    uuid;
+  v_dev      public.devolucion;
+  v_saldo    integer;
+  v_estado   text;
+begin
+  select v.id, vl.id into v_vcred_id, v_lcred
+    from public.venta v join public.venta_linea vl on vl.venta_id = v.id
+   where v.idempotencia = 'd0b00000-0000-0000-0000-000000000002';
+
+  perform public.registrar_abono(
+    'ffffffff-ffff-ffff-ffff-fffffffffff6', 20000, 'efectivo', null,
+    'd0b00000-0000-0000-0000-0000000000a1'::uuid, false);
+  select saldo into v_saldo from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff6';
+  assert v_saldo = 0, format('precondición: tras pagar 20000 el saldo debió ser 0, fue %s', v_saldo);
+
+  select * from public.registrar_devolucion(v_vcred_id,
+    jsonb_build_array(jsonb_build_object('venta_linea_id', v_lcred, 'cantidad', 2))) into v_dev;
+  assert v_dev.a_cuenta = true, 'la devolución a crédito debió ser a_cuenta';
+  assert v_dev.total = 20000, format('la nota debió ser 20000 (2 x 10000), fue %s', v_dev.total);
+
+  select saldo into v_saldo from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff6';
+  assert v_saldo = -20000, format('devolver lo YA PAGADO debió dejar saldo a favor −20000, fue %s', v_saldo);
+
+  select estado into v_estado from public.venta where id = v_vcred_id;
+  assert v_estado = 'cancelada', format('devolver TODO debió cancelar la venta a crédito, quedó %s', v_estado);
+end $$;
+
+-- ---- (3) Tope: anti-sobre-devolución en venta a crédito; el saldo NO se mueve
+-- en el intento fallido (nunca se baja el saldo por más de lo que la venta tuvo)
+do $$
+declare
+  v_prod        uuid;
+  v_vcred       public.venta;
+  v_lcred       uuid;
+  v_saldo_antes integer;
+  v_saldo_desp  integer;
+  v_notas_antes int;
+  v_notas_desp  int;
+  v_fallo       boolean := false;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000006';
+
+  -- Nueva venta a crédito de 2 (20000): ffff…6 pasa de −20000 (a favor) a 0.
+  select * from public.crear_venta(null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 2)),
+    jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 20000)),
+    'd0b00000-0000-0000-0000-000000000003'::uuid, null,
+    'ffffffff-ffff-ffff-ffff-fffffffffff6'::uuid, false) into v_vcred;
+  select id into v_lcred from public.venta_linea where venta_id = v_vcred.id;
+
+  select saldo into v_saldo_antes from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff6';
+  select count(*) into v_notas_antes from public.movimiento_cuenta where tipo = 'nota_credito';
+
+  -- Pendiente 2; intentar devolver 3 → truena.
+  begin
+    perform public.registrar_devolucion(v_vcred.id,
+      jsonb_build_array(jsonb_build_object('venta_linea_id', v_lcred, 'cantidad', 3)));
+  exception when raise_exception then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: se pudo devolver más de lo pendiente en una venta a crédito';
+
+  select saldo into v_saldo_desp from public.saldo_cliente where cliente_id = 'ffffffff-ffff-ffff-ffff-fffffffffff6';
+  assert v_saldo_desp = v_saldo_antes,
+    format('un intento de sobre-devolución rechazado NO debió mover el saldo (%s), quedó %s', v_saldo_antes, v_saldo_desp);
+  select count(*) into v_notas_desp from public.movimiento_cuenta where tipo = 'nota_credito';
+  assert v_notas_desp = v_notas_antes,
+    format('un intento fallido NO debió crear una nota de crédito (antes %s, después %s)', v_notas_antes, v_notas_desp);
 end $$;
 
 -- ---- Como usuario del TENANT B ---------------------------------------------
