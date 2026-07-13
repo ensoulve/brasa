@@ -7,8 +7,14 @@
 // Endpoints:
 //   GET  /salud       -> health-check. Sin token.
 //   GET  /impresoras  -> lista las impresoras instaladas del SO. Exige token.
-//   POST /imprimir    -> body = TicketVenta. Exige token. Manda el ESC-POS al
-//                        transporte configurado (red o USB).
+//   POST /imprimir    -> body = TicketVenta (JSON). Exige token. El agente
+//                        renderiza el ESC-POS y lo manda al transporte. LEGADO
+//                        (Sprint 11A): se conserva para apps viejas; el render
+//                        canónico ahora vive en la app. No agregar features aquí.
+//   POST /imprimir-crudo -> body = bytes ESC-POS YA renderizados por la app.
+//                        Exige token. El agente SOLO los empuja al transporte
+//                        (agente tonto, Sprint 11A) — no renderiza ni valida el
+//                        ticket. Un cambio de layout ya no toca este binario.
 //   POST /emparejar   -> body {"token"}. Fija el token compartido. NO exige token
 //                        (lo está estableciendo) pero SÍ exige un Origin de
 //                        navegador permitido. Así la app empareja sola.
@@ -33,6 +39,14 @@ import (
 )
 
 const limiteCuerpo = 256 * 1024 // 256 KiB — un ticket es de KB; corta cuerpos absurdos.
+
+// VersionAgente: versión de las CAPACIDADES del agente, expuesta en /salud. La
+// app la lee para elegir el camino de impresión: v>=2 soporta /imprimir-crudo
+// (recibe los bytes ESC-POS ya renderizados por la app — Sprint 11A, agente
+// tonto); v1 solo tenía /imprimir (JSON, el agente renderizaba). Subir SOLO
+// cuando cambie el contrato HTTP o las capacidades del agente, NO en cada
+// release ni cuando cambie el layout del ticket (eso ya no toca el agente).
+const VersionAgente = 2
 
 // Servidor implementa http.Handler. La config es mutable (emparejar/configurar la
 // cambian en caliente) y se protege con un RWMutex. `imp` se puede inyectar
@@ -183,13 +197,16 @@ func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// --- Rutas ---
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/salud":
-		responder(w, http.StatusOK, respSalud{Ok: true, Servicio: "agente-impresion-ensoulve", Version: 1})
+		responder(w, http.StatusOK, respSalud{Ok: true, Servicio: "agente-impresion-ensoulve", Version: VersionAgente})
 
 	case r.Method == http.MethodGet && r.URL.Path == "/impresoras":
 		s.manejarImpresoras(w, r, cfg)
 
 	case r.Method == http.MethodPost && r.URL.Path == "/imprimir":
 		s.manejarImprimir(w, r, cfg)
+
+	case r.Method == http.MethodPost && r.URL.Path == "/imprimir-crudo":
+		s.manejarImprimirCrudo(w, r, cfg)
 
 	case r.Method == http.MethodPost && r.URL.Path == "/emparejar":
 		s.manejarEmparejar(w, r, origen)
@@ -244,6 +261,39 @@ func (s *Servidor) manejarImprimir(w http.ResponseWriter, r *http.Request, cfg C
 	responder(w, http.StatusOK, respImprimir{
 		Ok:         true,
 		Folio:      ticket.Folio,
+		Bytes:      len(bytesTicket),
+		Transporte: string(cfg.Transporte),
+	})
+}
+
+// manejarImprimirCrudo (Sprint 11A · agente tonto): recibe BYTES ESC-POS YA
+// renderizados por la app y los empuja al transporte configurado (red/USB), sin
+// renderizar ni validar la semántica del ticket. La app es la fuente de verdad
+// del layout; el agente es solo el puente al hardware — por eso un cambio de
+// ticket ya no obliga a reinstalar este binario. Mismo candado que /imprimir
+// (token + Origin/loopback, ya aplicados arriba) y el mismo tope de cuerpo.
+func (s *Servidor) manejarImprimirCrudo(w http.ResponseWriter, r *http.Request, cfg ConfigAgente) {
+	if !tokenValido(r, cfg) {
+		responder(w, http.StatusUnauthorized, respError{Error: "Token inválido o ausente."})
+		return
+	}
+
+	bytesTicket, err := leerCuerpo(r)
+	if err != nil {
+		responder(w, http.StatusBadRequest, respError{Error: err.Error()})
+		return
+	}
+	if len(bytesTicket) == 0 {
+		responder(w, http.StatusBadRequest, respError{Error: "Cuerpo vacío: se esperan bytes ESC-POS."})
+		return
+	}
+
+	if err := s.imp.Enviar(bytesTicket, cfg); err != nil {
+		responder(w, http.StatusBadGateway, respError{Error: "No se pudo imprimir: " + err.Error()})
+		return
+	}
+	responder(w, http.StatusOK, respImprimir{
+		Ok:         true,
 		Bytes:      len(bytesTicket),
 		Transporte: string(cfg.Transporte),
 	})

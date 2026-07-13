@@ -201,7 +201,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     window.open(url, "_blank");
   }
 
-  const { conectado: agenteConectado, probarConexion: probarConexionAgente } = useAgenteImpresion();
+  const { conectado: agenteConectado, necesitaActualizar: agenteDesactualizado, probarConexion: probarConexionAgente } = useAgenteImpresion();
 
   const inputRef = useRef<HTMLInputElement>(null);
   // Botones de forma de pago (Sprint 8): foco nativo real (roving), no un
@@ -870,6 +870,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               </span>
               <AgenteImpresionIndicador
                 conectado={agenteConectado}
+                necesitaActualizar={agenteDesactualizado}
                 onProbar={() => probarConexionAgente()}
               />
               {/* Hint discreto de la ayuda de atajos (auditoría 8-jul) —
