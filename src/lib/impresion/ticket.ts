@@ -54,6 +54,11 @@ export interface TicketVenta {
   aCredito?: boolean;
   clienteNombre?: string | null;
   saldoNuevo?: number | null; // centavos, saldo del cliente después de esta venta
+  // Reimpresión (Sprint 10C) — campo OPCIONAL: una venta recién cobrada lo omite,
+  // así el ticket sale byte-idéntico (los golden del agente Go no cambian). Al
+  // reimprimir una copia desde /ventas se marca true → el encabezado dice
+  // "REIMPRESIÓN" (pantalla y papel) para no confundir la copia con el original.
+  reimpresion?: boolean;
 }
 
 // Arma el TicketVenta a partir de datos YA confirmados (folio/total reales
@@ -74,6 +79,7 @@ export function construirTicket(datos: {
   aCredito?: boolean;
   clienteNombre?: string | null;
   saldoNuevo?: number | null;
+  reimpresion?: boolean;
 }): TicketVenta {
   return {
     area: datos.area ?? "ticket",
@@ -90,5 +96,7 @@ export function construirTicket(datos: {
     ...(datos.aCredito
       ? { aCredito: true, clienteNombre: datos.clienteNombre ?? null, saldoNuevo: datos.saldoNuevo ?? null }
       : {}),
+    // Solo se incluye al reimprimir, para no alterar el ticket normal (byte-idéntico).
+    ...(datos.reimpresion ? { reimpresion: true } : {}),
   };
 }

@@ -66,4 +66,8 @@ type TicketVenta struct {
 	ACredito      bool
 	ClienteNombre *string // nil si no aplica
 	SaldoNuevo    *int64  // centavos; saldo del cliente tras la venta (nil si no aplica)
+	// Reimpresión (Sprint 10C) — OPCIONAL: ausente/false en toda venta recién
+	// cobrada (los golden no cambian). true solo cuando la app reimprime una copia
+	// desde /ventas → el encabezado sale marcado "REIMPRESIÓN".
+	Reimpresion bool
 }

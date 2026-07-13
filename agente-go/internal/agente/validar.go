@@ -243,6 +243,10 @@ func validarTicket(cuerpo interface{}) (TicketVenta, error) {
 		return TicketVenta{}, err
 	}
 
+	// Reimpresión (Sprint 10C): OPCIONAL. Ausente = venta normal (false); no se
+	// exige, para no romper tickets normales ni los golden.
+	reimpresion, _ := m["reimpresion"].(bool)
+
 	return TicketVenta{
 		Area:          area,
 		Negocio:       negocio,
@@ -257,5 +261,6 @@ func validarTicket(cuerpo interface{}) (TicketVenta, error) {
 		ACredito:      aCredito,
 		ClienteNombre: clienteNombre,
 		SaldoNuevo:    saldoNuevo,
+		Reimpresion:   reimpresion,
 	}, nil
 }

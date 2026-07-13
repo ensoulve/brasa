@@ -7,7 +7,7 @@
 // reembolso como espejo local.
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { AlertTriangle, ArrowLeft, Ban, CreditCard, Search, Undo2, WifiOff } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Ban, CreditCard, Printer, Search, Undo2, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,9 @@ import {
   type VentaDetalle,
   type VentaResumen,
 } from "@/lib/ventas/actions";
+import { imprimir } from "@/lib/impresion/imprimir";
+import { construirTicket, type LineaTicket, type PagoTicket, type TicketVenta } from "@/lib/impresion/ticket";
+import { ReciboTermico } from "../../cobro/_components/recibo-termico";
 import type { FormaPago, Turno } from "@/lib/types";
 
 const PAGINA = 50;
@@ -38,6 +41,7 @@ interface Props {
   turnoInicial: Turno | null;
   resumenInicial: ResumenTurno | null;
   ventasIniciales: VentaResumen[];
+  negocio: string; // sesion.tenant.nombre — encabezado del ticket al reimprimir
 }
 
 function formatCantidad(n: number, vendidoPor: "unidad" | "peso"): string {
@@ -49,7 +53,7 @@ function horaCorta(iso: string): string {
   return new Date(iso).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
 }
 
-export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales }: Props) {
+export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, negocio }: Props) {
   const [turno] = useState(turnoInicial);
   const [resumen, setResumen] = useState(resumenInicial);
   const [modo, setModo] = useState<"turno" | "hoy">(turnoInicial ? "turno" : "hoy");
@@ -66,6 +70,18 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales }: 
   const [confirmando, setConfirmando] = useState<"devolver" | "cancelar" | null>(null);
   const [errorDetalle, setErrorDetalle] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  // Reimprimir ticket (Sprint 10C): reconstruye el TicketVenta guardado y lo
+  // manda por el MISMO camino de impresión que el cobro (agente Go en papel /
+  // window.print() por navegador, ver imprimir.ts). No toca dinero ni inventario.
+  // El contador fuerza el disparo aunque se reimprima el mismo ticket dos veces.
+  const [reciboReimpresion, setReciboReimpresion] = useState<TicketVenta | null>(null);
+  const [solicitudImpresion, setSolicitudImpresion] = useState(0);
+  useEffect(() => {
+    if (solicitudImpresion === 0) return;
+    if (reciboReimpresion) void imprimir(reciboReimpresion);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [solicitudImpresion]);
 
   // Online/offline: una devolución mueve inventario y efectivo con validación
   // de servidor — exige conexión (a diferencia de la venta, no se encola).
@@ -122,6 +138,44 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales }: 
     setDetalle(null);
     setConfirmando(null);
     setErrorDetalle(null);
+  }
+
+  // Reconstruye el ticket de ESTA venta desde lo ya cargado (venta + líneas +
+  // pagos) y lo reimprime marcado "REIMPRESIÓN". El precio/nivel salen congelados
+  // de venta_linea (igual que el original). Una venta a crédito conserva su marca
+  // "A CRÉDITO" + cliente; el saldo se omite (no se guardó el de aquel momento).
+  function reimprimir() {
+    if (!detalle) return;
+    const v = detalle.venta;
+    const lineas: LineaTicket[] = detalle.lineas.map((l) => ({
+      nombre: l.nombre,
+      cantidad: l.cantidad,
+      precioUnitario: l.precio_unitario,
+      importe: l.importe,
+      vendidoPor: l.vendido_por,
+      ...(l.nivel_precio && l.nivel_precio !== "normal" ? { nivel: l.nivel_precio } : {}),
+    }));
+    const pagos: PagoTicket[] = detalle.pagos.map((p) => ({
+      forma: p.forma,
+      monto: p.monto,
+      recibido: p.recibido,
+      cambio: p.cambio,
+    }));
+    const ticket = construirTicket({
+      negocio,
+      folio: v.folio,
+      fecha: v.created_at,
+      cajero: detalle.cajero,
+      lineas,
+      subtotal: v.subtotal,
+      total: v.total,
+      pagos,
+      reimpresion: true,
+      aCredito: detalle.esCredito,
+      clienteNombre: detalle.cliente?.nombre ?? null,
+    });
+    setReciboReimpresion(ticket);
+    setSolicitudImpresion((n) => n + 1);
   }
 
   // Refresca lo que la acción tocó: detalle (pendientes), la fila en la lista
@@ -430,7 +484,26 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales }: 
               )}
             </div>
           )}
+
+          {/* Reimprimir (Sprint 10C): disponible siempre (aun cancelada/offline);
+              reenvía una copia por el camino de impresión existente. */}
+          <div className="border-t border-border pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={reimprimir}
+              className="h-11 w-full gap-2 text-base"
+            >
+              <Printer className="size-4" />
+              Reimprimir ticket
+            </Button>
+          </div>
         </section>
+
+        {/* Recibo oculto: window.print() (fallback del navegador) imprime solo
+            este nodo. Si el agente Go está conectado, imprimir() usa el agente y
+            este nodo no se usa. */}
+        <ReciboTermico ticket={reciboReimpresion} />
       </div>
     );
   }

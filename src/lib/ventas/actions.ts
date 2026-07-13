@@ -128,6 +128,9 @@ export type VentaDetalle = {
   // Cliente + su saldo actual (Sprint 10B) — presente si la venta es a crédito.
   // La UI muestra que la devolución a crédito baja este saldo (nota de crédito).
   cliente: { id: string; nombre: string; saldo: number } | null;
+  // Cajero que hizo la venta (Sprint 10C) — para reconstruir el ticket al
+  // reimprimir la copia. null si el perfil no se conoce (ventas sin cajero real).
+  cajero: string | null;
 };
 
 type VentaLineaRow = {
@@ -148,14 +151,22 @@ export async function detalleVenta(ventaId: string): Promise<VentaDetalle | null
   const { data: venta, error } = await supabase
     .from("venta")
     .select(
-      "*, venta_linea ( id, producto_id, nombre, precio_unitario, cantidad, importe, nivel_precio, producto:producto_id ( vendido_por ) ), pago ( * )",
+      "*, venta_linea ( id, producto_id, nombre, precio_unitario, cantidad, importe, nivel_precio, producto:producto_id ( vendido_por ) ), pago ( * ), cajero:cajero_id ( nombre )",
     )
     .eq("id", ventaId)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!venta) return null;
 
-  const v = venta as unknown as Venta & { venta_linea: VentaLineaRow[] | null; pago: Pago[] | null };
+  const v = venta as unknown as Venta & {
+    venta_linea: VentaLineaRow[] | null;
+    pago: Pago[] | null;
+    cajero: { nombre: string } | { nombre: string }[] | null;
+  };
+  // El cajero original (para reimprimir): el embed puede venir como objeto o
+  // arreglo según lo resuelva PostgREST — se normaliza igual que producto.
+  const cajeroRow = Array.isArray(v.cajero) ? v.cajero[0] : v.cajero;
+  const cajero = cajeroRow?.nombre ?? null;
   const lineasRaw = v.venta_linea ?? [];
   const lineIds = lineasRaw.map((l) => l.id);
 
@@ -219,13 +230,14 @@ export async function detalleVenta(ventaId: string): Promise<VentaDetalle | null
   const cliente = cr ? { id: cr.cliente_id, nombre: cr.nombre, saldo: cr.saldo } : null;
 
   return {
-    venta: { ...v, venta_linea: undefined, pago: undefined } as unknown as Venta,
+    venta: { ...v, venta_linea: undefined, pago: undefined, cajero: undefined } as unknown as Venta,
     lineas,
     pagos: v.pago ?? [],
     esCredito: (cargos ?? 0) > 0,
     totalDevuelto,
     numDevoluciones: (devoluciones ?? []).length,
     cliente,
+    cajero,
   };
 }
 
