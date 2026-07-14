@@ -96,6 +96,18 @@ func correrEnConsola() {
 		fmt.Println("  ! Estás usando el token de ejemplo. Empareja desde la app o cámbialo en config.json.")
 	}
 
+	// Auto-actualización también en modo consola/portable: al aplicar una versión
+	// nueva, avisa y sale. En consola no hay SCM que relance, así que el reinicio
+	// es manual (o lo hace el envoltorio que lanzó el .exe); en servicio el SCM
+	// lo relanza solo (ver service_windows.go).
+	agente.IniciarActualizador(
+		func() {
+			fmt.Println("\nagente: se aplicó una actualización. Reinicia el agente para tomar la versión nueva.")
+			os.Exit(0)
+		},
+		func(formato string, a ...interface{}) { fmt.Printf(formato+"\n", a...) },
+	)
+
 	if err := arr.Servidor.Serve(arr.Listener); err != nil {
 		log.Fatalf("agente: %v", err)
 	}
