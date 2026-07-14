@@ -15,6 +15,7 @@ import Link from "next/link";
 import {
   ScanLine, Search, Plus, Minus, X, Banknote, CreditCard,
   ArrowLeftRight, Check, ArrowLeft, Printer, MessageSquare, NotebookPen, UserRound, Tags,
+  Clock, Layers,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -33,9 +34,19 @@ import { useAgenteImpresion } from "@/lib/impresion/use-agente-impresion";
 import { AgregarForm } from "../../catalogo/_components/agregar-form";
 import { AgenteImpresionIndicador } from "./agente-impresion-indicador";
 import { AyudaAtajos } from "./ayuda-atajos";
+import { DialogoAparcar } from "./dialogo-aparcar";
+import { TicketsEnEspera } from "./tickets-en-espera";
 import { ReciboTermico } from "./recibo-termico";
 import { KeyHint } from "@/components/ui/key-hint";
 import { ATAJOS_COBRO } from "@/lib/cobro/atajos";
+import {
+  barrerCaducados,
+  borrar as borrarEnEspera,
+  guardar as guardarEnEspera,
+  listar as listarEnEspera,
+  siguienteNumero as siguienteNumeroEnEspera,
+  type TicketEnEspera,
+} from "@/lib/offline/en-espera";
 import type { PrecioNivel, Producto, SaldoCliente } from "@/lib/types";
 import type { FormaPagoCobro } from "@/lib/cobro/actions";
 
@@ -77,7 +88,9 @@ function estaEnCampoDeTexto(target: EventTarget | null): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
-interface CarritoLinea {
+// Exportado (Sprint 12): el snapshot de un ticket en espera guarda un
+// `carrito: CarritoLinea[]` tal cual — en-espera.ts necesita el tipo.
+export interface CarritoLinea {
   producto: Producto;
   cantidad: number;
   cantidadStr?: string;
@@ -108,7 +121,9 @@ function nivelDeLinea(l: CarritoLinea): PrecioNivel | null {
 }
 
 // Precio unitario aplicado (centavos): el del nivel resuelto, o el normal.
-function precioUnitAplicado(l: CarritoLinea): number {
+// Exportado (Sprint 12): tickets-en-espera.tsx la reusa para el total/vista
+// previa de un ticket aparcado, sin duplicar la lógica de niveles.
+export function precioUnitAplicado(l: CarritoLinea): number {
   const nivel = nivelDeLinea(l);
   return nivel ? nivel.precio : (l.producto.precio ?? 0);
 }
@@ -191,6 +206,28 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   const [reciboActual, setReciboActual] = useState<TicketVenta | null>(null);
   const [solicitudImpresion, setSolicitudImpresion] = useState(0);
   const [telefono, setTelefono] = useState("");
+
+  // ---- ventas en espera (Sprint 12) ------------------------------------------
+  // Puro estado de cliente en IndexedDB — aparcar NUNCA llama crear_venta ni
+  // toca ningún store de dinero/inventario (ver en-espera.ts). ticketActivo*
+  // es null/undefined cuando el carrito actual nace desde cero; se llena al
+  // recuperar un ticket (o tras aparcar uno nuevo por primera vez), para que
+  // volver a aparcar actualice el MISMO registro en vez de duplicarlo.
+  const [enEspera, setEnEspera] = useState<TicketEnEspera[]>([]);
+  const [ticketActivoId, setTicketActivoId] = useState<string | null>(null);
+  const [ticketActivoNombre, setTicketActivoNombre] = useState<string | undefined>(undefined);
+  const [ticketActivoNumero, setTicketActivoNumero] = useState<number | null>(null);
+  const [ticketActivoCreadoEn, setTicketActivoCreadoEn] = useState<number | null>(null);
+  const [modalEsperaAbierto, setModalEsperaAbierto] = useState(false);
+  const [dialogoNombreAbierto, setDialogoNombreAbierto] = useState(false);
+
+  // Barrido de caducidad + primera carga de la lista al entrar a /cobro.
+  useEffect(() => {
+    (async () => {
+      await barrerCaducados();
+      setEnEspera(await listarEnEspera());
+    })();
+  }, []);
 
   function enviarWhatsApp() {
     if (!ultimoTicket) return;
@@ -485,6 +522,102 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     }
   }
 
+  // ---- ventas en espera (Sprint 12): aparcar/recuperar ------------------------
+  // Guarda el snapshot actual (carrito/cliente/teléfono) en el store en
+  // espera — función de bajo nivel, NO toca el estado del carrito (aparcar lo
+  // vacía después; recuperar lo reemplaza con el ticket entrante, sin vaciarlo
+  // primero). Reusa id/numero/creadoEn si el carrito activo ya venía de un
+  // ticket (aparcar de nuevo actualiza el MISMO registro, no crea uno nuevo).
+  async function aparcarSnapshot(nombre: string | undefined): Promise<void> {
+    const id = ticketActivoId ?? crypto.randomUUID();
+    const numero = ticketActivoNumero ?? (await siguienteNumeroEnEspera());
+    const creadoEn = ticketActivoCreadoEn ?? Date.now();
+    await guardarEnEspera({
+      id,
+      numero,
+      nombre: nombre?.trim() || undefined,
+      creadoEn,
+      carrito,
+      clienteId: clienteSel?.cliente_id ?? null,
+      telefono,
+    });
+    setEnEspera(await listarEnEspera());
+  }
+
+  // Aparcar de verdad: guarda + vacía el carrito activo. `nombre` ya viene
+  // resuelto (del diálogo, o reusado si el ticket activo ya tenía uno).
+  async function guardarAparcado(nombre: string | undefined) {
+    setDialogoNombreAbierto(false);
+    try {
+      await aparcarSnapshot(nombre);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo aparcar el ticket.");
+      return;
+    }
+    setCarrito([]);
+    setClienteSel(null);
+    setClienteQuery("");
+    setTelefono("");
+    setQuery("");
+    setTicketActivoId(null);
+    setTicketActivoNombre(undefined);
+    setTicketActivoNumero(null);
+    setTicketActivoCreadoEn(null);
+    inputRef.current?.focus();
+  }
+
+  // Botón "En espera": si el ticket activo ya tiene nombre, no vuelve a
+  // preguntar (reusa el mismo); si no, pide uno opcional antes de guardar.
+  function iniciarAparcar() {
+    if (carrito.length === 0) return;
+    if (ticketActivoNombre) {
+      void guardarAparcado(ticketActivoNombre);
+      return;
+    }
+    setDialogoNombreAbierto(true);
+  }
+
+  // Recuperar un ticket de la lista: si había un carrito activo SIN aparcar,
+  // se aparca solo primero (nunca se pierde en silencio) antes de reemplazarlo.
+  async function recuperarTicket(t: TicketEnEspera) {
+    if (carrito.length > 0) {
+      try {
+        await aparcarSnapshot(ticketActivoNombre);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "No se pudo aparcar el ticket activo antes de cambiar.");
+        return;
+      }
+    }
+    setCarrito(t.carrito);
+    setTelefono(t.telefono);
+    setClienteSel(t.clienteId ? clientes.find((c) => c.cliente_id === t.clienteId) ?? null : null);
+    setTicketActivoId(t.id);
+    setTicketActivoNombre(t.nombre);
+    setTicketActivoNumero(t.numero);
+    setTicketActivoCreadoEn(t.creadoEn);
+    setModalEsperaAbierto(false);
+    await borrarEnEspera(t.id);
+    setEnEspera(await listarEnEspera());
+    setQuery("");
+    inputRef.current?.focus();
+  }
+
+  // Ticket recuperado que se cobra o se cancela: ya no queda "activo" — se
+  // borra del store en espera (nunca deja un fantasma) y se limpia el estado.
+  // Si no venía de un ticket recuperado (ticketActivoId es null), es no-op.
+  function limpiarTicketActivoSiHabia() {
+    const id = ticketActivoId;
+    setTicketActivoId(null);
+    setTicketActivoNombre(undefined);
+    setTicketActivoNumero(null);
+    setTicketActivoCreadoEn(null);
+    if (!id) return;
+    void (async () => {
+      await borrarEnEspera(id);
+      setEnEspera(await listarEnEspera());
+    })();
+  }
+
   function cancelarVenta() {
     if (!confirmarCancelar) {
       setConfirmarCancelar(true);
@@ -494,6 +627,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     setConfirmarCancelar(false);
     setError(null);
     setQuery("");
+    limpiarTicketActivoSiHabia();
     inputRef.current?.focus();
   }
 
@@ -734,6 +868,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       setUltimoTicket(nuevoTicket);
       if (imprimir && agenteConectado) dispararImpresion(nuevoTicket);
       if (clienteIdParaSaldo && creditoParteParaSaldo > 0) ajustarSaldoLocal(clienteIdParaSaldo, creditoParteParaSaldo);
+      limpiarTicketActivoSiHabia();
       setStep("ticket");
     }
 
@@ -766,6 +901,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         setUltimoTicket(nuevoTicket);
         if (imprimir && agenteConectado) dispararImpresion(nuevoTicket);
         if (clienteIdParaSaldo && creditoParteParaSaldo > 0) ajustarSaldoLocal(clienteIdParaSaldo, creditoParteParaSaldo);
+        limpiarTicketActivoSiHabia();
         setStep("ticket");
       } catch (e) {
         if (esErrorDeRed(e)) {
@@ -793,6 +929,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     setClienteResaltado(0);
     setClienteListaCerrada(false);
     setTelefono("");
+    setTicketActivoId(null);
+    setTicketActivoNombre(undefined);
+    setTicketActivoNumero(null);
+    setTicketActivoCreadoEn(null);
     setError(null);
     setConfirmarCancelar(false);
     setResaltado(0);
@@ -825,9 +965,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // de las dos es Enter, así que ninguna choca con el foco de un widget.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      // El modal de ayuda atrapa su propio teclado (foco atrapado real, ver
-      // AyudaAtajos) — mientras está abierto, ningún atajo de aquí actúa.
-      if (ayudaAbierta) return;
+      // Todo modal real (ayuda, diálogo de aparcar, lista de tickets en
+      // espera) atrapa su propio teclado — mientras alguno está abierto,
+      // ningún atajo de aquí actúa (mismo patrón que AyudaAtajos).
+      if (ayudaAbierta || dialogoNombreAbierto || modalEsperaAbierto) return;
 
       if (
         !estaEnCampoDeTexto(e.target) &&
@@ -846,7 +987,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [step, ayudaAbierta]);
+  }, [step, ayudaAbierta, dialogoNombreAbierto, modalEsperaAbierto]);
 
   return (
     <>
@@ -858,12 +999,27 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
       <ReciboTermico ticket={reciboActual} />
       <AyudaAtajos abierto={ayudaAbierta} onClose={() => setAyudaAbierta(false)} />
+      <DialogoAparcar
+        abierto={dialogoNombreAbierto}
+        onCancelar={() => setDialogoNombreAbierto(false)}
+        onConfirmar={(nombre) => void guardarAparcado(nombre)}
+      />
+      <TicketsEnEspera
+        abierto={modalEsperaAbierto}
+        tickets={enEspera}
+        onClose={() => setModalEsperaAbierto(false)}
+        onElegir={(t) => void recuperarTicket(t)}
+      />
 
       <div className="cobro-grid flex flex-col gap-4">
         {/* ---- Ticket / carrito ---- */}
         <section className="flex min-h-[26rem] flex-col rounded-xl border border-border bg-card">
           <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
-            <span className="mono text-[11px] text-muted-foreground">Ticket</span>
+            <span className="mono text-[11px] text-muted-foreground">
+              {ticketActivoNumero != null
+                ? `Ticket ${ticketActivoNumero}${ticketActivoNombre ? ` · ${ticketActivoNombre}` : ""}`
+                : "Ticket"}
+            </span>
             <div className="flex items-center gap-3">
               <span className="mono text-[11px] text-muted-foreground">
                 {totalArticulos} artículo{totalArticulos !== 1 ? "s" : ""}
@@ -1183,6 +1339,31 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               >
                 Cobrar
               </Button>
+
+              {/* Ventas en espera (Sprint 12, paridad Eleventa/Loyverse):
+                  aparcar es puro estado de cliente en IndexedDB — nunca toca
+                  crear_venta ni ningún store de dinero (ver en-espera.ts).
+                  "Tickets en espera" siempre disponible (incluso con el
+                  carrito vacío: así se recupera uno recién llegado). */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={iniciarAparcar}
+                  disabled={carrito.length === 0}
+                  className="flex h-11 items-center justify-center gap-2 rounded-md border border-border text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                >
+                  <Clock className="size-4" />
+                  En espera
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModalEsperaAbierto(true)}
+                  className="flex h-11 items-center justify-center gap-2 rounded-md border border-border text-sm text-muted-foreground transition-colors hover:bg-accent"
+                >
+                  <Layers className="size-4" />
+                  Tickets en espera ({enEspera.length})
+                </button>
+              </div>
 
               {carrito.length > 0 && (
                 // Sin tecla dedicada a propósito (corrección 8-jul: Eleventa

@@ -9,11 +9,18 @@ const DB_NOMBRE = "ensoulve-brasa-offline";
 // v2 (Sprint 7): agrega la cola de abonos y normaliza las ventas pendientes
 // viejas (que traían `pago` singular) a `pagos` (arreglo), para soportar pago
 // mixto y crédito sin perder ventas encoladas antes de la actualización.
-const DB_VERSION = 2;
+// v3 (Sprint 12): agrega ventas_en_espera (tickets aparcados) — store nuevo,
+// sin migración de datos.
+const DB_VERSION = 3;
 
 export const STORE_PENDIENTES = "ventas_pendientes";
 export const STORE_CONTADOR = "contador_folio_local";
 export const STORE_ABONOS = "abonos_pendientes";
+// Tickets en espera (Sprint 12): puro estado de cliente, NUNCA ventas ya
+// cobradas — no confundir con STORE_PENDIENTES (esas sí ya se cobraron
+// offline y esperan subir). Aparcar un ticket aquí no llama ninguna RPC ni
+// toca ningún store de dinero/inventario.
+export const STORE_EN_ESPERA = "ventas_en_espera";
 
 function solicitud<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -38,6 +45,9 @@ function abrirDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_ABONOS)) {
         db.createObjectStore(STORE_ABONOS, { keyPath: "idempotencia" });
+      }
+      if (!db.objectStoreNames.contains(STORE_EN_ESPERA)) {
+        db.createObjectStore(STORE_EN_ESPERA, { keyPath: "id" });
       }
 
       // Migración v1 -> v2: las ventas encoladas con el esquema viejo traían
