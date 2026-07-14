@@ -1,0 +1,16 @@
+{
+  "binarios": {
+    "386": {
+      "firma": "untrusted comment: signature from private key: EA4D922D4F7D5A0C\nRWQMWn1PLZJN6syt5CbCgZFsoHgJjt3wgT8hu+qKKT4c8NTKbbJgZokvu/EQsNWFqJfnm+7aJ7ut2pTIf7nSJJiEm9PAmRUbngw=\ntrusted comment: timestamp:1783997206\nh7mfAQonIpat0baQvzF3KNTGoqOm2fXNZzKt38WFcSra5UKd99KNIRwTf2ZDgktUFqsf0ZsChEWpHHHmZvvGDQ==",
+      "sha256": "1e8a8f4ecb880d6166dee1e38c2bb0aba586d6112c75873b9c41b42cdd456e1a",
+      "url": "https://brasa.ensoulve.com/descargas/agente-2.386.exe"
+    },
+    "amd64": {
+      "firma": "untrusted comment: signature from private key: EA4D922D4F7D5A0C\nRWQMWn1PLZJN6lOFIeR6FOKvqNetocBIyiP+BEQgQyOwhpdRW0ngfPjhxJJ27INKGSFOg62C+mnO5C/lCwfo8PalsEBGRSnCnQI=\ntrusted comment: timestamp:1783997206\nId9LD2sthruk5BSrZXH0PdvUnW92hyrsgbgIA7xPj1CkrVhpCaGBrf7p0cxuJAtWx5MTXDwdywbpF7uIQKJODQ==",
+      "sha256": "e19b6c15b8e2572712d3377508e37cd405ae7248a9d75244a273ba1baea243fe",
+      "url": "https://brasa.ensoulve.com/descargas/agente-2.amd64.exe"
+    }
+  },
+  "min_soportado": 1,
+  "version": 2
+}
