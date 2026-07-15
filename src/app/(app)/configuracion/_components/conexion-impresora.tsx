@@ -17,7 +17,7 @@
 // y los estados de acción se tocan solo desde manejadores (clics), no efectos.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Printer, Download, RotateCw, Check, Usb, Wifi, Plug, ServerCog, ChevronDown } from "lucide-react";
+import { Printer, Download, RotateCw, Check, Usb, Wifi, Plug, ServerCog } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -63,9 +63,6 @@ export function ConexionImpresora() {
   // por instalación, no un valor fijo de la plataforma (cada tienda/impresora
   // trae el rollo que trae).
   const [anchoPapelSel, setAnchoPapelSel] = useState<58 | 80>(80);
-  // Opción secundaria (portable) colapsada por default — la principal es el
-  // instalador con servicio de Windows (arranca solo, sin ventana).
-  const [mostrarPortable, setMostrarPortable] = useState(false);
 
   const montadoRef = useRef(true);
   const pasoRef = useRef<Paso>("cargando");
@@ -261,63 +258,6 @@ export function ConexionImpresora() {
             </ol>
           </div>
 
-          {/* Opción SECUNDARIA: el .exe portable. Útil para una prueba rápida,
-              pero no arranca solo (hay que abrirlo a mano cada vez que se
-              reinicia la PC) y deja una consola abierta — por eso va colapsada
-              y con la advertencia explícita. */}
-          <div className="rounded-lg border border-border p-3">
-            <button
-              type="button"
-              onClick={() => setMostrarPortable((v) => !v)}
-              className="flex w-full items-center justify-between gap-2 text-left"
-              aria-expanded={mostrarPortable}
-            >
-              <span className="mono text-[11px] text-muted-foreground">
-                Modo rápido, portable (no arranca solo)
-              </span>
-              <ChevronDown
-                className={cn(
-                  "size-3.5 text-muted-foreground transition-transform",
-                  mostrarPortable && "rotate-180",
-                )}
-              />
-            </button>
-
-            {mostrarPortable && (
-              <div className="mt-3 flex flex-col gap-3">
-                <p className="text-xs text-muted-foreground">
-                  Para probar sin instalar nada. Hay que abrirlo a mano cada vez que se reinicia la
-                  PC y deja una ventana de consola abierta — no es lo que se debe dejar corriendo
-                  en el mostrador todos los días.
-                </p>
-                <div className="flex flex-wrap gap-2.5">
-                  <a
-                    href="/descargas/agente-impresion-amd64.exe"
-                    download="agente-impresion-amd64.exe"
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-                  >
-                    <Download className="size-4" />
-                    Windows 64 bits
-                  </a>
-                  <a
-                    href="/descargas/agente-impresion-386.exe"
-                    download="agente-impresion-386.exe"
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-                  >
-                    <Download className="size-4" />
-                    Windows 32 bits (Windows 7 / Viejo)
-                  </a>
-                </div>
-                <ol className="list-decimal pl-4 mono text-[10px] text-muted-foreground flex flex-col gap-1.5">
-                  <li>Descarga el archivo que corresponda a tu Windows.</li>
-                  <li>Haz doble clic sobre el archivo descargado para ejecutarlo.</li>
-                  <li>Manten abierta la ventana negra de la consola (puedes minimizarla) mientras uses el sistema.</li>
-                  <li>Pulsa &quot;Ya lo inicié, reintentar&quot; abajo para conectarlo.</li>
-                </ol>
-              </div>
-            )}
-          </div>
-
           <div className="flex flex-wrap gap-2 mt-1">
             <button
               type="button"
@@ -325,7 +265,7 @@ export function ConexionImpresora() {
               className="inline-flex h-11 items-center gap-2 rounded-md border border-border px-4 text-sm text-muted-foreground transition-colors hover:bg-accent"
             >
               <RotateCw className="size-4" />
-              Ya lo instalé/inicié, reintentar
+              Ya lo instalé, reintentar
             </button>
           </div>
         </div>
