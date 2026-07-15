@@ -71,24 +71,17 @@ con `EnumPrinters` (equivalente al `Get-CimInstance Win32_Printer` del Node).
 
 ---
 
-## Para Jesús — usar el agente en una PC de la tienda (Modo Rápido / Sin USB)
+## Para Jesús — usar el agente en una PC de la tienda
 
-Para realizar pruebas rápidas en la tienda del papá hoy, **no necesitas llevar el agente en una memoria USB ni configurar archivos a mano**. El sistema web se encarga de todo el proceso de descarga y emparejamiento:
+Para probar en la tienda del papá **no necesitas llevar el agente en una memoria
+USB ni configurar archivos a mano**: la web ofrece un único camino de
+distribución, el **instalador** (servicio de Windows con auto-arranque, sin
+consola que dejar abierta) — ver "Instalación de un clic (recomendado):
+instalador + servicio" más abajo para el flujo completo (Configuración →
+Impresora → "Instalar agente de impresión" → "Ya lo instalé, reintentar" →
+"Conectar" → elegir impresora).
 
-1. **Abre la Web de Brasa** en la PC de la tienda (en Windows 7 utiliza **Firefox ESR 115** para máxima compatibilidad).
-2. Navega a **Configuración → Impresora**. Al detectar que el agente no está corriendo localmente, la web te presentará los enlaces de descarga directa.
-3. **Descarga el ejecutable** según el tipo de Windows de la PC:
-   - **Windows 64 bits (Recomendado)** para sistemas modernos.
-   - **Windows 32 bits (Windows 7 / Viejo)** para PCs antiguas de 32 bits.
-4. Abre la carpeta de descargas de la PC y **haz doble clic** sobre el archivo `.exe` descargado.
-   - Se abrirá una ventana de comandos (consola) de Windows indicando que el agente está activo y escuchando en `http://127.0.0.1:9430`.
-   - **Importante**: Mantén esta ventana abierta (puedes minimizarla) para procesar las impresiones.
-5. Regresa al navegador y haz clic en **"Ya lo inicié, reintentar"**. El sistema detectará el agente y mostrará el botón **"Conectar"**.
-6. Haz clic en **Conectar**. La app generará de manera segura un token único de instalación y emparejará el agente local (`POST /emparejar`), guardándolo directamente en su archivo `config.json`.
-7. Elige el transporte (**USB** o **Red**):
-   - Si eliges **USB**, selecciona la impresora térmica instalada de la lista que te cargará el agente de forma automática.
-   - Si eliges **Red**, escribe la IP de la impresora.
-8. Pulsa **Guardar impresora** (`POST /configurar`) y listo. Ya puedes realizar ventas de prueba desde `/cobro`.
+En Windows 7 usa **Firefox ESR 115** para máxima compatibilidad.
 
 ---
 
@@ -97,7 +90,9 @@ Para realizar pruebas rápidas en la tienda del papá hoy, **no necesitas llevar
 Si por algún motivo necesitas configurar el agente escribiendo el archivo de configuración a mano:
 
 1. **Copia dos archivos** a una carpeta cualquiera de la PC (p. ej. `C:\ensoulve\`):
-   - el `.exe` que toque (`agente-impresion-amd64.exe` o `agente-impresion-386.exe`).
+   - el `.exe` que toque, compilado con `build.ps1`/`build.sh` (`dist/agente-impresion-amd64.exe`
+     o `dist/agente-impresion-386.exe`) — la web ya no ofrece descarga directa de estos
+     binarios, solo el instalador (ver arriba).
    - **`config.json`** (copia `config.example.json` y renómbralo).
 2. **Edita `config.json`** al lado del `.exe` (el agente lo lee **de su misma carpeta**, no importa desde dónde lo ejecutes):
    - `transporte`: `"red"` (impresora de red) o `"usb"` (impresora de Windows).
