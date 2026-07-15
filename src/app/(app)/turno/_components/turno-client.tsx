@@ -1,17 +1,29 @@
 "use client";
 // Apertura/cierre de turno y corte de caja (Sprint 5 · E4). El bloqueo real
 // de "no cobrar sin turno" vive en /cobro (ver cobro/page.tsx); esta
-// pantalla es donde el turno realmente abre y cierra.
+// pantalla es donde el turno realmente abre y cierra. Sprint 13 agrega los
+// MOVIMIENTOS DE CAJA (entradas/salidas de efectivo fuera de las ventas), que
+// ajustan el efectivo esperado del corte.
 
 import { useState, useEffect, useTransition } from "react";
-import { ArrowLeft, Check, Clock } from "lucide-react";
+import { ArrowLeft, Check, Clock, ArrowLeftRight, ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { MoneyInput } from "@/components/ui/money-input";
 import { cn } from "@/lib/utils";
 import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
-import { abrirTurno, cerrarTurno, turnoAbierto, resumenTurno, type ResumenTurno } from "@/lib/turno/actions";
-import type { FormaPago, Turno } from "@/lib/types";
+import {
+  abrirTurno,
+  cerrarTurno,
+  turnoAbierto,
+  resumenTurno,
+  listarMovimientosCaja,
+  registrarMovimientoCaja,
+  cancelarMovimientoCaja,
+  type ResumenTurno,
+} from "@/lib/turno/actions";
+import type { FormaPago, MovimientoCaja, Turno } from "@/lib/types";
 
 const FORMAS_LABEL: Record<FormaPago, string> = {
   efectivo: "Efectivo",
@@ -21,14 +33,31 @@ const FORMAS_LABEL: Record<FormaPago, string> = {
 
 type Step = "abrir" | "resumen" | "cerrar" | "corte";
 
+// Resumen "vacío" de un turno recién abierto (sin ventas ni movimientos).
+function resumenVacio(fondoInicial: number): ResumenTurno {
+  return {
+    numVentas: 0,
+    totalVentas: 0,
+    totalesFormaPago: {},
+    totalesAbonos: {},
+    totalDevoluciones: 0,
+    totalEntradasCaja: 0,
+    totalSalidasCaja: 0,
+    efectivoEsperado: fondoInicial,
+    ventasSinTurno: 0,
+  };
+}
+
 interface Props {
   turnoInicial: Turno | null;
   resumenInicial: ResumenTurno | null;
+  movimientosInicial: MovimientoCaja[];
 }
 
-export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
+export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }: Props) {
   const [turno, setTurno] = useState(turnoInicial);
   const [resumen, setResumen] = useState(resumenInicial);
+  const [movimientos, setMovimientos] = useState<MovimientoCaja[]>(movimientosInicial);
   const [step, setStep] = useState<Step>(turnoInicial ? "resumen" : "abrir");
   const [fondoStr, setFondoStr] = useState("");
   const [conteoStr, setConteoStr] = useState("");
@@ -37,14 +66,28 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
   const [turnoCerrado, setTurnoCerrado] = useState<Turno | null>(null);
   const [ventasSinTurnoCierre, setVentasSinTurnoCierre] = useState(0);
 
+  // --- Estado de la sección "Movimientos de caja" (Sprint 13) ---
+  // Formulario de captura: null (cerrado) o el tipo elegido; el motivo/monto se
+  // capturan cuando está abierto. Confirmación de dos toques para cancelar.
+  const [formMov, setFormMov] = useState<"entrada" | "salida" | null>(null);
+  const [movMontoStr, setMovMontoStr] = useState("");
+  const [movMotivo, setMovMotivo] = useState("");
+  const [movError, setMovError] = useState<string | null>(null);
+  const [movPending, startMovTransition] = useTransition();
+  const [confirmarCancelar, setConfirmarCancelar] = useState<string | null>(null);
+
   useEffect(() => {
     async function refrescar() {
       try {
         const actual = await turnoAbierto();
         if (actual) {
-          const res = await resumenTurno(actual);
+          const [res, movs] = await Promise.all([
+            resumenTurno(actual),
+            listarMovimientosCaja(actual.id),
+          ]);
           setTurno(actual);
           setResumen(res);
+          setMovimientos(movs);
           // Solo forzar a ir a 'resumen' si veníamos de la pantalla de 'abrir'
           if (step === "abrir") {
             setStep("resumen");
@@ -55,6 +98,7 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
           if (step === "resumen" || step === "cerrar") {
             setTurno(null);
             setResumen(null);
+            setMovimientos([]);
             setStep("abrir");
           }
         }
@@ -82,15 +126,8 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
       try {
         const nuevo = await abrirTurno(fondo);
         setTurno(nuevo);
-        setResumen({
-          numVentas: 0,
-          totalVentas: 0,
-          totalesFormaPago: {},
-          totalesAbonos: {},
-          totalDevoluciones: 0,
-          efectivoEsperado: nuevo.fondo_inicial,
-          ventasSinTurno: 0,
-        });
+        setResumen(resumenVacio(nuevo.fondo_inicial));
+        setMovimientos([]);
         setFondoStr("");
         setStep("resumen");
       } catch (e) {
@@ -128,9 +165,74 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
   function nuevoTurno() {
     setTurno(null);
     setResumen(null);
+    setMovimientos([]);
     setTurnoCerrado(null);
     setError(null);
     setStep("abrir");
+  }
+
+  // --- Movimientos de caja ---
+  function abrirFormMov(tipo: "entrada" | "salida") {
+    setMovError(null);
+    setConfirmarCancelar(null);
+    setMovMontoStr("");
+    setMovMotivo("");
+    setFormMov(tipo);
+  }
+
+  function cerrarFormMov() {
+    setFormMov(null);
+    setMovError(null);
+    setMovMontoStr("");
+    setMovMotivo("");
+  }
+
+  async function recargarTurno(turnoId: string) {
+    const actual = turno && turno.id === turnoId ? turno : await turnoAbierto();
+    if (!actual) return;
+    const [res, movs] = await Promise.all([
+      resumenTurno(actual),
+      listarMovimientosCaja(actual.id),
+    ]);
+    setResumen(res);
+    setMovimientos(movs);
+  }
+
+  function handleRegistrarMov() {
+    if (!turno || !formMov) return;
+    const monto = parsePeso(movMontoStr);
+    if (monto == null || monto <= 0) {
+      setMovError("Escribe un monto válido.");
+      return;
+    }
+    if (formMov === "salida" && movMotivo.trim() === "") {
+      setMovError("Indica el motivo de la salida de efectivo.");
+      return;
+    }
+    setMovError(null);
+    startMovTransition(async () => {
+      try {
+        await registrarMovimientoCaja(turno.id, formMov, monto, { motivo: movMotivo });
+        await recargarTurno(turno.id);
+        cerrarFormMov();
+      } catch (e) {
+        setMovError(e instanceof Error ? e.message : "No se pudo registrar el movimiento.");
+      }
+    });
+  }
+
+  function handleCancelarMov(movimientoId: string) {
+    if (!turno) return;
+    setMovError(null);
+    startMovTransition(async () => {
+      try {
+        await cancelarMovimientoCaja(movimientoId);
+        await recargarTurno(turno.id);
+        setConfirmarCancelar(null);
+      } catch (e) {
+        setMovError(e instanceof Error ? e.message : "No se pudo cancelar el movimiento.");
+      }
+    });
   }
 
   if (step === "abrir") {
@@ -216,6 +318,23 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
             </div>
           )}
 
+          {resumen && (resumen.totalEntradasCaja > 0 || resumen.totalSalidasCaja > 0) && (
+            <div className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
+              {resumen.totalEntradasCaja > 0 && (
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Entradas (efectivo)</span>
+                  <span className="mono tabular-nums text-success">+{formatPeso(resumen.totalEntradasCaja)}</span>
+                </div>
+              )}
+              {resumen.totalSalidasCaja > 0 && (
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Salidas (efectivo)</span>
+                  <span className="mono tabular-nums text-destructive">−{formatPeso(resumen.totalSalidasCaja)}</span>
+                </div>
+              )}
+            </div>
+          )}
+
           {resumen && (
             <div className="mt-3 flex items-baseline justify-between border-t border-border pt-3">
               <span className="text-sm text-muted-foreground">Efectivo esperado en caja</span>
@@ -229,6 +348,23 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
             </p>
           )}
         </section>
+
+        <MovimientosCaja
+          movimientos={movimientos}
+          formMov={formMov}
+          movMontoStr={movMontoStr}
+          movMotivo={movMotivo}
+          movError={movError}
+          movPending={movPending}
+          confirmarCancelar={confirmarCancelar}
+          onAbrirForm={abrirFormMov}
+          onCerrarForm={cerrarFormMov}
+          onMontoChange={setMovMontoStr}
+          onMotivoChange={setMovMotivo}
+          onRegistrar={handleRegistrarMov}
+          onPedirCancelar={setConfirmarCancelar}
+          onConfirmarCancelar={handleCancelarMov}
+        />
 
         <Button onClick={irACerrar} variant="outline" className="h-12 w-full text-base">
           Cerrar turno
@@ -306,6 +442,18 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
               <span className="mono tabular-nums text-destructive">−{formatPeso(turnoCerrado.total_devoluciones ?? 0)}</span>
             </div>
           )}
+          {(turnoCerrado.total_entradas_caja ?? 0) > 0 && (
+            <div className="flex items-baseline justify-between text-sm">
+              <span className="text-muted-foreground">Entradas (efectivo)</span>
+              <span className="mono tabular-nums text-success">+{formatPeso(turnoCerrado.total_entradas_caja ?? 0)}</span>
+            </div>
+          )}
+          {(turnoCerrado.total_salidas_caja ?? 0) > 0 && (
+            <div className="flex items-baseline justify-between text-sm">
+              <span className="text-muted-foreground">Salidas (efectivo)</span>
+              <span className="mono tabular-nums text-destructive">−{formatPeso(turnoCerrado.total_salidas_caja ?? 0)}</span>
+            </div>
+          )}
           <div className="flex items-baseline justify-between text-sm">
             <span className="text-muted-foreground">Efectivo esperado</span>
             <span className="mono tabular-nums">{formatPeso(turnoCerrado.efectivo_esperado ?? 0)}</span>
@@ -342,4 +490,221 @@ export function TurnoClient({ turnoInicial, resumenInicial }: Props) {
   }
 
   return null;
+}
+
+// ---- Sección "Movimientos de caja" (Sprint 13) ------------------------------
+// Vive en el paso `resumen`: dos botones (Entrada / Salida) que abren un
+// formulario inline (monto + motivo), y la lista de movimientos del turno con
+// "Cancelar" por fila (confirmación de dos toques). Las filas ya reversadas se
+// muestran atenuadas/tachadas, no desaparecen (historia inmutable).
+
+interface MovimientosCajaProps {
+  movimientos: MovimientoCaja[];
+  formMov: "entrada" | "salida" | null;
+  movMontoStr: string;
+  movMotivo: string;
+  movError: string | null;
+  movPending: boolean;
+  confirmarCancelar: string | null;
+  onAbrirForm: (tipo: "entrada" | "salida") => void;
+  onCerrarForm: () => void;
+  onMontoChange: (v: string) => void;
+  onMotivoChange: (v: string) => void;
+  onRegistrar: () => void;
+  onPedirCancelar: (id: string | null) => void;
+  onConfirmarCancelar: (id: string) => void;
+}
+
+function MovimientosCaja({
+  movimientos,
+  formMov,
+  movMontoStr,
+  movMotivo,
+  movError,
+  movPending,
+  confirmarCancelar,
+  onAbrirForm,
+  onCerrarForm,
+  onMontoChange,
+  onMotivoChange,
+  onRegistrar,
+  onPedirCancelar,
+  onConfirmarCancelar,
+}: MovimientosCajaProps) {
+  // Ids de movimientos originales que ya tienen un reverso (para tacharlos).
+  const reversados = new Set(
+    movimientos.filter((m) => m.reverso_de != null).map((m) => m.reverso_de as string),
+  );
+
+  return (
+    <section className="rounded-xl border border-border bg-card p-5">
+      <div className="flex items-center gap-2">
+        <ArrowLeftRight className="size-4 text-muted-foreground" />
+        <span className="mono text-[11px] uppercase text-muted-foreground">Movimientos de caja</span>
+      </div>
+
+      {formMov === null ? (
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => onAbrirForm("entrada")}
+            className="flex h-11 items-center justify-center gap-2 rounded-md border border-border text-sm text-foreground transition-colors hover:bg-accent"
+          >
+            <ArrowDownToLine className="size-4 text-success" />
+            Entrada
+          </button>
+          <button
+            type="button"
+            onClick={() => onAbrirForm("salida")}
+            className="flex h-11 items-center justify-center gap-2 rounded-md border border-border text-sm text-foreground transition-colors hover:bg-accent"
+          >
+            <ArrowUpFromLine className="size-4 text-destructive" />
+            Salida
+          </button>
+        </div>
+      ) : (
+        <div className="mt-3 flex flex-col gap-3 rounded-lg border border-border p-3">
+          <div className="flex items-center gap-2">
+            {formMov === "entrada" ? (
+              <ArrowDownToLine className="size-4 text-success" />
+            ) : (
+              <ArrowUpFromLine className="size-4 text-destructive" />
+            )}
+            <span className="text-sm font-medium">
+              {formMov === "entrada" ? "Entrada de efectivo" : "Salida de efectivo"}
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="mov-monto" className="text-xs text-muted-foreground">
+              Monto
+            </label>
+            <MoneyInput id="mov-monto" value={movMontoStr} onChange={onMontoChange} onEnter={onRegistrar} />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="mov-motivo" className="text-xs text-muted-foreground">
+              Motivo {formMov === "salida" ? "(obligatorio)" : "(opcional)"}
+            </label>
+            <Input
+              id="mov-motivo"
+              value={movMotivo}
+              onChange={(e) => onMotivoChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") onRegistrar();
+                if (e.key === "Escape") onCerrarForm();
+              }}
+              placeholder={formMov === "salida" ? "Pago al repartidor, retiro a caja fuerte…" : "Inyección de cambio…"}
+              className="h-11 text-sm"
+            />
+          </div>
+
+          {movError && <ErrorBanner>{movError}</ErrorBanner>}
+
+          <div className="flex gap-2">
+            <Button onClick={onRegistrar} disabled={movPending} className="h-11 flex-1">
+              {movPending ? "Guardando…" : "Guardar"}
+            </Button>
+            <button
+              type="button"
+              onClick={onCerrarForm}
+              className="h-11 rounded-md border border-border px-4 text-sm text-muted-foreground transition-colors hover:bg-accent"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {formMov === null && movError && (
+        <div className="mt-3">
+          <ErrorBanner>{movError}</ErrorBanner>
+        </div>
+      )}
+
+      {movimientos.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
+          {movimientos.map((m) => {
+            const esReverso = m.tipo === "reverso_entrada" || m.tipo === "reverso_salida";
+            const anulado = reversados.has(m.id);
+            // Signo mostrado: entrada +, salida −, reverso_entrada −, reverso_salida +.
+            const positivo = m.tipo === "entrada" || m.tipo === "reverso_salida";
+            const etiqueta = esReverso
+              ? m.tipo === "reverso_entrada"
+                ? "Cancelación de entrada"
+                : "Cancelación de salida"
+              : m.tipo === "entrada"
+                ? "Entrada"
+                : "Salida";
+            return (
+              <li key={m.id} className="flex items-center justify-between gap-2 py-1">
+                <div className={cn("flex min-w-0 flex-col", (esReverso || anulado) && "opacity-60")}>
+                  <div className="flex items-center gap-1.5">
+                    {!esReverso &&
+                      (m.tipo === "entrada" ? (
+                        <ArrowDownToLine className="size-3.5 shrink-0 text-success" />
+                      ) : (
+                        <ArrowUpFromLine className="size-3.5 shrink-0 text-destructive" />
+                      ))}
+                    <span className={cn("text-sm", anulado && "line-through")}>{etiqueta}</span>
+                    <span className="mono shrink-0 text-[10px] text-muted-foreground">
+                      {new Date(m.created_at).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </div>
+                  {m.motivo && (
+                    <span className="truncate text-xs text-muted-foreground" title={m.motivo}>
+                      {m.motivo}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  <span
+                    className={cn(
+                      "mono text-sm tabular-nums",
+                      anulado && "line-through",
+                      esReverso ? "text-muted-foreground" : positivo ? "text-success" : "text-destructive",
+                    )}
+                  >
+                    {positivo ? "+" : "−"}
+                    {formatPeso(m.monto)}
+                  </span>
+
+                  {!esReverso && !anulado && (
+                    confirmarCancelar === m.id ? (
+                      <span className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onConfirmarCancelar(m.id)}
+                          disabled={movPending}
+                          className="h-11 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20"
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onPedirCancelar(null)}
+                          className="h-11 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent"
+                        >
+                          No
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onPedirCancelar(m.id)}
+                        className="h-11 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent"
+                      >
+                        Cancelar
+                      </button>
+                    )
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
 }
