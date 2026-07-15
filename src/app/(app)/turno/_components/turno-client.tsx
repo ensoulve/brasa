@@ -73,7 +73,12 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
   const [movMontoStr, setMovMontoStr] = useState("");
   const [movMotivo, setMovMotivo] = useState("");
   const [movError, setMovError] = useState<string | null>(null);
-  const [movPending, startMovTransition] = useTransition();
+  // Booleano explícito (NO useTransition): isPending de useTransition no se
+  // reinicia de forma confiable tras una transición con varios `await` de
+  // server actions encadenados (registrarMovimientoCaja + recargarTurno) —
+  // quirk de React 19 que dejaba el botón atorado en "Guardando…" después del
+  // primer movimiento. Mismo patrón que `ocupado` en conexion-impresora.tsx.
+  const [movOcupado, setMovOcupado] = useState(false);
   const [confirmarCancelar, setConfirmarCancelar] = useState<string | null>(null);
 
   useEffect(() => {
@@ -210,29 +215,35 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
       return;
     }
     setMovError(null);
-    startMovTransition(async () => {
+    setMovOcupado(true);
+    (async () => {
       try {
         await registrarMovimientoCaja(turno.id, formMov, monto, { motivo: movMotivo });
         await recargarTurno(turno.id);
         cerrarFormMov();
       } catch (e) {
         setMovError(e instanceof Error ? e.message : "No se pudo registrar el movimiento.");
+      } finally {
+        setMovOcupado(false);
       }
-    });
+    })();
   }
 
   function handleCancelarMov(movimientoId: string) {
     if (!turno) return;
     setMovError(null);
-    startMovTransition(async () => {
+    setMovOcupado(true);
+    (async () => {
       try {
         await cancelarMovimientoCaja(movimientoId);
         await recargarTurno(turno.id);
         setConfirmarCancelar(null);
       } catch (e) {
         setMovError(e instanceof Error ? e.message : "No se pudo cancelar el movimiento.");
+      } finally {
+        setMovOcupado(false);
       }
-    });
+    })();
   }
 
   if (step === "abrir") {
@@ -355,7 +366,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           movMontoStr={movMontoStr}
           movMotivo={movMotivo}
           movError={movError}
-          movPending={movPending}
+          movOcupado={movOcupado}
           confirmarCancelar={confirmarCancelar}
           onAbrirForm={abrirFormMov}
           onCerrarForm={cerrarFormMov}
@@ -504,7 +515,7 @@ interface MovimientosCajaProps {
   movMontoStr: string;
   movMotivo: string;
   movError: string | null;
-  movPending: boolean;
+  movOcupado: boolean;
   confirmarCancelar: string | null;
   onAbrirForm: (tipo: "entrada" | "salida") => void;
   onCerrarForm: () => void;
@@ -521,7 +532,7 @@ function MovimientosCaja({
   movMontoStr,
   movMotivo,
   movError,
-  movPending,
+  movOcupado,
   confirmarCancelar,
   onAbrirForm,
   onCerrarForm,
@@ -602,8 +613,8 @@ function MovimientosCaja({
           {movError && <ErrorBanner>{movError}</ErrorBanner>}
 
           <div className="flex gap-2">
-            <Button onClick={onRegistrar} disabled={movPending} className="h-11 flex-1">
-              {movPending ? "Guardando…" : "Guardar"}
+            <Button onClick={onRegistrar} disabled={movOcupado} className="h-11 flex-1">
+              {movOcupado ? "Guardando…" : "Guardar"}
             </Button>
             <button
               type="button"
@@ -676,7 +687,7 @@ function MovimientosCaja({
                         <button
                           type="button"
                           onClick={() => onConfirmarCancelar(m.id)}
-                          disabled={movPending}
+                          disabled={movOcupado}
                           className="h-11 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20"
                         >
                           Confirmar
