@@ -167,10 +167,14 @@ export const CampoBusqueda = forwardRef<CampoBusquedaHandle, Props>(function Cam
 
       <div
         ref={elRef}
-        // `plaintext-only` le pide al navegador que nunca meta formato en el
-        // contenteditable. Los que no lo soportan caen a "true" y quedan
-        // igual de limpios por el preventDefault de Enter + el pegado plano.
-        contentEditable="plaintext-only"
+        // `contentEditable={true}` (no "plaintext-only"): Firefox ESR 115
+        // — la PC de la tienda del piloto, ver browserslist en package.json —
+        // deja el campo NO EDITABLE con "plaintext-only" (soporte parcial de
+        // esa variante). El texto plano ya está garantizado por otro lado: el
+        // preventDefault de Enter bloquea el único salto de línea posible, y
+        // handlePaste limpia cualquier formato del portapapeles — así que
+        // "true" queda igual de limpio sin depender de esa variante.
+        contentEditable={true}
         suppressContentEditableWarning
         role="searchbox"
         aria-label={ariaLabel ?? "Buscar o escanear producto"}
