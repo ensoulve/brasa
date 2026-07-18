@@ -1,21 +1,32 @@
 "use client";
-// Buscador del cobro sobre `contenteditable` en vez de <input> (fix 14-jul).
+// Campo de texto de una sola línea del cobro sobre `contenteditable` en vez
+// de <input> (fix 14-jul; generalizado 18-jul para cubrir TODA la pantalla,
+// no solo el buscador de productos — ver "nada a medias" en CLAUDE.md).
 //
 // POR QUÉ NO ES UN <input>: los gestores de contraseñas se enganchan a
 // CUALQUIER control de formulario de texto por heurística. Los `data-*ignore`
-// que traía este campo (`data-lpignore`, `data-1p-ignore`, `data-bwignore`)
-// son convenciones propias de 1Password/LastPass/Bitwarden/Dashlane — NO son
-// estándar web, y iCloud/Apple Passwords no implementa ningún opt-out: ni
-// esos atributos ni `autocomplete="off"` lo callan, así que su popover salía
-// encima del buscador cada vez que el cajero enfocaba el campo. Un elemento
-// que no es control de formulario queda fuera de esa heurística, así que
-// esto calla a TODOS los gestores, no solo al de Apple.
+// que traía originalmente el buscador de productos (`data-lpignore`,
+// `data-1p-ignore`, `data-bwignore`) son convenciones propias de
+// 1Password/LastPass/Bitwarden/Dashlane — NO son estándar web, y
+// iCloud/Apple Passwords no implementa ningún opt-out: ni esos atributos ni
+// `autocomplete="off"` lo callan. Apple además sugiere autofill de CONTACTO
+// (teléfono/correo), no solo contraseñas, así que un `type="tel"` como el de
+// WhatsApp es blanco igual que un campo de usuario. Un elemento que no es
+// control de formulario queda fuera de toda esa heurística — esto calla a
+// TODOS los gestores, no solo al de Apple.
 //
-// Se comporta como un buscador de una sola línea: Enter nunca inserta salto
-// (lo maneja el padre: escaneo/submit/cobrar), el pegado entra como texto
-// plano, y el placeholder es un ::before (un contenteditable no tiene
-// atributo `placeholder`). Accesible como `role="searchbox"` — el lector de
-// pantalla lo anuncia como campo de búsqueda y es 100% operable por teclado.
+// Se comporta como un campo de una sola línea: Enter nunca inserta salto
+// (lo maneja el padre: escaneo/submit/cobrar/elegir), el pegado entra como
+// texto plano, y el placeholder es un ::before (un contenteditable no tiene
+// atributo `placeholder`). Accesible como `role="searchbox"` (default) o
+// `role="textbox"` (campos que no son de búsqueda, ej. teléfono) — el lector
+// de pantalla lo anuncia correctamente y es 100% operable por teclado.
+//
+// Filtro numérico opcional (`soloNumeros`/`maxLongitud`, ej. el teléfono a 10
+// dígitos): se aplica en cada `input` y corrige el DOM a mano si el texto
+// tecleado se descarta completo (una letra sobre un valor que no cambia) —
+// si no, el DOM se quedaría con la letra sucia porque `value` (prop) no
+// habría cambiado y el efecto de sincronización de abajo no correría.
 
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
@@ -33,6 +44,20 @@ interface Props {
   placeholder?: string;
   className?: string;
   autoFocus?: boolean;
+  id?: string;
+  role?: "searchbox" | "textbox";
+  inputMode?: React.HTMLAttributes<HTMLDivElement>["inputMode"];
+  // Filtro numérico (ej. teléfono): descarta todo lo que no sea dígito y
+  // trunca a `maxLongitud`. No es un filtro genérico a propósito — el único
+  // caso real en esta pantalla es "solo dígitos, máx N".
+  soloNumeros?: boolean;
+  maxLongitud?: number;
+  // Dónde arranca el placeholder (el ::before de abajo, posicionado
+  // absoluto — no sigue el flujo, así que su offset no lo da el padding del
+  // className). Default 2.25rem: coincide con el `pl-9` que usan los dos
+  // buscadores (icono a la izquierda). El teléfono no lleva icono → pásale
+  // "0.75rem" para que combine con su `pl-3`.
+  placeholderLeft?: string;
   "aria-label"?: string;
 }
 
@@ -55,10 +80,31 @@ function caretAlFinal(el: HTMLElement) {
 }
 
 export const CampoBusqueda = forwardRef<CampoBusquedaHandle, Props>(function CampoBusqueda(
-  { value, onValueChange, onKeyDown, placeholder, className, autoFocus, "aria-label": ariaLabel },
+  {
+    value,
+    onValueChange,
+    onKeyDown,
+    placeholder,
+    className,
+    autoFocus,
+    id,
+    role = "searchbox",
+    inputMode,
+    soloNumeros,
+    maxLongitud,
+    placeholderLeft,
+    "aria-label": ariaLabel,
+  },
   ref,
 ) {
   const elRef = useRef<HTMLDivElement>(null);
+
+  function aplicarFiltro(texto: string): string {
+    let t = texto;
+    if (soloNumeros) t = t.replace(/\D/g, "");
+    if (maxLongitud != null) t = t.slice(0, maxLongitud);
+    return t;
+  }
 
   useImperativeHandle(ref, () => ({
     focus: () => elRef.current?.focus(),
@@ -152,9 +198,12 @@ export const CampoBusqueda = forwardRef<CampoBusquedaHandle, Props>(function Cam
         .campo-busqueda[data-vacio="true"]::before {
           content: attr(data-placeholder);
           /* Absoluto para que NO ocupe flujo: si fuera inline, el caret del
-             campo vacío se dibujaría después del placeholder. */
+             campo vacío se dibujaría después del placeholder. Offset por
+             variable CSS (ver prop placeholderLeft, sin backticks a
+             propósito: este bloque vive en un template literal) — un campo
+             sin icono a la izquierda (ej. teléfono) necesita otro arranque. */
           position: absolute;
-          left: 2.25rem;
+          left: var(--campo-placeholder-left, 2.25rem);
           right: 0.625rem;
           top: 0;
           overflow: hidden;
@@ -176,16 +225,33 @@ export const CampoBusqueda = forwardRef<CampoBusquedaHandle, Props>(function Cam
         // "true" queda igual de limpio sin depender de esa variante.
         contentEditable={true}
         suppressContentEditableWarning
-        role="searchbox"
+        id={id}
+        role={role}
         aria-label={ariaLabel ?? "Buscar o escanear producto"}
         aria-multiline="false"
         tabIndex={0}
+        inputMode={inputMode}
         spellCheck={false}
         autoCorrect="off"
         autoCapitalize="off"
         data-vacio={vacio}
         data-placeholder={placeholder}
-        onInput={(e) => onValueChange(textoPlano(e.currentTarget))}
+        style={placeholderLeft ? ({ "--campo-placeholder-left": placeholderLeft } as React.CSSProperties) : undefined}
+        onInput={(e) => {
+          const el = e.currentTarget;
+          const crudo = textoPlano(el);
+          const filtrado = aplicarFiltro(crudo);
+          if (filtrado !== crudo) {
+            // El texto tecleado se descartó completo (ej. una letra sobre un
+            // campo `soloNumeros`) — si además `filtrado` coincide con el
+            // `value` actual, el padre ni siquiera dispara un re-render (el
+            // estado no cambia), así que el DOM se queda con la letra sucia
+            // si no se corrige aquí mismo.
+            el.textContent = filtrado;
+            caretAlFinal(el);
+          }
+          onValueChange(filtrado);
+        }}
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}
         // Arrastrar texto al campo puede inyectar nodos con formato; el
