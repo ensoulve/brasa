@@ -34,6 +34,7 @@ import { useAgenteImpresion } from "@/lib/impresion/use-agente-impresion";
 import { AgregarForm } from "../../catalogo/_components/agregar-form";
 import { AgenteImpresionIndicador } from "./agente-impresion-indicador";
 import { AyudaAtajos } from "./ayuda-atajos";
+import { CampoBusqueda, type CampoBusquedaHandle } from "./campo-busqueda";
 import { DialogoAparcar } from "./dialogo-aparcar";
 import { TicketsEnEspera } from "./tickets-en-espera";
 import { ReciboTermico } from "./recibo-termico";
@@ -240,7 +241,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
   const { conectado: agenteConectado, necesitaActualizar: agenteDesactualizado, probarConexion: probarConexionAgente } = useAgenteImpresion();
 
-  const inputRef = useRef<HTMLInputElement>(null);
+  // El buscador es un contenteditable (ver campo-busqueda.tsx), no un
+  // <input>: el ref expone focus()/clear(), que es todo lo que usa esta
+  // pantalla.
+  const inputRef = useRef<CampoBusquedaHandle>(null);
   // Botones de forma de pago (Sprint 8): foco nativo real (roving), no un
   // "resaltado" solo visual — así Enter/Espacio confirman por comportamiento
   // nativo del <button> y el anillo de foco es el mismo que usa el resto del
@@ -688,7 +692,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // "cantidad*código" / código exacto / alta rápida, no se duplica); con el
   // buscador VACÍO y carrito con artículos, cobra (pasa al paso de pago).
   // Un Enter dispara UNA sola de las dos — nunca agrega y cobra a la vez.
-  function handleScanKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+  // El evento viene de un <div contenteditable> (campo-busqueda.tsx), no de
+  // un <input> — pero esta función nunca leyó `e.currentTarget.value`: el
+  // texto tecleado siempre se lee del estado `query`, así que el cambio de
+  // elemento no altera nada de la lógica de abajo.
+  function handleScanKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (dropdownVisible) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -1046,37 +1054,30 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           {step === "carrito" && (
             <div className="relative border-b border-border p-3">
               <div className="flex gap-2">
-                <div className="relative flex-1">
+                {/* min-w-0: sin esto el buscador (un contenteditable, no un
+                    <input>) ensancha este flex-item hasta el largo del texto
+                    — un <input> no crece con su contenido, un <div> sí. Con
+                    min-w-0 el wrapper se encoge al espacio disponible y el
+                    texto largo se desplaza DENTRO del campo. */}
+                <div className="relative min-w-0 flex-1">
                   <ScanLine className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
+                  {/* contenteditable, NO <input>: los gestores de contraseñas
+                      (iCloud/Apple Passwords entre ellos) se enganchan a
+                      cualquier control de formulario de texto y no respetan
+                      `autocomplete="off"` ni los `data-*ignore`. Ver el
+                      comentario de cabecera de campo-busqueda.tsx. */}
+                  <CampoBusqueda
                     ref={inputRef}
-                    type="text"
-                    inputMode="search"
                     autoFocus
                     placeholder="Escanea o busca por nombre, marca o código…"
                     value={query}
-                    onChange={(e) => {
-                      setQuery(e.target.value);
+                    onValueChange={(v) => {
+                      setQuery(v);
                       setResaltado(0);
                       setSugerenciasCerradas(false);
                     }}
                     onKeyDown={handleScanKeyDown}
-                    className="h-11 pl-9 font-mono"
-                    autoComplete="off"
-                    // No es un campo de usuario/contraseña -- estas banderas
-                    // (convención propia de cada gestor, no estándar web) le
-                    // piden a los más comunes que no ofrezcan autocompletar
-                    // aquí. No cubren a todos: algunas extensiones (ej.
-                    // iCloud Passwords) muestran su propio aviso de
-                    // "activar autofill" con solo enfocar CUALQUIER campo de
-                    // texto la primera vez en la sesión del navegador,
-                    // ignorando a propósito hasta autoComplete="off" -- eso
-                    // ya no es controlable desde el HTML de la página, se
-                    // apaga desde la extensión o la política del navegador.
-                    data-lpignore="true"
-                    data-1p-ignore=""
-                    data-bwignore="true"
-                    data-form-type="other"
+                    className="h-11 font-mono"
                   />
                 </div>
                 <Button
