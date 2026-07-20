@@ -17,14 +17,15 @@
 --                                    el monto (siempre positivo).
 --   * registrar_movimiento_caja()  — ÚNICA puerta de alta. SECURITY DEFINER,
 --                                    cajero O dueño-admin (operación de mostrador,
---                                    §4). Motivo OBLIGATORIO en salida. Turno debe
---                                    estar abierto. Idempotente.
+--                                    §4) Y dueño del turno (ver DOS CANDADOS
+--                                    abajo). Motivo OBLIGATORIO en salida. Turno
+--                                    debe estar abierto. Idempotente.
 --   * cancelar_movimiento_caja()   — "cancelar" = REVERSO compensatorio, no
 --                                    delete (igual que reverso_abono). Inserta un
 --                                    reverso_entrada/reverso_salida que anula el
 --                                    neto; la fila original queda intacta. Un
 --                                    movimiento se reversa UNA sola vez (índice
---                                    único sobre reverso_de).
+--                                    único sobre reverso_de). Mismo doble gate.
 --   * cerrar_turno()               — el efectivo esperado gana un sumando: el neto
 --                                    de caja (+entradas −salidas, netas de
 --                                    reversos). Se congelan turno.total_entradas_caja
@@ -37,6 +38,15 @@
 -- authenticated + RLS por tenant + prueba negativa en rls_isolation.sql. El
 -- espejo en vivo del corte vive en src/lib/turno/actions.ts (resumenTurno) y
 -- suma entradas / resta salidas igual que aquí.
+--
+-- DOS CANDADOS DISTINTOS, no uno (endurecimiento previo al merge — los dos RPC
+-- de escritura los aplican en este orden):
+--   1. ROL     — "¿puedes operar caja?"  cajero O dueño-admin.
+--   2. TURNO   — "¿puedes operar ESTA caja?"  el turno debe ser TUYO, o ser
+--                dueño-admin. Sin este segundo gate el primero alcanzaba: un
+--                cajero del tenant podía meter/sacar dinero del turno de OTRO
+--                cajero, y el corte lo firma quien abrió. Misma regla que
+--                cerrar_turno(). Probado en rls_isolation.sql §6.11.
 -- ============================================================================
 
 -- --------------------------------------------------------------------------
@@ -155,6 +165,16 @@ begin
   if v_turno.estado <> 'abierto' then
     raise exception 'El turno ya está cerrado; no se pueden registrar movimientos.';
   end if;
+  -- DUEÑO DEL TURNO (endurecimiento previo al merge): el rol de arriba dice
+  -- "puede operar caja"; esto dice "puede operar ESTA caja". Sin él, cualquier
+  -- cajero del tenant metía/sacaba dinero del turno de OTRO cajero — el corte
+  -- lo firma quien abrió, así que su efectivo esperado no puede moverlo un
+  -- tercero. Misma regla que cerrar_turno(); el dueño-admin sí pasa (necesita
+  -- poder corregir la caja de un cajero ausente).
+  if v_turno.cajero_id is distinct from auth.uid() and not public.has_rol('dueno_admin') then
+    raise exception 'Solo el cajero que abrió el turno o un dueño-admin puede registrar movimientos en él.'
+      using errcode = 'insufficient_privilege';
+  end if;
 
   insert into public.movimiento_caja
     (tenant_id, turno_id, tipo, monto, motivo, usuario_id, idempotencia)
@@ -226,6 +246,13 @@ begin
   select * into v_turno from public.turno where id = v_orig.turno_id;
   if not found or v_turno.estado <> 'abierto' then
     raise exception 'El turno ya está cerrado; no se puede cancelar este movimiento.';
+  end if;
+  -- DUEÑO DEL TURNO — mismo endurecimiento que registrar_movimiento_caja():
+  -- anular un movimiento mueve el efectivo esperado igual que crearlo, así que
+  -- pide el mismo permiso (cajero del turno o dueño-admin).
+  if v_turno.cajero_id is distinct from auth.uid() and not public.has_rol('dueno_admin') then
+    raise exception 'Solo el cajero que abrió el turno o un dueño-admin puede cancelar movimientos en él.'
+      using errcode = 'insufficient_privilege';
   end if;
 
   -- Un movimiento se reversa UNA sola vez (el índice único lo garantiza; aquí se

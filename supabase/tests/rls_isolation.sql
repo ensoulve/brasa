@@ -127,22 +127,29 @@ insert into public.folio_contador (tenant_id, siguiente) values
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 1);
 
 -- Setup de usuarios y roles para probar el acceso a RPCs (Sprint 7)
-insert into auth.users (id) values 
+-- 000c = CAJERO B (Sprint 13): segundo cajero del MISMO tenant, con el mismo rol
+-- que A. Existe para probar que el rol no basta — que un cajero no puede tocar
+-- el turno de otro (§6.11). Sin este fixture, "cajero" y "dueño del turno" se
+-- confunden porque solo había un cajero.
+insert into auth.users (id) values
   ('00000000-0000-0000-0000-00000000000a'),
-  ('00000000-0000-0000-0000-00000000000b')
+  ('00000000-0000-0000-0000-00000000000b'),
+  ('00000000-0000-0000-0000-00000000000c')
 on conflict do nothing;
 
-insert into public.perfil (id, tenant_id, nombre) values 
+insert into public.perfil (id, tenant_id, nombre) values
   ('00000000-0000-0000-0000-00000000000a', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Cajero A'),
-  ('00000000-0000-0000-0000-00000000000b', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sin Rol')
+  ('00000000-0000-0000-0000-00000000000b', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sin Rol'),
+  ('00000000-0000-0000-0000-00000000000c', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Cajero B')
 on conflict do nothing;
 
 insert into public.rol (id, tenant_id, clave, nombre) values
   ('11111111-2222-3333-4444-555555555555', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cajero', 'Cajero A')
 on conflict do nothing;
 
-insert into public.usuario_rol (tenant_id, perfil_id, rol_id) values 
-  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-00000000000a', '11111111-2222-3333-4444-555555555555')
+insert into public.usuario_rol (tenant_id, perfil_id, rol_id) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-00000000000a', '11111111-2222-3333-4444-555555555555'),
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-00000000000c', '11111111-2222-3333-4444-555555555555')
 on conflict do nothing;
 
 -- ---- Como usuario del TENANT A ---------------------------------------------
@@ -2234,6 +2241,84 @@ begin
   -- (§6.2 aislamiento) el Tenant A ve sus movimientos; ninguno del B.
   select count(*) into v_cnt from public.movimiento_caja where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
   assert v_cnt = 0, format('FUGA: Tenant A vio %s movimiento(s) de caja del Tenant B', v_cnt);
+end $$;
+
+-- ---- (§6.11 dueño del turno) el ROL no basta: un cajero NO puede tocar el
+-- turno de OTRO cajero; el dueño-admin SÍ ------------------------------------
+-- Endurecimiento previo al merge. Antes, el gate era solo "¿tienes rol de
+-- caja?", así que cualquier cajero del tenant podía meter/sacar dinero del
+-- turno abierto por otro — y el corte lo firma quien abrió. Ahora los dos RPC
+-- exigen además que el turno sea tuyo (o ser dueño-admin), igual que
+-- cerrar_turno(). Cajero B (000c) tiene el MISMO rol que A: lo único que los
+-- distingue aquí es de quién es el turno.
+--
+-- Efecto NETO CERO a propósito: el positivo del dueño-admin registra una
+-- entrada y la cancela enseguida, así §6.4 sigue cerrando en 68000 con los
+-- mismos snapshots (20000 / 5000).
+do $$
+declare
+  v_turno_id  uuid;
+  v_entA_id   uuid;
+  v_mov_dueno public.movimiento_caja;
+  v_cnt_antes int;
+  v_cnt_desp  int;
+  v_fallo     boolean := false;
+begin
+  select id into v_turno_id from public.turno
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and estado = 'abierto';
+  -- La entrada A sigue SIN cancelar (a B la cancelamos arriba) → es la víctima
+  -- válida para el intento de cancelación ajena.
+  select id into v_entA_id from public.movimiento_caja
+   where idempotencia = 'd1300000-0000-0000-0000-0000000000a1';
+  select count(*) into v_cnt_antes from public.movimiento_caja where turno_id = v_turno_id;
+
+  -- ---- CAJERO B (000c): mismo rol que A, turno ajeno → NO puede -------------
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000c","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+
+  begin
+    perform public.registrar_movimiento_caja(v_turno_id, 'entrada', 9900, 'caja ajena');
+    raise exception 'FUGA: el cajero B pudo registrar una ENTRADA en el turno del cajero A';
+  exception when insufficient_privilege then v_fallo := true; end;
+  assert v_fallo, 'la entrada del cajero B en turno ajeno debió tronar';
+
+  v_fallo := false;
+  begin
+    perform public.registrar_movimiento_caja(v_turno_id, 'salida', 9900, 'caja ajena');
+    raise exception 'FUGA: el cajero B pudo registrar una SALIDA en el turno del cajero A';
+  exception when insufficient_privilege then v_fallo := true; end;
+  assert v_fallo, 'la salida del cajero B en turno ajeno debió tronar';
+
+  v_fallo := false;
+  begin
+    perform public.cancelar_movimiento_caja(v_entA_id);
+    raise exception 'FUGA: el cajero B pudo CANCELAR un movimiento del turno del cajero A';
+  exception when insufficient_privilege then v_fallo := true; end;
+  assert v_fallo, 'la cancelación del cajero B en turno ajeno debió tronar';
+
+  -- Nada se creó ni se anuló con los tres intentos rechazados.
+  select count(*) into v_cnt_desp from public.movimiento_caja where turno_id = v_turno_id;
+  assert v_cnt_desp = v_cnt_antes,
+    format('los intentos del cajero B no debieron crear nada (antes %s, después %s)', v_cnt_antes, v_cnt_desp);
+  assert not exists (select 1 from public.movimiento_caja where reverso_de = v_entA_id),
+    'FUGA: el cajero B alcanzó a dejar un reverso sobre la entrada A';
+
+  -- ---- DUEÑO-ADMIN (00da): turno ajeno también, pero SÍ puede ---------------
+  -- Necesita poder corregir la caja de un cajero ausente (mismo criterio con el
+  -- que cerrar_turno() lo deja cerrar turnos que no abrió).
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+
+  select * from public.registrar_movimiento_caja(v_turno_id, 'entrada', 7700, 'ajuste del dueño') into v_mov_dueno;
+  assert v_mov_dueno.tipo = 'entrada' and v_mov_dueno.monto = 7700,
+    'el dueño-admin debió poder registrar en el turno de otro cajero';
+
+  -- Y cancelarlo (prueba el mismo gate en cancelar_movimiento_caja) — con esto
+  -- el efecto neto de este bloque vuelve a CERO y §6.4 no se mueve.
+  perform public.cancelar_movimiento_caja(v_mov_dueno.id);
+  assert exists (select 1 from public.movimiento_caja where reverso_de = v_mov_dueno.id),
+    'el dueño-admin debió poder cancelar en el turno de otro cajero';
+
+  -- Regresar al CAJERO A (dueño del turno) para el cierre de §6.4.
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
 end $$;
 
 -- ---- (§6.4 suma/resta) el corte suma entradas y resta salidas ---------------
