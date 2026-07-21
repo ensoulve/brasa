@@ -34,6 +34,7 @@ import { useAgenteImpresion } from "@/lib/impresion/use-agente-impresion";
 import { AgregarForm } from "../../catalogo/_components/agregar-form";
 import { AgenteImpresionIndicador } from "./agente-impresion-indicador";
 import { AyudaAtajos } from "./ayuda-atajos";
+import { CampoBusqueda, type CampoBusquedaHandle } from "./campo-busqueda";
 import { DialogoAparcar } from "./dialogo-aparcar";
 import { TicketsEnEspera } from "./tickets-en-espera";
 import { ReciboTermico } from "./recibo-termico";
@@ -240,7 +241,13 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
   const { conectado: agenteConectado, necesitaActualizar: agenteDesactualizado, probarConexion: probarConexionAgente } = useAgenteImpresion();
 
-  const inputRef = useRef<HTMLInputElement>(null);
+  // El buscador es un contenteditable (ver campo-busqueda.tsx), no un
+  // <input>: el ref expone focus()/clear(), que es todo lo que usa esta
+  // pantalla.
+  const inputRef = useRef<CampoBusquedaHandle>(null);
+  // Campo de teléfono (WhatsApp, paso "ticket") — mismo contrato que
+  // inputRef: solo se usa focus() (clic en la etiqueta, ver el <label> más abajo).
+  const telefonoRef = useRef<CampoBusquedaHandle>(null);
   // Botones de forma de pago (Sprint 8): foco nativo real (roving), no un
   // "resaltado" solo visual — así Enter/Espacio confirman por comportamiento
   // nativo del <button> y el anillo de foco es el mismo que usa el resto del
@@ -492,7 +499,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // listener global de window también vería la tecla (Enter dispararía
   // confirmarCobro, Escape cancelaría todo el pago) además de esta acción
   // local — dos efectos por un solo tecleo.
-  function handleClienteKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+  // El evento viene de un <div contenteditable> (campo-busqueda.tsx), no de
+  // un <input> — mismo motivo que handleScanKeyDown: este handler nunca leyó
+  // `e.currentTarget.value`, solo usa `clienteQuery`/`clientesFiltrados`.
+  function handleClienteKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (clienteListaCerrada) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -688,7 +698,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // "cantidad*código" / código exacto / alta rápida, no se duplica); con el
   // buscador VACÍO y carrito con artículos, cobra (pasa al paso de pago).
   // Un Enter dispara UNA sola de las dos — nunca agrega y cobra a la vez.
-  function handleScanKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+  // El evento viene de un <div contenteditable> (campo-busqueda.tsx), no de
+  // un <input> — pero esta función nunca leyó `e.currentTarget.value`: el
+  // texto tecleado siempre se lee del estado `query`, así que el cambio de
+  // elemento no altera nada de la lógica de abajo.
+  function handleScanKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (dropdownVisible) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -1046,37 +1060,30 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           {step === "carrito" && (
             <div className="relative border-b border-border p-3">
               <div className="flex gap-2">
-                <div className="relative flex-1">
+                {/* min-w-0: sin esto el buscador (un contenteditable, no un
+                    <input>) ensancha este flex-item hasta el largo del texto
+                    — un <input> no crece con su contenido, un <div> sí. Con
+                    min-w-0 el wrapper se encoge al espacio disponible y el
+                    texto largo se desplaza DENTRO del campo. */}
+                <div className="relative min-w-0 flex-1">
                   <ScanLine className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
+                  {/* contenteditable, NO <input>: los gestores de contraseñas
+                      (iCloud/Apple Passwords entre ellos) se enganchan a
+                      cualquier control de formulario de texto y no respetan
+                      `autocomplete="off"` ni los `data-*ignore`. Ver el
+                      comentario de cabecera de campo-busqueda.tsx. */}
+                  <CampoBusqueda
                     ref={inputRef}
-                    type="text"
-                    inputMode="search"
                     autoFocus
                     placeholder="Escanea o busca por nombre, marca o código…"
                     value={query}
-                    onChange={(e) => {
-                      setQuery(e.target.value);
+                    onValueChange={(v) => {
+                      setQuery(v);
                       setResaltado(0);
                       setSugerenciasCerradas(false);
                     }}
                     onKeyDown={handleScanKeyDown}
-                    className="h-11 pl-9 font-mono"
-                    autoComplete="off"
-                    // No es un campo de usuario/contraseña -- estas banderas
-                    // (convención propia de cada gestor, no estándar web) le
-                    // piden a los más comunes que no ofrezcan autocompletar
-                    // aquí. No cubren a todos: algunas extensiones (ej.
-                    // iCloud Passwords) muestran su propio aviso de
-                    // "activar autofill" con solo enfocar CUALQUIER campo de
-                    // texto la primera vez en la sesión del navegador,
-                    // ignorando a propósito hasta autoComplete="off" -- eso
-                    // ya no es controlable desde el HTML de la página, se
-                    // apaga desde la extensión o la política del navegador.
-                    data-lpignore="true"
-                    data-1p-ignore=""
-                    data-bwignore="true"
-                    data-form-type="other"
+                    className="h-11 font-mono"
                   />
                 </div>
                 <Button
@@ -1265,6 +1272,14 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                             </button>
                           </>
                         ) : (
+                          // Decisión consciente (fix del buscador, 18-jul): se
+                          // deja como <input> — el heurístico de Apple
+                          // Passwords apunta a campos de identidad/contacto
+                          // (usuario, contraseña, teléfono, correo), no a un
+                          // monto de cantidad genérico, y no hay evidencia de
+                          // que este campo dispare el popover. Si Jesús lo ve
+                          // aparecer aquí, se convierte con el mismo patrón de
+                          // CampoBusqueda (ref ya listo: pesoInputRefs).
                           <div className="flex items-center gap-1">
                             <Input
                               ref={(el) => { pesoInputRefs.current[i] = el; }}
@@ -1536,17 +1551,17 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   ) : (
                     <div className="relative">
                       <UserRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                      <Input
-                        type="text"
+                      <CampoBusqueda
+                        aria-label="Buscar cliente por nombre o teléfono"
                         placeholder="Buscar cliente por nombre o teléfono…"
                         value={clienteQuery}
-                        onChange={(e) => {
-                          setClienteQuery(e.target.value);
+                        onValueChange={(v) => {
+                          setClienteQuery(v);
                           setClienteResaltado(0);
                           setClienteListaCerrada(false);
                         }}
                         onKeyDown={handleClienteKeyDown}
-                        className="h-11 pl-9"
+                        className="h-11"
                         autoFocus
                       />
                       {!clienteListaCerrada && (
@@ -1735,21 +1750,30 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               <hr className="w-full border-border my-1" />
 
               <div className="flex w-full flex-col gap-2">
-                <label htmlFor="whatsapp-tel" className="mono text-left text-[11px] text-muted-foreground">
+                {/* htmlFor no asocia un <label> con un contenteditable (solo
+                    funciona con elementos "labelable" de HTML — input,
+                    textarea, etc.), así que el clic en la etiqueta se enfoca
+                    a mano vía telefonoRef para no perder ese atajo de UX. */}
+                <label
+                  onClick={() => telefonoRef.current?.focus()}
+                  className="mono text-left text-[11px] text-muted-foreground"
+                >
                   WhatsApp (Ticket Digital)
                 </label>
                 <div className="flex gap-2">
-                  <Input
+                  <CampoBusqueda
+                    ref={telefonoRef}
                     id="whatsapp-tel"
-                    type="tel"
+                    role="textbox"
                     inputMode="numeric"
+                    aria-label="Celular a 10 dígitos"
                     placeholder="Celular (10 dígitos)"
                     value={telefono}
-                    onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, "").slice(0, 10);
-                      setTelefono(val);
-                    }}
-                    className="h-11 font-mono text-sm"
+                    onValueChange={setTelefono}
+                    soloNumeros
+                    maxLongitud={10}
+                    placeholderLeft="0.75rem"
+                    className="h-11 pl-3 font-mono text-sm"
                   />
                   <Button
                     type="button"
