@@ -26,6 +26,7 @@ Este repositorio (`github.com/ensoulve/brasa`) **es la app** (POS). El código v
 - **Accesibilidad:** contraste WCAG AA.
 
 ## Forma de trabajar
+- **Nada a medias — regla dura (decisión de Jesús, 15-jul-2026).** No se difiere calidad "porque es piloto". Todo lo que se construye se **planea completo** y se deja **terminado y correcto**: huecos, hardening, bordes y campos afines se **corrigen ANTES de mergear**, no se posponen con un "ya después se resuelve". Prohibido el patrón "es menor / es solo el piloto → lo dejamos pendiente". Si de verdad algo debe esperar, es una **decisión explícita y documentada** (con su porqué y su lugar de retomada), nunca un default silencioso. Cuando se detecte un problema, se arregla en el alcance completo donde aplica (ej. si un fix toca un campo, revisar TODOS los campos equivalentes de esa pantalla).
 - **Usa skills** siempre que apliquen (product-management, design, legal, twilio, docx/xlsx/pptx/pdf).
 - **Investiga antes de afirmar** (web search) y documenta TODO en archivos limpios y enlazados.
 - **Decisiones de Jesús** (precios finales, marca): se proponen, no se cierran solo.
