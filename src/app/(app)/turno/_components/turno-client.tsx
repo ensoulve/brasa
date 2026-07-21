@@ -5,7 +5,7 @@
 // MOVIMIENTOS DE CAJA (entradas/salidas de efectivo fuera de las ventas), que
 // ajustan el efectivo esperado del corte.
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, useRef, useTransition } from "react";
 import { ArrowLeft, Check, Clock, ArrowLeftRight, ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,10 +81,28 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
   const [movOcupado, setMovOcupado] = useState(false);
   const [confirmarCancelar, setConfirmarCancelar] = useState<string | null>(null);
 
+  // Valor de `step` siempre al día, actualizado en cada render (no solo cuando
+  // el efecto de abajo se re-suscribe). `refrescar()` es async: una llamada
+  // que arrancó con step "cerrar" puede seguir en vuelo cuando el usuario ya
+  // cerró el turno y pasó a "corte" — si esa llamada decidiera con el `step`
+  // capturado en su closure (el de "cerrar"), pisaría la pantalla de cierre
+  // justo cuando resuelve. Leer stepRef.current en vez de `step` hace que la
+  // decisión se tome con el step real en el momento en que se aplica, no con
+  // el que había cuando arrancó la llamada.
+  const stepRef = useRef(step);
+  useEffect(() => {
+    stepRef.current = step;
+  }, [step]);
+
   useEffect(() => {
     async function refrescar() {
       try {
         const actual = await turnoAbierto();
+        // El cajero está viendo el resumen de un cierre recién hecho — no lo
+        // pisamos con nada; de ahí solo sale con el botón "Abrir nuevo turno".
+        if (stepRef.current === "corte") {
+          return;
+        }
         if (actual) {
           const [res, movs] = await Promise.all([
             resumenTurno(actual),
@@ -94,13 +112,13 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           setResumen(res);
           setMovimientos(movs);
           // Solo forzar a ir a 'resumen' si veníamos de la pantalla de 'abrir'
-          if (step === "abrir") {
+          if (stepRef.current === "abrir") {
             setStep("resumen");
           }
         } else {
           // Si en la base de datos no hay turno abierto pero la UI está activa,
           // nos regresamos al paso de abrir de forma automática.
-          if (step === "resumen" || step === "cerrar") {
+          if (stepRef.current === "resumen" || stepRef.current === "cerrar") {
             setTurno(null);
             setResumen(null);
             setMovimientos([]);
@@ -118,7 +136,17 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
     return () => {
       window.removeEventListener("focus", refrescar);
     };
-  }, [step, turno]);
+    // `turno` NO va en deps a propósito: refrescar() nunca lo lee (recalcula todo
+    // desde el servidor), pero cada llamada exitosa hace setTurno(actual) con un
+    // objeto recién fetcheado — referencia distinta aunque los datos sean iguales.
+    // Si `turno` estuviera en deps, ese cambio de referencia re-dispara el efecto,
+    // que vuelve a llamar refrescar() sin que haya habido un evento de foco real,
+    // formando un loop infinito de peticiones (visto en vivo: turnoAbierto/
+    // resumenTurno/listarMovimientosCaja disparándose sin parar contra Supabase
+    // real mientras el turno seguía abierto). `step` sigue en deps porque sí
+    // determina el comportamiento (qué rama tomar) y sus transiciones son eventos
+    // reales, no ecos de refrescar() a sí mismo.
+  }, [step]);
 
   function handleAbrir() {
     const fondo = parsePeso(fondoStr);
