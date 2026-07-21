@@ -1,13 +1,15 @@
 import { requireSesion } from "@/lib/auth/dal";
-import { turnoAbierto, resumenTurno } from "@/lib/turno/actions";
+import { turnoAbierto, resumenTurno, listarMovimientosCaja } from "@/lib/turno/actions";
 import { TurnoClient } from "./_components/turno-client";
 
-// Turno y corte de caja (Sprint 5 · E4). resumenTurno depende de turno (su
-// id), así que no puede ir en el mismo Promise.all — turnoAbierto() sí va en
-// paralelo con requireSesion() (independientes entre sí).
+// Turno y corte de caja (Sprint 5 · E4; movimientos de caja Sprint 13).
+// resumenTurno y listarMovimientosCaja dependen de turno (su id), así que no van
+// en el mismo Promise.all que turnoAbierto — pero sí en paralelo entre ellos.
 export default async function TurnoPage() {
   const [sesion, turno] = await Promise.all([requireSesion(), turnoAbierto()]);
-  const resumen = turno ? await resumenTurno(turno) : null;
+  const [resumen, movimientos] = turno
+    ? await Promise.all([resumenTurno(turno), listarMovimientosCaja(turno.id)])
+    : [null, []];
 
   return (
     <div className="flex flex-col gap-5">
@@ -20,7 +22,7 @@ export default async function TurnoPage() {
         </h1>
       </div>
 
-      <TurnoClient turnoInicial={turno} resumenInicial={resumen} />
+      <TurnoClient turnoInicial={turno} resumenInicial={resumen} movimientosInicial={movimientos} />
     </div>
   );
 }

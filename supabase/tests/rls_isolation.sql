@@ -127,22 +127,29 @@ insert into public.folio_contador (tenant_id, siguiente) values
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 1);
 
 -- Setup de usuarios y roles para probar el acceso a RPCs (Sprint 7)
-insert into auth.users (id) values 
+-- 000c = CAJERO B (Sprint 13): segundo cajero del MISMO tenant, con el mismo rol
+-- que A. Existe para probar que el rol no basta — que un cajero no puede tocar
+-- el turno de otro (§6.11). Sin este fixture, "cajero" y "dueño del turno" se
+-- confunden porque solo había un cajero.
+insert into auth.users (id) values
   ('00000000-0000-0000-0000-00000000000a'),
-  ('00000000-0000-0000-0000-00000000000b')
+  ('00000000-0000-0000-0000-00000000000b'),
+  ('00000000-0000-0000-0000-00000000000c')
 on conflict do nothing;
 
-insert into public.perfil (id, tenant_id, nombre) values 
+insert into public.perfil (id, tenant_id, nombre) values
   ('00000000-0000-0000-0000-00000000000a', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Cajero A'),
-  ('00000000-0000-0000-0000-00000000000b', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sin Rol')
+  ('00000000-0000-0000-0000-00000000000b', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sin Rol'),
+  ('00000000-0000-0000-0000-00000000000c', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Cajero B')
 on conflict do nothing;
 
 insert into public.rol (id, tenant_id, clave, nombre) values
   ('11111111-2222-3333-4444-555555555555', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cajero', 'Cajero A')
 on conflict do nothing;
 
-insert into public.usuario_rol (tenant_id, perfil_id, rol_id) values 
-  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-00000000000a', '11111111-2222-3333-4444-555555555555')
+insert into public.usuario_rol (tenant_id, perfil_id, rol_id) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-00000000000a', '11111111-2222-3333-4444-555555555555'),
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-00000000000c', '11111111-2222-3333-4444-555555555555')
 on conflict do nothing;
 
 -- ---- Como usuario del TENANT A ---------------------------------------------
@@ -2059,6 +2066,353 @@ begin
     format('un intento fallido NO debió crear una nota de crédito (antes %s, después %s)', v_notas_antes, v_notas_desp);
 end $$;
 
+-- ============================================================================
+-- Sprint 13 — MOVIMIENTOS DE CAJA (entradas / salidas de efectivo). El dinero se
+-- prueba con aserciones SQL: candado, aislamiento, gate de rol, suma/resta al
+-- corte, motivo obligatorio, cancelación=reverso, anti-doble, idempotencia,
+-- turno cerrado intocable, y no-rompe-lo-viejo. §4: registrar es operación de
+-- MOSTRADOR → CAJERO y dueño-admin pueden (a diferencia de la devolución). Por
+-- eso corremos como CAJERO (sub=…000a). No hay turno abierto aquí (el de 10B ya
+-- cerró). Producto Frijol '7500000000001' ($30) para las ventas.
+-- ============================================================================
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+-- ---- (§6.1 candado) escritura directa en movimiento_caja TRUENA -------------
+-- Mismo candado que venta/devolucion/movimiento_cuenta: solo los RPC
+-- SECURITY DEFINER escriben. Ni el cajero (que a nivel BD es `authenticated`)
+-- puede insertar/actualizar/borrar directo por PostgREST.
+do $$
+begin
+  begin
+    insert into public.movimiento_caja (tenant_id, turno_id, tipo, monto)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', gen_random_uuid(), 'entrada', 100);
+    raise exception 'FUGA: se pudo insertar en movimiento_caja directo (sin pasar por registrar_movimiento_caja())';
+  exception when insufficient_privilege then null; end;
+
+  begin
+    update public.movimiento_caja set monto = 1 where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: se pudo actualizar movimiento_caja directo';
+  exception when insufficient_privilege then null; end;
+
+  begin
+    delete from public.movimiento_caja where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: se pudo borrar movimiento_caja directo';
+  exception when insufficient_privilege then null; end;
+end $$;
+
+-- ---- (§6.3 gate de rol) un usuario SIN rol operativo no puede registrar; el
+-- cajero sí (lo prueban los bloques positivos de abajo). Abrimos el turno
+-- COMPARTIDO como cajero, y desde un usuario sin rol (000b) intentamos registrar.
+do $$
+declare v_turno public.turno; v_cnt int; v_fallo boolean := false;
+begin
+  select * from public.abrir_turno(50000) into v_turno;  -- turno compartido de esta sección
+
+  -- Cambiar a "Sin Rol" (000b). El gate está al inicio del RPC → truena antes de
+  -- tocar el turno; no crea nada.
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000b","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+
+  begin
+    perform public.registrar_movimiento_caja(v_turno.id, 'entrada', 10000, null);
+    raise exception 'FUGA: un usuario sin rol pudo registrar una ENTRADA de caja';
+  exception when insufficient_privilege then v_fallo := true; end;
+  assert v_fallo, 'la entrada de un usuario sin rol debió tronar';
+
+  v_fallo := false;
+  begin
+    perform public.registrar_movimiento_caja(v_turno.id, 'salida', 10000, 'intento');
+    raise exception 'FUGA: un usuario sin rol pudo registrar una SALIDA de caja';
+  exception when insufficient_privilege then v_fallo := true; end;
+  assert v_fallo, 'la salida de un usuario sin rol debió tronar';
+
+  select count(*) into v_cnt from public.movimiento_caja where turno_id = v_turno.id;
+  assert v_cnt = 0, format('un intento rechazado no debió crear movimientos, hay %s', v_cnt);
+
+  -- Regresar al CAJERO (000a) para los positivos.
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+end $$;
+
+-- ---- (§6.5 motivo · §6.8 idempotencia · §6.6 reverso · §6.7 anti-doble) ------
+-- En el turno compartido: una venta efectivo (3000), una entrada A idempotente
+-- (20000), una salida con motivo (5000), y una entrada B (1000) que se cancela
+-- (reverso que anula su neto). La aritmética del corte se verifica en §6.4 abajo.
+do $$
+declare
+  v_turno_id uuid;
+  v_prod     uuid;
+  v_entA     public.movimiento_caja;
+  v_salida   public.movimiento_caja;
+  v_entB     public.movimiento_caja;
+  v_rev      public.movimiento_caja;
+  v_cnt      int;
+  v_neto     int;
+  v_fallo    boolean := false;
+begin
+  select id into v_turno_id from public.turno
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and estado = 'abierto';
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000001';
+
+  -- Venta efectivo 3000 (para el efectivo físico del corte).
+  perform public.crear_venta(null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3000, 'recibido', 3000)),
+    'd1300000-0000-0000-0000-000000000001'::uuid);
+
+  -- (§6.5) MOTIVO obligatorio en salida: sin motivo, o en blanco, TRUENA.
+  begin
+    perform public.registrar_movimiento_caja(v_turno_id, 'salida', 5000, null);
+    raise exception 'FUGA: se pudo registrar una salida SIN motivo';
+  exception when raise_exception then v_fallo := true; end;
+  assert v_fallo, 'la salida sin motivo debió tronar';
+
+  v_fallo := false;
+  begin
+    perform public.registrar_movimiento_caja(v_turno_id, 'salida', 5000, '   ');
+    raise exception 'FUGA: se pudo registrar una salida con motivo en blanco';
+  exception when raise_exception then v_fallo := true; end;
+  assert v_fallo, 'la salida con motivo en blanco debió tronar';
+
+  select count(*) into v_cnt from public.movimiento_caja where turno_id = v_turno_id and tipo = 'salida';
+  assert v_cnt = 0, format('las salidas sin motivo no debieron crear filas, hay %s', v_cnt);
+
+  -- Entrada A (20000) con idempotencia — el motivo es OPCIONAL en entrada.
+  select * from public.registrar_movimiento_caja(
+    v_turno_id, 'entrada', 20000, null, 'd1300000-0000-0000-0000-0000000000a1'::uuid) into v_entA;
+  assert v_entA.tipo = 'entrada' and v_entA.monto = 20000, 'la entrada A debió guardarse (20000)';
+
+  -- (§6.8) IDEMPOTENCIA: reintento con la misma clave NO duplica.
+  perform public.registrar_movimiento_caja(
+    v_turno_id, 'entrada', 20000, null, 'd1300000-0000-0000-0000-0000000000a1'::uuid);
+  select count(*) into v_cnt from public.movimiento_caja where idempotencia = 'd1300000-0000-0000-0000-0000000000a1';
+  assert v_cnt = 1, format('la idempotencia no debió duplicar la entrada, hay %s', v_cnt);
+
+  -- Salida (5000) CON motivo → OK, conserva el motivo.
+  select * from public.registrar_movimiento_caja(v_turno_id, 'salida', 5000, 'pago al repartidor') into v_salida;
+  assert v_salida.tipo = 'salida' and v_salida.monto = 5000, 'la salida debió guardarse (5000)';
+  assert v_salida.motivo = 'pago al repartidor', 'la salida debió conservar el motivo';
+
+  -- Entrada B (1000) que luego cancelamos.
+  select * from public.registrar_movimiento_caja(v_turno_id, 'entrada', 1000, 'exceso de cambio') into v_entB;
+
+  -- Neto firmado antes de cancelar: +20000 +1000 −5000 = 16000.
+  select coalesce(sum(case when tipo in ('entrada','reverso_salida') then monto else -monto end), 0)
+    into v_neto from public.movimiento_caja where turno_id = v_turno_id;
+  assert v_neto = 16000, format('neto de caja antes de cancelar debió ser 16000, fue %s', v_neto);
+
+  -- (§6.6) CANCELAR = reverso que anula el neto (no borra la fila original).
+  select * from public.cancelar_movimiento_caja(v_entB.id) into v_rev;
+  assert v_rev.tipo = 'reverso_entrada', format('cancelar una entrada debió crear reverso_entrada, creó %s', v_rev.tipo);
+  assert v_rev.reverso_de = v_entB.id, 'el reverso debió apuntar a la entrada B';
+  assert v_rev.monto = 1000, format('el reverso debió tener el mismo monto (1000), fue %s', v_rev.monto);
+
+  -- La fila original de B SIGUE existiendo (historia inmutable).
+  select count(*) into v_cnt from public.movimiento_caja where id = v_entB.id;
+  assert v_cnt = 1, 'la entrada original cancelada debe seguir existiendo (no se borra)';
+
+  -- Neto tras cancelar: 16000 − 1000 = 15000 (la entrada B quedó anulada).
+  select coalesce(sum(case when tipo in ('entrada','reverso_salida') then monto else -monto end), 0)
+    into v_neto from public.movimiento_caja where turno_id = v_turno_id;
+  assert v_neto = 15000, format('neto de caja tras cancelar B debió ser 15000, fue %s', v_neto);
+
+  -- (§6.7) ANTI-DOBLE-CANCELACIÓN: cancelar B otra vez TRUENA (índice único).
+  v_fallo := false;
+  begin
+    perform public.cancelar_movimiento_caja(v_entB.id);
+  exception when raise_exception then v_fallo := true; end;
+  assert v_fallo, 'FUGA: se pudo cancelar dos veces el mismo movimiento';
+
+  select count(*) into v_cnt from public.movimiento_caja where reverso_de = v_entB.id;
+  assert v_cnt = 1, format('un movimiento debe tener a lo más un reverso, hay %s', v_cnt);
+
+  -- No se reversa un reverso.
+  v_fallo := false;
+  begin
+    perform public.cancelar_movimiento_caja(v_rev.id);
+  exception when raise_exception then v_fallo := true; end;
+  assert v_fallo, 'FUGA: se pudo cancelar un movimiento que ya es una cancelación';
+
+  -- (§6.2 aislamiento) el Tenant A ve sus movimientos; ninguno del B.
+  select count(*) into v_cnt from public.movimiento_caja where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  assert v_cnt = 0, format('FUGA: Tenant A vio %s movimiento(s) de caja del Tenant B', v_cnt);
+end $$;
+
+-- ---- (§6.11 dueño del turno) el ROL no basta: un cajero NO puede tocar el
+-- turno de OTRO cajero; el dueño-admin SÍ ------------------------------------
+-- Endurecimiento previo al merge. Antes, el gate era solo "¿tienes rol de
+-- caja?", así que cualquier cajero del tenant podía meter/sacar dinero del
+-- turno abierto por otro — y el corte lo firma quien abrió. Ahora los dos RPC
+-- exigen además que el turno sea tuyo (o ser dueño-admin), igual que
+-- cerrar_turno(). Cajero B (000c) tiene el MISMO rol que A: lo único que los
+-- distingue aquí es de quién es el turno.
+--
+-- Efecto NETO CERO a propósito: el positivo del dueño-admin registra una
+-- entrada y la cancela enseguida, así §6.4 sigue cerrando en 68000 con los
+-- mismos snapshots (20000 / 5000).
+do $$
+declare
+  v_turno_id  uuid;
+  v_entA_id   uuid;
+  v_mov_dueno public.movimiento_caja;
+  v_cnt_antes int;
+  v_cnt_desp  int;
+  v_fallo     boolean := false;
+begin
+  select id into v_turno_id from public.turno
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and estado = 'abierto';
+  -- La entrada A sigue SIN cancelar (a B la cancelamos arriba) → es la víctima
+  -- válida para el intento de cancelación ajena.
+  select id into v_entA_id from public.movimiento_caja
+   where idempotencia = 'd1300000-0000-0000-0000-0000000000a1';
+  select count(*) into v_cnt_antes from public.movimiento_caja where turno_id = v_turno_id;
+
+  -- ---- CAJERO B (000c): mismo rol que A, turno ajeno → NO puede -------------
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000c","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+
+  begin
+    perform public.registrar_movimiento_caja(v_turno_id, 'entrada', 9900, 'caja ajena');
+    raise exception 'FUGA: el cajero B pudo registrar una ENTRADA en el turno del cajero A';
+  exception when insufficient_privilege then v_fallo := true; end;
+  assert v_fallo, 'la entrada del cajero B en turno ajeno debió tronar';
+
+  v_fallo := false;
+  begin
+    perform public.registrar_movimiento_caja(v_turno_id, 'salida', 9900, 'caja ajena');
+    raise exception 'FUGA: el cajero B pudo registrar una SALIDA en el turno del cajero A';
+  exception when insufficient_privilege then v_fallo := true; end;
+  assert v_fallo, 'la salida del cajero B en turno ajeno debió tronar';
+
+  v_fallo := false;
+  begin
+    perform public.cancelar_movimiento_caja(v_entA_id);
+    raise exception 'FUGA: el cajero B pudo CANCELAR un movimiento del turno del cajero A';
+  exception when insufficient_privilege then v_fallo := true; end;
+  assert v_fallo, 'la cancelación del cajero B en turno ajeno debió tronar';
+
+  -- Nada se creó ni se anuló con los tres intentos rechazados.
+  select count(*) into v_cnt_desp from public.movimiento_caja where turno_id = v_turno_id;
+  assert v_cnt_desp = v_cnt_antes,
+    format('los intentos del cajero B no debieron crear nada (antes %s, después %s)', v_cnt_antes, v_cnt_desp);
+  assert not exists (select 1 from public.movimiento_caja where reverso_de = v_entA_id),
+    'FUGA: el cajero B alcanzó a dejar un reverso sobre la entrada A';
+
+  -- ---- DUEÑO-ADMIN (00da): turno ajeno también, pero SÍ puede ---------------
+  -- Necesita poder corregir la caja de un cajero ausente (mismo criterio con el
+  -- que cerrar_turno() lo deja cerrar turnos que no abrió).
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+
+  select * from public.registrar_movimiento_caja(v_turno_id, 'entrada', 7700, 'ajuste del dueño') into v_mov_dueno;
+  assert v_mov_dueno.tipo = 'entrada' and v_mov_dueno.monto = 7700,
+    'el dueño-admin debió poder registrar en el turno de otro cajero';
+
+  -- Y cancelarlo (prueba el mismo gate en cancelar_movimiento_caja) — con esto
+  -- el efecto neto de este bloque vuelve a CERO y §6.4 no se mueve.
+  perform public.cancelar_movimiento_caja(v_mov_dueno.id);
+  assert exists (select 1 from public.movimiento_caja where reverso_de = v_mov_dueno.id),
+    'el dueño-admin debió poder cancelar en el turno de otro cajero';
+
+  -- Regresar al CAJERO A (dueño del turno) para el cierre de §6.4.
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+end $$;
+
+-- ---- (§6.4 suma/resta) el corte suma entradas y resta salidas ---------------
+-- Cierra el turno compartido. Esperado = fondo 50000 + venta efectivo 3000
+-- + entrada A 20000 − salida 5000 + entrada B 1000 − reverso B 1000 = 68000.
+-- Snapshots congelados: total_entradas_caja = 20000 (neta), total_salidas_caja = 5000.
+do $$
+declare v_turno_id uuid; v_cerrado public.turno;
+begin
+  select id into v_turno_id from public.turno
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and estado = 'abierto';
+
+  select * from public.cerrar_turno(v_turno_id, 68000) into v_cerrado;
+
+  assert v_cerrado.efectivo_esperado = 68000,
+    format('CORTE §13: esperado 50000 + 3000 efectivo + 20000 entrada − 5000 salida (B anulada) = 68000, fue %s', v_cerrado.efectivo_esperado);
+  assert v_cerrado.total_entradas_caja = 20000,
+    format('total_entradas_caja (neta de reversos) debió congelar 20000, fue %s', v_cerrado.total_entradas_caja);
+  assert v_cerrado.total_salidas_caja = 5000,
+    format('total_salidas_caja debió congelar 5000, fue %s', v_cerrado.total_salidas_caja);
+  assert v_cerrado.diferencia = 0, format('diferencia debió ser 0 (conteo=esperado), fue %s', v_cerrado.diferencia);
+  -- El efectivo físico de ventas del corte no cambió (3000).
+  assert (v_cerrado.totales_forma_pago ->> 'efectivo')::integer = 3000,
+    format('ventas efectivo del corte debió ser 3000, fue %s', v_cerrado.totales_forma_pago ->> 'efectivo');
+end $$;
+
+-- ---- (§6.9 turno cerrado intocable) registrar/cancelar contra el turno ya
+-- cerrado TRUENA (no se reabre un corte congelado) ---------------------------
+do $$
+declare
+  v_turno_id uuid;
+  v_entA_id  uuid;
+  v_cnt_antes int;
+  v_cnt_desp  int;
+  v_fallo    boolean := false;
+begin
+  -- El turno compartido es el ÚNICO con movimientos de caja.
+  select turno_id into v_turno_id from public.movimiento_caja limit 1;
+  select id into v_entA_id from public.movimiento_caja where idempotencia = 'd1300000-0000-0000-0000-0000000000a1';
+  select count(*) into v_cnt_antes from public.movimiento_caja where turno_id = v_turno_id;
+
+  begin
+    perform public.registrar_movimiento_caja(v_turno_id, 'entrada', 100, null);
+    raise exception 'FUGA: se pudo registrar un movimiento contra un turno CERRADO';
+  exception when raise_exception then v_fallo := true; end;
+  assert v_fallo, 'registrar contra un turno cerrado debió tronar';
+
+  -- Cancelar la entrada A (que no está anulada) contra el turno cerrado → truena.
+  v_fallo := false;
+  begin
+    perform public.cancelar_movimiento_caja(v_entA_id);
+  exception when raise_exception then v_fallo := true; end;
+  assert v_fallo, 'cancelar un movimiento de un turno cerrado debió tronar';
+
+  select count(*) into v_cnt_desp from public.movimiento_caja where turno_id = v_turno_id;
+  assert v_cnt_desp = v_cnt_antes,
+    format('un turno cerrado es intocable: no debió crecer el conteo (antes %s, después %s)', v_cnt_antes, v_cnt_desp);
+end $$;
+
+-- ---- (§6.10 no rompe lo viejo) un turno SIN movimientos de caja cierra igual
+-- que antes, con las dos columnas nuevas en 0. Producto '7500000000006' ($100).
+-- Esperado = fondo 40000 + efectivo 10000 = 50000 (la tarjeta 10000 no es efectivo).
+do $$
+declare v_turno public.turno; v_prod uuid; v_cerrado public.turno;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000006';
+
+  select * from public.abrir_turno(40000) into v_turno;
+
+  perform public.crear_venta(null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 10000, 'recibido', 10000)),
+    'd1300000-0000-0000-0000-000000000051'::uuid);
+  perform public.crear_venta(null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'tarjeta', 'monto', 10000)),
+    'd1300000-0000-0000-0000-000000000052'::uuid);
+
+  select * from public.cerrar_turno(v_turno.id, 50000) into v_cerrado;
+
+  assert v_cerrado.efectivo_esperado = 50000,
+    format('sin movimientos de caja el corte no cambia: esperado 40000 + 10000 = 50000, fue %s', v_cerrado.efectivo_esperado);
+  assert coalesce(v_cerrado.total_entradas_caja, -1) = 0,
+    format('sin entradas, total_entradas_caja debió ser 0, fue %s', v_cerrado.total_entradas_caja);
+  assert coalesce(v_cerrado.total_salidas_caja, -1) = 0,
+    format('sin salidas, total_salidas_caja debió ser 0, fue %s', v_cerrado.total_salidas_caja);
+  assert v_cerrado.diferencia = 0, format('diferencia debió ser 0, fue %s', v_cerrado.diferencia);
+  assert (v_cerrado.totales_forma_pago ->> 'efectivo')::integer = 10000,
+    format('ventas efectivo debió ser 10000, fue %s', v_cerrado.totales_forma_pago ->> 'efectivo');
+  assert (v_cerrado.totales_forma_pago ->> 'tarjeta')::integer = 10000,
+    format('ventas tarjeta debió ser 10000, fue %s', v_cerrado.totales_forma_pago ->> 'tarjeta');
+end $$;
+
 -- ---- Como usuario del TENANT B ---------------------------------------------
 reset role;
 select set_config(
@@ -2143,6 +2497,15 @@ begin
   assert v_dev = 0, format('FUGA: Tenant B vio %s devolución(es) (ninguna es suya)', v_dev);
   select count(*) into v_devl from public.devolucion_linea;
   assert v_devl = 0, format('FUGA: Tenant B vio %s línea(s) de devolución del Tenant A', v_devl);
+end $$;
+
+-- ---- movimiento_caja: Tenant B aislado del A (Sprint 13) --------------------
+do $$
+declare v_mc int;
+begin
+  -- Tenant A registró varios movimientos de caja arriba; B no debe ver ninguno.
+  select count(*) into v_mc from public.movimiento_caja;
+  assert v_mc = 0, format('FUGA: Tenant B vio %s movimiento(s) de caja (ninguno es suyo)', v_mc);
 end $$;
 
 -- ---- Sin tenant (sesión sin claim): no debe ver nada -----------------------

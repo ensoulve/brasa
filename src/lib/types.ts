@@ -121,6 +121,8 @@ export interface Turno {
   totales_forma_pago: Partial<Record<FormaPago, number>> | null; // centavos; ventas por forma, solo al cerrar
   total_abonos: Partial<Record<FormaPago, number>> | null;       // Sprint 7 — abonos por forma en el turno, solo al cerrar
   total_devoluciones: number | null;                             // Sprint 10A — centavos reembolsados por devoluciones en el turno, solo al cerrar
+  total_entradas_caja: number | null;                            // Sprint 13 — entradas de efectivo netas de reversos, solo al cerrar
+  total_salidas_caja: number | null;                             // Sprint 13 — salidas de efectivo netas de reversos, solo al cerrar
   created_at: string;
 }
 
@@ -270,6 +272,27 @@ export interface DevolucionLinea {
   precio_unitario: number;   // centavos — copiado de venta_linea (el realmente cobrado)
   cantidad: number;          // lo devuelto (positivo)
   importe: number;           // centavos = round(precio_unitario * cantidad)
+  created_at: string;
+}
+
+// ---- Movimientos de caja: entradas / salidas de efectivo (Sprint 13) --------
+// Dinero que entra/sale del cajón FUERA de una venta (inyectar cambio, pagar al
+// repartidor desde caja, retiro parcial). Evento INMUTABLE: "cancelar" es un
+// reverso compensatorio (reverso_entrada/reverso_salida con reverso_de), nunca
+// un delete. Escritura SOLO por registrar_movimiento_caja()/
+// cancelar_movimiento_caja() (SECURITY DEFINER) — libro de dinero.
+export type TipoMovimientoCaja = "entrada" | "salida" | "reverso_entrada" | "reverso_salida";
+
+export interface MovimientoCaja {
+  id: string;
+  tenant_id: string;
+  turno_id: string;           // SIEMPRE dentro de un turno (NOT NULL)
+  tipo: TipoMovimientoCaja;
+  monto: number;              // centavos, siempre > 0 (el signo lo da `tipo`)
+  motivo: string | null;      // libre; obligatorio en 'salida'
+  usuario_id: string | null;
+  reverso_de: string | null;  // en un reverso: id del movimiento anulado
+  idempotencia: string | null;
   created_at: string;
 }
 
