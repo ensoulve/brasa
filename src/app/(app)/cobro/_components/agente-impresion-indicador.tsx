@@ -52,7 +52,7 @@ export function AgenteImpresionIndicador({ conectado, necesitaActualizar = false
               type="button"
               onClick={() => setAbierto(false)}
               aria-label="Cerrar"
-              className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent"
+              className="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent"
             >
               <X className="size-3.5" />
             </button>
@@ -85,7 +85,7 @@ export function AgenteImpresionIndicador({ conectado, necesitaActualizar = false
           <button
             type="button"
             onClick={onProbar}
-            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-border text-xs text-muted-foreground transition-colors hover:bg-accent"
+            className="flex h-11 w-full items-center justify-center gap-1.5 rounded-md border border-border text-xs text-muted-foreground transition-colors hover:bg-accent"
           >
             <RotateCw className="size-3.5" />
             Probar de nuevo

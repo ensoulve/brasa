@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { cn } from "@/lib/utils";
@@ -956,7 +957,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   }
 
   // ---- teclado global -------------------------------------------------------
-  // Corrección 9-jul (bugs reales de Jesús en la PWA): Enter YA NO se maneja
+  // Corrección 9-jul (bugs reales de Abraham en la PWA): Enter YA NO se maneja
   // aquí — un handler global de Enter siempre choca con el Enter local del
   // elemento que tiene el foco (dos dueños para la misma tecla). Encontrado
   // en dos formas: (1) en "pago", con un botón de forma enfocado, Enter no
@@ -1168,13 +1169,8 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
           {/* Líneas del carrito */}
           {carrito.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-              <div className="flex size-12 items-center justify-center rounded-full border border-border text-muted-foreground">
-                <ScanLine className="size-6" />
-              </div>
-              <p className="max-w-xs text-sm text-muted-foreground">
-                Escanea un producto para empezar la venta.
-              </p>
+            <div className="flex flex-1 flex-col items-center justify-center p-8">
+              <EstadoVacio icono={ScanLine} mensaje="Escanea un producto para empezar la venta." />
             </div>
           ) : (
             <ul className="flex-1 divide-y divide-border overflow-y-auto">
@@ -1219,7 +1215,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   {step === "carrito" ? (
                     <>
                       {/* Botón de nivel por renglón (Sprint 9A · ciclo 9B, decisión
-                          Jesús 9-jul: NO F-keys). <button> real → alcanzable por Tab
+                          Abraham 9-jul: NO F-keys). <button> real → alcanzable por Tab
                           y activable con Enter/Espacio nativo, ≥44px para tablet.
                           Cicla Auto → niveles → Normal → Auto. Muestra si el nivel
                           vino solo (auto) o forzado (manual). Solo aparece si el
@@ -1277,7 +1273,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                           // Passwords apunta a campos de identidad/contacto
                           // (usuario, contraseña, teléfono, correo), no a un
                           // monto de cantidad genérico, y no hay evidencia de
-                          // que este campo dispare el popover. Si Jesús lo ve
+                          // que este campo dispare el popover. Si Abraham lo ve
                           // aparecer aquí, se convierte con el mismo patrón de
                           // CampoBusqueda (ref ya listo: pesoInputRefs).
                           <div className="flex items-center gap-1">
@@ -1671,7 +1667,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 type="button"
                 onClick={() => confirmarCobro(false)}
                 disabled={!puedeConfirmar || pending}
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-md text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-md text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
               >
                 Cobrar sin imprimir
               </button>

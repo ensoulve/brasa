@@ -23,7 +23,7 @@ type NavItem = {
 // (patrón *menubar* de WAI-ARIA APG — roving tabindex: un solo <Link> del
 // menú es alcanzable por Tab a la vez, el resto tabIndex=-1; ←/→/Home/End
 // mueven el foco real entre ellos, Enter/clic siguen el link nativo). Sin
-// F-keys (decisión de Jesús: ni combos ni F-keys, solo teclas universales +
+// F-keys (decisión de Abraham: ni combos ni F-keys, solo teclas universales +
 // botones — ver src/lib/cobro/atajos.ts y docs/02-producto/Mapa_de_Teclas_Decisiones.md).
 // Foco visible: mismas clases focus-visible de buttonVariants.
 const NAV: NavItem[] = [
@@ -84,7 +84,7 @@ export function AppShell({
       `}</style>
 
       <header className="sticky top-0 z-40 border-b border-border bg-background">
-        <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4" style={{ paddingLeft: "1rem", paddingRight: "1rem" }}>
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-8">
           <div className="flex shrink-0 items-center gap-2">
             <Store className="size-5 text-primary" />
             <span className="shell-logo-text font-heading text-sm font-semibold tracking-tight">

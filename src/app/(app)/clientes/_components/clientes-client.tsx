@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Users, Plus, Search, Pencil, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatPeso } from "@/lib/catalogo/formato";
@@ -103,19 +104,19 @@ export function ClientesClient({ clientesIniciales }: Props) {
 
       <div className="rounded-xl border border-border bg-card" style={{ overflowX: "auto" }}>
         {filtrados.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-16 text-center">
-            <div className="flex size-12 items-center justify-center rounded-full border border-border text-muted-foreground">
-              <Users className="size-6" />
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {query ? "Sin resultados para esa búsqueda." : "Aún no hay clientes de crédito."}
-            </p>
-            {!mostrarForm && !query && (
-              <Button variant="outline" onClick={() => setMostrarForm(true)} className="h-10 gap-2">
-                <Plus className="size-4" />
-                Agregar primer cliente
-              </Button>
-            )}
+          <div className="py-16">
+            <EstadoVacio
+              icono={Users}
+              mensaje={query ? "Sin resultados para esa búsqueda." : "Aún no hay clientes de crédito."}
+              accion={
+                !mostrarForm && !query && (
+                  <Button variant="outline" onClick={() => setMostrarForm(true)} className="h-11 gap-2">
+                    <Plus className="size-4" />
+                    Agregar primer cliente
+                  </Button>
+                )
+              }
+            />
           </div>
         ) : (
           <table className="w-full text-sm" style={{ borderCollapse: "collapse" }}>
