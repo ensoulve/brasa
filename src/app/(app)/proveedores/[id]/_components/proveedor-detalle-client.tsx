@@ -430,7 +430,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
                 <Button
                   variant="outline"
                   onClick={() => setVisibles((v) => v + PAGINA)}
-                  className="h-10"
+                  className="h-11"
                 >
                   Mostrar más ({compras.length - comprasMostradas.length} restantes)
                 </Button>

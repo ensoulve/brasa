@@ -104,7 +104,7 @@ export default async function ConfiguracionPage() {
                 className={
                   activo
                     ? "rounded-md border border-success/40 px-2 py-1 text-xs text-success"
-                    : "rounded-md border border-border px-2 py-1 text-xs text-faint"
+                    : "rounded-md border border-border px-2 py-1 text-xs text-muted-foreground"
                 }
               >
                 {clave}

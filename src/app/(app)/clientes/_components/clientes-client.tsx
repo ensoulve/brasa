@@ -111,7 +111,7 @@ export function ClientesClient({ clientesIniciales }: Props) {
               {query ? "Sin resultados para esa búsqueda." : "Aún no hay clientes de crédito."}
             </p>
             {!mostrarForm && !query && (
-              <Button variant="outline" onClick={() => setMostrarForm(true)} className="h-10 gap-2">
+              <Button variant="outline" onClick={() => setMostrarForm(true)} className="h-11 gap-2">
                 <Plus className="size-4" />
                 Agregar primer cliente
               </Button>

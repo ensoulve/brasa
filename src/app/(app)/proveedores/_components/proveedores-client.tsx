@@ -107,7 +107,7 @@ export function ProveedoresClient({ proveedoresIniciales, esDueno }: Props) {
               {query ? "Sin resultados para esa búsqueda." : "Aún no hay proveedores registrados."}
             </p>
             {esDueno && !mostrarForm && !query && (
-              <Button variant="outline" onClick={() => setMostrarForm(true)} className="h-10 gap-2">
+              <Button variant="outline" onClick={() => setMostrarForm(true)} className="h-11 gap-2">
                 <Plus className="size-4" />
                 Agregar primer proveedor
               </Button>

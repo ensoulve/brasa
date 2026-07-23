@@ -358,23 +358,21 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                 value={precioLoteStr}
                 onChange={(e) => setPrecioLoteStr(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && aplicarPrecioLote()}
-                className="h-9 w-36 pl-7 font-mono text-sm"
+                className="h-11 w-36 pl-7 font-mono text-sm"
               />
             </div>
             <Button
-              size="sm"
               onClick={aplicarPrecioLote}
               disabled={pending || !precioLoteStr}
-              className="h-9"
+              className="h-11"
             >
               Aplicar precio
             </Button>
           </div>
           <Button
-            size="sm"
             variant="ghost"
             onClick={() => setSeleccionados(new Set())}
-            className="h-9 gap-1.5 text-muted-foreground"
+            className="h-11 gap-1.5 text-muted-foreground"
           >
             <X className="size-3.5" />
             Deseleccionar
@@ -402,7 +400,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
               <Button
                 variant="outline"
                 onClick={(e) => { triggerAgregarRef.current = e.currentTarget; setMostrarForm(true); }}
-                className="h-10 gap-2"
+                className="h-11 gap-2"
               >
                 <Plus className="size-4" />
                 Agregar primer producto
@@ -526,7 +524,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                                   if (e.key === "Enter") guardarPrecio(p.id);
                                   if (e.key === "Escape") cancelarEdit();
                                 }}
-                                className="h-8 w-24 pl-5 text-right font-mono text-xs"
+                                className="h-11 w-24 pl-5 text-right font-mono text-xs"
                                 autoFocus
                               />
                             </div>
@@ -534,14 +532,14 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                               onClick={() => guardarPrecio(p.id)}
                               disabled={pending}
                               aria-label="Confirmar precio"
-                              className="flex size-8 items-center justify-center rounded-md border border-border text-primary hover:bg-accent"
+                              className="flex size-11 items-center justify-center rounded-md border border-border text-primary hover:bg-accent"
                             >
                               <Check className="size-3.5" />
                             </button>
                             <button
                               onClick={cancelarEdit}
                               aria-label="Cancelar edición"
-                              className="flex size-8 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent"
+                              className="flex size-11 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent"
                             >
                               <X className="size-3.5" />
                             </button>
@@ -614,7 +612,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                           disabled={pending}
                           aria-label={p.activo ? "Desactivar producto" : "Activar producto"}
                           title={p.activo ? "Marcar como inactivo" : "Reactivar"}
-                          className="inline-flex items-center justify-center rounded-md p-1.5 transition-colors hover:bg-accent"
+                          className="flex size-11 items-center justify-center rounded-md transition-colors hover:bg-accent"
                         >
                           {p.activo ? (
                             <ToggleRight className="size-5 text-primary" />
@@ -748,7 +746,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
           <Button
             variant="outline"
             onClick={() => setVisibles((v) => v + PAGINA)}
-            className="h-10"
+            className="h-11"
           >
             Mostrar más ({filtrados.length - mostrados.length} restantes)
           </Button>

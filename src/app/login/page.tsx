@@ -48,6 +48,7 @@ export default function LoginPage() {
                 required
                 autoFocus
                 placeholder="cajero@tienda.com"
+                className="h-11"
               />
             </div>
 
@@ -59,6 +60,7 @@ export default function LoginPage() {
                 type="password"
                 autoComplete="current-password"
                 required
+                className="h-11"
               />
             </div>
 

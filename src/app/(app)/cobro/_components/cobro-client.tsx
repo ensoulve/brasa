@@ -956,7 +956,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   }
 
   // ---- teclado global -------------------------------------------------------
-  // Corrección 9-jul (bugs reales de Jesús en la PWA): Enter YA NO se maneja
+  // Corrección 9-jul (bugs reales de Abraham en la PWA): Enter YA NO se maneja
   // aquí — un handler global de Enter siempre choca con el Enter local del
   // elemento que tiene el foco (dos dueños para la misma tecla). Encontrado
   // en dos formas: (1) en "pago", con un botón de forma enfocado, Enter no
@@ -1219,7 +1219,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   {step === "carrito" ? (
                     <>
                       {/* Botón de nivel por renglón (Sprint 9A · ciclo 9B, decisión
-                          Jesús 9-jul: NO F-keys). <button> real → alcanzable por Tab
+                          Abraham 9-jul: NO F-keys). <button> real → alcanzable por Tab
                           y activable con Enter/Espacio nativo, ≥44px para tablet.
                           Cicla Auto → niveles → Normal → Auto. Muestra si el nivel
                           vino solo (auto) o forzado (manual). Solo aparece si el
@@ -1277,7 +1277,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                           // Passwords apunta a campos de identidad/contacto
                           // (usuario, contraseña, teléfono, correo), no a un
                           // monto de cantidad genérico, y no hay evidencia de
-                          // que este campo dispare el popover. Si Jesús lo ve
+                          // que este campo dispare el popover. Si Abraham lo ve
                           // aparecer aquí, se convierte con el mismo patrón de
                           // CampoBusqueda (ref ya listo: pesoInputRefs).
                           <div className="flex items-center gap-1">
@@ -1671,7 +1671,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 type="button"
                 onClick={() => confirmarCobro(false)}
                 disabled={!puedeConfirmar || pending}
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-md text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-md text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
               >
                 Cobrar sin imprimir
               </button>
