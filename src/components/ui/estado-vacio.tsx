@@ -14,16 +14,6 @@ const SOMBRA_CLAY_INSIGNIA = cn(
   "dark:shadow-[5px_6px_14px_rgba(0,0,0,0.5),inset_-3px_-3px_7px_rgba(0,0,0,0.35),inset_3px_3px_7px_rgba(255,255,255,0.14)]",
 );
 
-// Refinamiento del CTA (Spec §2.1, no negociable): un botón de acción dentro
-// de una superficie de deleite conserva SOLO una sombra externa suave — nunca
-// los insets de plastilina completa (eso queda reservado a la insignia). Se
-// exporta para que el único call-site con CTA ámbar real (cobro/page.tsx,
-// "Abrir turno") la aplique sin reinventar los valores.
-export const SOMBRA_CLAY_BOTON = cn(
-  "shadow-[3px_4px_10px_rgba(120,80,20,0.35)]",
-  "dark:shadow-[3px_4px_10px_rgba(0,0,0,0.4)]",
-);
-
 interface EstadoVacioProps {
   /** Ícono Lucide (línea, monocromático — toma currentColor vía text-primary-foreground). */
   icono: ComponentType<{ className?: string }>;
