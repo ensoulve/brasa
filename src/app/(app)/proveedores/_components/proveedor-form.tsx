@@ -59,7 +59,7 @@ export function ProveedorForm({ proveedor, onClose, onGuardado }: Props) {
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card p-5">
+    <div className="clay-panel rounded-xl bg-card p-5">
       <style>{`
         @media (min-width: 640px) { .proveedor-grid { grid-template-columns: 1fr 1fr; } }
       `}</style>
@@ -125,7 +125,7 @@ export function ProveedorForm({ proveedor, onClose, onGuardado }: Props) {
           <Button type="button" variant="ghost" onClick={onClose} className="h-11">
             Cancelar
           </Button>
-          <Button type="submit" disabled={pending} className="h-11 gap-2">
+          <Button type="submit" disabled={pending} className="clay-cta h-11 gap-2">
             {proveedor ? <Check className="size-4" /> : <Plus className="size-4" />}
             {pending ? "Guardando…" : proveedor ? "Guardar cambios" : "Guardar proveedor"}
           </Button>

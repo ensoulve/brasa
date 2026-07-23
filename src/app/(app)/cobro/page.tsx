@@ -6,6 +6,7 @@ import { listarProductos } from "@/lib/catalogo/actions";
 import { listarClientesConSaldo } from "@/lib/cliente/actions";
 import { turnoAbierto } from "@/lib/turno/actions";
 import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { CobroClient } from "./_components/cobro-client";
 import { TurnoRefreshKeeper } from "./_components/turno-refresh-keeper";
@@ -53,12 +54,12 @@ export default async function CobroPage() {
           cajero={sesion.nombre}
         />
       ) : (
-        <div className="flex min-h-[26rem] flex-col items-center justify-center rounded-xl border border-border bg-card p-8">
+        <div className="clay-panel flex min-h-[26rem] flex-col items-center justify-center rounded-xl bg-card p-8">
           <EstadoVacio
             icono={Clock}
             mensaje="No tienes un turno abierto. Ábrelo para empezar a cobrar."
             accion={
-              <Link href="/turno" className={buttonVariants({ className: "h-11" })}>
+              <Link href="/turno" className={cn(buttonVariants({ className: "h-11" }), "clay-cta")}>
                 Abrir turno
               </Link>
             }

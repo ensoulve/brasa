@@ -355,7 +355,7 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
           type="button"
           onClick={guardarNuevo}
           disabled={pending || !nuevoNombre.trim() || !nuevoPrecioStr.trim()}
-          className="h-11 gap-1.5"
+          className="clay-cta h-11 gap-1.5"
         >
           <Plus className="size-4" />
           Agregar

@@ -84,7 +84,7 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial }: 
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
-      <section className="rounded-xl border border-border bg-card p-5">
+      <section className="clay-panel rounded-xl bg-card p-5">
         <div className="flex items-center justify-between gap-2">
           <span className="mono text-[11px] capitalize text-muted-foreground">
             {resumen.fechaLabel}
@@ -137,7 +137,7 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial }: 
         )}
       </section>
 
-      <section className="rounded-xl border border-border bg-card p-5">
+      <section className="clay-panel rounded-xl bg-card p-5">
         <h2 className="mono mb-3 text-[11px] text-muted-foreground">Turno actual</h2>
         {turno ? (
           <dl className="flex flex-col gap-2 text-sm">
@@ -158,7 +158,7 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial }: 
         )}
       </section>
 
-      <section className="rounded-xl border border-border bg-card p-5">
+      <section className="clay-panel rounded-xl bg-card p-5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="mono text-[11px] text-muted-foreground">Cuentas por cobrar</h2>
           <Link

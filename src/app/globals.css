@@ -159,3 +159,87 @@
     text-transform: uppercase;
   }
 }
+
+/*
+  Claymorphism completo en operación (Sprint 16, docs/06-entrega/
+  Sprint_16_Clay_Completo_Operacion.md). Receta exacta — docs/02-producto/
+  Rediseno_Claymorphism_Spec.md §2 (panel/renglón/menú) y §2.1 (CTA, decisión
+  final 23-jul-2026: un solo botón de acción por pantalla, plastilina
+  completa, ya no hay versión plana/suavizada). Valores CLARO literales del
+  Spec. Los oscuros de panel/renglón/nav-item NO están en el Spec (solo CTA y
+  la insignia de deleite de estado-vacio.tsx sí) — el Spec autoriza
+  expresamente derivarlos "análogo pieza por pieza" a su fórmula oscura de §2
+  (sombra externa pasa a negro y sube de opacidad; inset oscuro sube; inset
+  claro/brillo baja mucho de opacidad). Si Abraham los afina a ojo contra el
+  mockup, se ajustan solo aquí — un solo lugar para las 5 recetas.
+*/
+@layer components {
+  .clay-panel {
+    box-shadow:
+      5px 6px 14px rgba(150, 128, 92, 0.28),
+      inset -2px -2px 6px rgba(150, 128, 92, 0.12),
+      inset 2px 2px 6px rgba(255, 255, 255, 0.55);
+  }
+  .dark .clay-panel {
+    box-shadow:
+      5px 6px 14px rgba(0, 0, 0, 0.5),
+      inset -2px -2px 6px rgba(0, 0, 0, 0.32),
+      inset 2px 2px 6px rgba(255, 255, 255, 0.04);
+  }
+
+  /* Renglón/tile completo — producto en lista, línea de ticket, tarjeta de cliente/proveedor. */
+  .clay-renglon {
+    box-shadow:
+      3px 4px 9px rgba(150, 128, 92, 0.26),
+      inset -2px -2px 5px rgba(150, 128, 92, 0.14),
+      inset 2px 2px 5px rgba(255, 255, 255, 0.55);
+  }
+  .dark .clay-renglon {
+    box-shadow:
+      3px 4px 9px rgba(0, 0, 0, 0.45),
+      inset -2px -2px 5px rgba(0, 0, 0, 0.3),
+      inset 2px 2px 5px rgba(255, 255, 255, 0.04);
+  }
+
+  /*
+    Renglón discreto (Spec §4, criterio de densidad): mismo radio, SOLO
+    sombra externa, sin insets — para listas largas donde el inset en cada
+    fila se ve cargado (ticket de 8-10+ líneas, catálogo con scroll). El
+    panel contenedor y el total/monto principal ya llevan el relieve
+    completo; los renglones internos alcanzan con esto.
+  */
+  .clay-renglon-discreto {
+    box-shadow: 3px 4px 9px rgba(150, 128, 92, 0.26);
+  }
+  .dark .clay-renglon-discreto {
+    box-shadow: 3px 4px 9px rgba(0, 0, 0, 0.4);
+  }
+
+  /* CTA de acción principal — igual en deleite y operación (Spec §2.1). */
+  .clay-cta {
+    box-shadow:
+      5px 7px 15px rgba(120, 80, 20, 0.5),
+      inset -3px -3px 7px rgba(0, 0, 0, 0.2),
+      inset 3px 3px 7px rgba(255, 255, 255, 0.3);
+  }
+  .dark .clay-cta {
+    box-shadow:
+      5px 7px 15px rgba(0, 0, 0, 0.6),
+      inset -3px -3px 7px rgba(0, 0, 0, 0.28),
+      inset 3px 3px 7px rgba(255, 255, 255, 0.18);
+  }
+
+  /* Ítem de menú activo (app-shell.tsx) — control chico y frecuente, la más sutil de las cinco. */
+  .clay-nav-item {
+    box-shadow:
+      2px 3px 7px rgba(150, 128, 92, 0.3),
+      inset -1px -1px 3px rgba(150, 128, 92, 0.16),
+      inset 1px 1px 3px rgba(255, 255, 255, 0.5);
+  }
+  .dark .clay-nav-item {
+    box-shadow:
+      2px 3px 7px rgba(0, 0, 0, 0.42),
+      inset -1px -1px 3px rgba(0, 0, 0, 0.26),
+      inset 1px 1px 3px rgba(255, 255, 255, 0.04);
+  }
+}

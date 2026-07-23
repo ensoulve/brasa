@@ -270,7 +270,11 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
       <style>{`
         .cat-table-wrap { overflow-x: auto; }
         .cat-th, .cat-td { white-space: nowrap; }
-        .cat-col-nombre { white-space: normal; min-width: 180px; }
+        /* Antes envolvía a 2-3 líneas (white-space: normal) y en renglones
+           angostos se encimaba con el precio/existencia de al lado — nombre
+           largo trunca en una línea, igual que clientes/proveedores. */
+        .cat-col-nombre { min-width: 180px; }
+        .cat-col-nombre-texto { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         /* Fila de ajuste de inventario: apilada en móvil, en hilera desde 640px.
            Va por media query nominada porque Tailwind v4 no genera prefixes
            responsivos (sm:/md:/lg:) en este proyecto — ver AGENTS.md. */
@@ -335,7 +339,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
         {!mostrarForm && (
           <Button
             onClick={(e) => { triggerAgregarRef.current = e.currentTarget; setMostrarForm(true); }}
-            className="h-11 gap-2"
+            className="clay-cta h-11 gap-2"
           >
             <Plus className="size-4" />
             Agregar producto
@@ -388,7 +392,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
       )}
 
       {/* Tabla */}
-      <div className="cat-table-wrap rounded-xl border border-border bg-card">
+      <div className="cat-table-wrap clay-panel rounded-xl bg-card">
         {filtrados.length === 0 ? (
           <div className="py-16">
             <EstadoVacio
@@ -487,9 +491,9 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                     {/* Nombre */}
                     <td className="cat-td cat-col-nombre px-3 py-2.5 font-medium">
                       <div className="flex items-center gap-2">
-                        {p.nombre}
+                        <span className="cat-col-nombre-texto">{p.nombre}</span>
                         {p.vendido_por === "peso" && (
-                          <span className="mono rounded border border-border bg-accent/30 px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground uppercase tracking-wider">
+                          <span className="mono shrink-0 rounded border border-border bg-accent/30 px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground uppercase tracking-wider">
                             Granel
                           </span>
                         )}
@@ -698,7 +702,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                             <Button
                               onClick={() => aplicarAjuste(p)}
                               disabled={pending || !ajusteCantidadStr}
-                              className="h-11"
+                              className="clay-cta h-11"
                             >
                               Aplicar <KeyHint>Enter</KeyHint>
                             </Button>
