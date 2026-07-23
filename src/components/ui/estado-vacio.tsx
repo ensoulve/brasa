@@ -2,9 +2,9 @@ import type { ComponentType } from "react";
 
 import { cn } from "@/lib/utils";
 
-// Insignia circular con acento clay (Sprint 15 · Parte B) — la ÚNICA superficie
-// de "deleite" que existe hoy en el producto (ver docs/06-entrega/
-// Sprint_15_Rediseno_Claymorphism.md §0.2 y §Parte B). Receta exacta de
+// Insignia circular con acento clay (Sprint 15 · Parte B; desde Sprint 16 el
+// clay ya no es exclusivo de esta insignia — ver docs/06-entrega/
+// Sprint_16_Clay_Completo_Operacion.md). Receta exacta de
 // docs/02-producto/Rediseno_Claymorphism_Spec.md §2, portada 1:1 desde
 // Rediseno_Claymorphism_Referencia.html ("Estado vacío… Después"): 1 sombra
 // externa + 2 insets (luz arriba-izquierda, sombra abajo-derecha), sobre
