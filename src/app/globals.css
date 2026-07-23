@@ -67,7 +67,7 @@
   --foreground: #221e18;
   --card: #f8f3e9;
   --card-foreground: #221e18;
-  --popover: #ffffff;
+  --popover: #f8f3e9; /* blanco cálido (= --card), no #fff puro — evita el "blanco clínico" */
   --popover-foreground: #221e18;
   --primary: #94591a; /* CTA ámbar; texto BLANCO encima en claro */
   --primary-foreground: #ffffff;
