@@ -70,7 +70,7 @@ export default function LoginPage() {
               </p>
             ) : null}
 
-            <Button type="submit" disabled={pending} className="mt-1 h-11 w-full text-base">
+            <Button type="submit" disabled={pending} className="clay-cta mt-1 h-11 w-full text-base">
               {pending ? "Entrando…" : "Entrar"}
             </Button>
           </form>

@@ -91,14 +91,14 @@ export function ProveedoresClient({ proveedoresIniciales, esDueno }: Props) {
           />
         </div>
         {esDueno && !mostrarForm && !editando && (
-          <Button onClick={() => setMostrarForm(true)} className="h-11 gap-2">
+          <Button onClick={() => setMostrarForm(true)} className="clay-cta h-11 gap-2">
             <Plus className="size-4" />
             Agregar proveedor
           </Button>
         )}
       </div>
 
-      <div className="rounded-xl border border-border bg-card" style={{ overflowX: "auto" }}>
+      <div className="clay-panel rounded-xl bg-card" style={{ overflowX: "auto" }}>
         {filtrados.length === 0 ? (
           <div className="py-16">
             <EstadoVacio
@@ -135,8 +135,10 @@ export function ProveedoresClient({ proveedoresIniciales, esDueno }: Props) {
                   )}
                 >
                   <td className="px-3 py-2.5 font-medium" style={{ minWidth: "160px" }}>
-                    {p.nombre}
-                    {!p.activo && <span className="ml-2 mono text-[10px] text-muted-foreground uppercase">Inactivo</span>}
+                    <div className="flex max-w-[280px] items-center gap-2">
+                      <span className="min-w-0 truncate">{p.nombre}</span>
+                      {!p.activo && <span className="mono shrink-0 text-[10px] text-muted-foreground uppercase">Inactivo</span>}
+                    </div>
                   </td>
                   <td className="prov-col-tel px-3 py-2.5 text-muted-foreground" style={{ whiteSpace: "nowrap" }}>
                     {p.telefono ?? "—"}

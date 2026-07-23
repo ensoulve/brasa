@@ -200,7 +200,7 @@ export function ConexionImpresora() {
   const impresoras = impresorasDe(vista);
 
   return (
-    <section className="rounded-xl border border-border bg-card p-4" data-testid="conexion-impresora">
+    <section className="clay-panel rounded-xl bg-card p-4" data-testid="conexion-impresora">
       <div className="mb-3 flex items-center gap-2">
         <Printer className="size-4 text-muted-foreground" />
         <h2 className="mono text-[11px] text-muted-foreground">Impresora</h2>
@@ -245,7 +245,7 @@ export function ConexionImpresora() {
               <a
                 href="/descargas/ensoulve-agente-impresion-setup.exe"
                 download="ensoulve-agente-impresion-setup.exe"
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                className="clay-cta inline-flex h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
               >
                 <Download className="size-4" />
                 Instalar agente de impresión
@@ -277,7 +277,7 @@ export function ConexionImpresora() {
             Agente detectado. Conéctalo a esta cuenta para imprimir en silencio.
           </p>
           <div>
-            <Button onClick={conectar} disabled={ocupado} className="h-11 gap-2">
+            <Button onClick={conectar} disabled={ocupado} className="clay-cta h-11 gap-2">
               <Plug className="size-4" />
               {ocupado ? "Conectando…" : "Conectar"}
             </Button>
@@ -402,7 +402,7 @@ export function ConexionImpresora() {
           </div>
 
           <div className="flex gap-2">
-            <Button onClick={guardarImpresora} disabled={ocupado} className="h-11 flex-1">
+            <Button onClick={guardarImpresora} disabled={ocupado} className="clay-cta h-11 flex-1">
               {ocupado ? "Guardando…" : "Guardar impresora"}
             </Button>
             {config.etiquetaImpresora && (

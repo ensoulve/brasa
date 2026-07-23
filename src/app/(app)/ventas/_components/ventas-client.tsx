@@ -280,7 +280,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
           Volver a la lista
         </button>
 
-        <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
+        <section className="clay-panel flex flex-col gap-4 rounded-xl bg-card p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="font-heading text-lg font-semibold tabular-nums">{v.folio}</div>
@@ -329,8 +329,9 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
             </p>
           )}
 
-          {/* Líneas */}
-          <div className="flex flex-col divide-y divide-border rounded-lg border border-border">
+          {/* Líneas — Spec §4: renglón discreto (una venta puede tener varias
+              líneas, mismo criterio que el ticket de cobro). */}
+          <div className="flex flex-col gap-2">
             {detalle.lineas.map((l) => (
               <LineaFila
                 key={l.id}
@@ -404,7 +405,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
                     <Button
                       onClick={() => ejecutar("devolver")}
                       disabled={pending || seleccion.lineas.length === 0}
-                      className="h-11 flex-1 text-base"
+                      className="clay-cta h-11 flex-1 text-base"
                     >
                       {pending
                         ? esCredito ? "Abonando…" : "Devolviendo…"
@@ -513,7 +514,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
     <div className="flex flex-col gap-4">
       {/* Resumen del turno: efectivo esperado en vivo (baja con cada devolución) */}
       {turno && resumen && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <div className="clay-panel flex flex-wrap items-center justify-between gap-3 rounded-xl bg-card px-4 py-3">
           <div>
             <span className="mono text-[11px] text-muted-foreground">Turno abierto</span>
             <div className="text-sm text-muted-foreground">
@@ -581,14 +582,14 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
           {query.trim() ? "Ninguna venta con ese folio." : "Aún no hay ventas en este periodo."}
         </p>
       ) : (
-        <div className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border">
+        <div className="flex flex-col gap-2">
           {mostradas.map((v) => (
             <button
               key={v.id}
               type="button"
               onClick={() => abrirDetalle(v.id)}
               disabled={cargandoDetalle}
-              className="flex items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 disabled:opacity-60"
+              className="clay-renglon-discreto flex items-center justify-between gap-3 rounded-lg bg-card px-4 py-3 text-left transition-colors hover:bg-muted/50 disabled:opacity-60"
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -657,10 +658,10 @@ function LineaFila({
     n != null && (n > linea.pendiente || (linea.vendido_por === "unidad" && n !== Math.trunc(n)));
 
   return (
-    <div className="flex flex-col gap-2 px-3 py-3">
+    <div className="clay-renglon-discreto flex flex-col gap-2 rounded-lg bg-card px-3 py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-sm font-medium">{linea.nombre}</div>
+          <div className="truncate text-sm font-medium">{linea.nombre}</div>
           <div className="mono text-[11px] text-muted-foreground">
             {formatCantidad(linea.cantidad, linea.vendido_por)} × {formatPeso(linea.precio_unitario)}
             {linea.nivel_precio !== "normal" && ` · ${linea.nivel_precio}`}

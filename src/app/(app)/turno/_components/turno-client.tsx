@@ -277,7 +277,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
 
   if (step === "abrir") {
     return (
-      <section className="mx-auto flex w-full max-w-sm flex-col gap-4 rounded-xl border border-border bg-card p-6">
+      <section className="clay-panel mx-auto flex w-full max-w-sm flex-col gap-4 rounded-xl bg-card p-6">
         <EstadoVacio
           icono={Clock}
           titulo="Abrir turno"
@@ -293,7 +293,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
 
         {error && <ErrorBanner>{error}</ErrorBanner>}
 
-        <Button onClick={handleAbrir} disabled={!fondoStr || pending} className="h-12 w-full text-base">
+        <Button onClick={handleAbrir} disabled={!fondoStr || pending} className="clay-cta h-12 w-full text-base">
           {pending ? "Abriendo…" : "Abrir turno"}
         </Button>
       </section>
@@ -303,7 +303,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
   if (step === "resumen" && turno) {
     return (
       <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
-        <section className="rounded-xl border border-border bg-card p-5">
+        <section className="clay-panel rounded-xl bg-card p-5">
           <div className="flex items-center justify-between">
             <span className="mono text-[11px] text-muted-foreground">Turno abierto</span>
             <span className="mono text-[11px] text-muted-foreground">
@@ -421,7 +421,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           Volver
         </button>
 
-        <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6">
+        <section className="clay-panel flex flex-col gap-4 rounded-xl bg-card p-6">
           <div>
             <h2 className="font-heading text-lg font-semibold">Cerrar turno</h2>
             <p className="text-sm text-muted-foreground">
@@ -438,7 +438,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
 
           {error && <ErrorBanner>{error}</ErrorBanner>}
 
-          <Button onClick={handleCerrar} disabled={!conteoStr || pending} className="h-12 w-full text-base">
+          <Button onClick={handleCerrar} disabled={!conteoStr || pending} className="clay-cta h-12 w-full text-base">
             {pending ? "Cerrando…" : "Confirmar cierre"}
           </Button>
         </section>
@@ -449,7 +449,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
   if (step === "corte" && turnoCerrado) {
     const diferencia = turnoCerrado.diferencia ?? 0;
     return (
-      <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-3 rounded-xl border border-border bg-card p-6 text-center">
+      <div className="clay-panel mx-auto flex w-full max-w-sm flex-col items-center gap-3 rounded-xl bg-card p-6 text-center">
         <div className="flex size-12 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary">
           <Check className="size-6" />
         </div>
@@ -518,7 +518,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           </p>
         )}
 
-        <Button onClick={nuevoTurno} className="h-12 w-full text-base">
+        <Button onClick={nuevoTurno} className="clay-cta h-12 w-full text-base">
           Abrir nuevo turno
         </Button>
       </div>
@@ -573,7 +573,7 @@ function MovimientosCaja({
   );
 
   return (
-    <section className="rounded-xl border border-border bg-card p-5">
+    <section className="clay-panel rounded-xl bg-card p-5">
       <div className="flex items-center gap-2">
         <ArrowLeftRight className="size-4 text-muted-foreground" />
         <span className="mono text-[11px] uppercase text-muted-foreground">Movimientos de caja</span>
@@ -638,7 +638,7 @@ function MovimientosCaja({
           {movError && <ErrorBanner>{movError}</ErrorBanner>}
 
           <div className="flex gap-2">
-            <Button onClick={onRegistrar} disabled={movOcupado} className="h-11 flex-1">
+            <Button onClick={onRegistrar} disabled={movOcupado} className="clay-cta h-11 flex-1">
               {movOcupado ? "Guardando…" : "Guardar"}
             </Button>
             <button
@@ -659,7 +659,10 @@ function MovimientosCaja({
       )}
 
       {movimientos.length > 0 && (
-        <ul className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
+        // Lista corta (movimientos por turno, no por mes) dentro de un panel
+        // que ya lleva el relieve completo — renglón discreto para dar
+        // textura sin apilar sombra sobre sombra.
+        <ul className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3">
           {movimientos.map((m) => {
             const esReverso = m.tipo === "reverso_entrada" || m.tipo === "reverso_salida";
             const anulado = reversados.has(m.id);
@@ -673,7 +676,7 @@ function MovimientosCaja({
                 ? "Entrada"
                 : "Salida";
             return (
-              <li key={m.id} className="flex items-center justify-between gap-2 py-1">
+              <li key={m.id} className="clay-renglon-discreto flex items-center justify-between gap-2 rounded-md bg-card px-2 py-1.5">
                 <div className={cn("flex min-w-0 flex-col", (esReverso || anulado) && "opacity-60")}>
                   <div className="flex items-center gap-1.5">
                     {!esReverso &&

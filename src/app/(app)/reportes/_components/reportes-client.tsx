@@ -108,7 +108,7 @@ export function ReportesClient({ reporteInicial }: Props) {
       `}</style>
 
       {/* ---- Selector de periodo ---- */}
-      <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+      <section className="flex flex-col gap-3 clay-panel rounded-xl bg-card p-4">
         <div className="flex flex-wrap gap-2">
           {PERIODOS.map((p) => (
             <button
@@ -165,7 +165,7 @@ export function ReportesClient({ reporteInicial }: Props) {
                 className="h-11 font-mono text-sm"
               />
             </div>
-            <Button onClick={aplicarPersonalizado} disabled={pending} className="h-11">
+            <Button onClick={aplicarPersonalizado} disabled={pending} className="clay-cta h-11">
               Aplicar
             </Button>
           </div>
@@ -179,7 +179,7 @@ export function ReportesClient({ reporteInicial }: Props) {
       </section>
 
       {/* ---- Resumen del periodo ---- */}
-      <section className="rounded-xl border border-border bg-card p-5">
+      <section className="clay-panel rounded-xl bg-card p-5">
         <h2 className="mono mb-3 text-[11px] text-muted-foreground">Resumen del periodo</h2>
 
         <div className="rep-grid gap-4">
@@ -246,7 +246,7 @@ export function ReportesClient({ reporteInicial }: Props) {
 
       <div className="rep-grid-3 flex flex-col gap-4">
         {/* ---- Ganancia ---- */}
-        <section className="rounded-xl border border-border bg-card p-5">
+        <section className="clay-panel rounded-xl bg-card p-5">
           <div className="flex items-center gap-2">
             <TrendingUp className="size-4 text-muted-foreground" />
             <h2 className="mono text-[11px] text-muted-foreground">Ganancia</h2>
@@ -284,7 +284,7 @@ export function ReportesClient({ reporteInicial }: Props) {
         </section>
 
         {/* ---- Inventario ---- */}
-        <section className="rounded-xl border border-border bg-card p-5">
+        <section className="clay-panel rounded-xl bg-card p-5">
           <div className="flex items-center gap-2">
             <Package className="size-4 text-muted-foreground" />
             <h2 className="mono text-[11px] text-muted-foreground">Inventario</h2>
@@ -319,7 +319,7 @@ export function ReportesClient({ reporteInicial }: Props) {
         </section>
 
         {/* ---- Cuentas por cobrar ---- */}
-        <section className="rounded-xl border border-border bg-card p-5">
+        <section className="clay-panel rounded-xl bg-card p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Users className="size-4 text-muted-foreground" />
@@ -338,7 +338,7 @@ export function ReportesClient({ reporteInicial }: Props) {
       </div>
 
       {/* ---- Más vendidos ---- */}
-      <section className="rounded-xl border border-border bg-card">
+      <section className="clay-panel rounded-xl bg-card">
         <div className="border-b border-border px-5 py-3">
           <h2 className="mono text-[11px] text-muted-foreground">Más vendidos (por importe)</h2>
         </div>
@@ -347,9 +347,9 @@ export function ReportesClient({ reporteInicial }: Props) {
             Sin ventas en este periodo.
           </p>
         ) : (
-          <ul className="divide-y divide-border">
+          <ul className="flex flex-col gap-2 p-3">
             {reporte.masVendidos.map((p, i) => (
-              <li key={p.productoId ?? p.nombre} className="flex items-center gap-3 px-5 py-2.5">
+              <li key={p.productoId ?? p.nombre} className="clay-renglon-discreto flex items-center gap-3 rounded-lg bg-card px-4 py-2.5">
                 <span className="mono w-5 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.nombre}</span>
                 <span className="mono w-20 shrink-0 text-right text-xs text-muted-foreground">

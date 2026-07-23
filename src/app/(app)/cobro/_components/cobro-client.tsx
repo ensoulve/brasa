@@ -1028,7 +1028,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
       <div className="cobro-grid flex flex-col gap-4">
         {/* ---- Ticket / carrito ---- */}
-        <section className="flex min-h-[26rem] flex-col rounded-xl border border-border bg-card">
+        <section className="clay-panel flex min-h-[26rem] flex-col rounded-xl bg-card">
           <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
             <span className="mono text-[11px] text-muted-foreground">
               {ticketActivoNumero != null
@@ -1124,9 +1124,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                         i === resaltado ? "bg-accent" : "hover:bg-accent",
                       )}
                     >
-                      <span className="flex flex-col">
-                        <span className="font-medium">{p.nombre}</span>
-                        <span className="mono text-[11px] text-muted-foreground">
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-medium">{p.nombre}</span>
+                        <span className="mono truncate text-[11px] text-muted-foreground">
                           {p.marca ? `${p.marca} · ` : ""}
                           {p.codigo_barras ?? "sin código"}
                         </span>
@@ -1173,7 +1173,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               <EstadoVacio icono={ScanLine} mensaje="Escanea un producto para empezar la venta." />
             </div>
           ) : (
-            <ul className="flex-1 divide-y divide-border overflow-y-auto">
+            /* Spec §4 (densidad del ticket): renglón discreto — solo sombra
+               externa, sin insets — el panel ya lleva el relieve completo. */
+            <ul className="flex flex-1 flex-col gap-1.5 overflow-y-auto p-2">
               {carrito.map((l, i) => {
                 const nivel = nivelDeLinea(l);       // PrecioNivel resuelto, null = Normal
                 const precioU = precioUnitAplicado(l);
@@ -1189,10 +1191,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   tabIndex={step === "carrito" ? 0 : -1}
                   onKeyDown={step === "carrito" ? (e) => handleCarritoKeyDown(e, i, l) : undefined}
                   className={cn(
-                    "flex items-center gap-3 px-4 py-3 outline-none focus-visible:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                    "clay-renglon-discreto flex items-center gap-3 rounded-lg px-4 py-3 outline-none focus-visible:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
                     // Renglón a nivel de mayoreo resaltado (guiño a Eleventa) —
                     // token --color-warning, contraste AA en claro/oscuro.
-                    nivel && "bg-warning/10",
+                    nivel ? "bg-warning/10" : "bg-card",
                   )}
                 >
                   <div className="min-w-0 flex-1">
@@ -1330,10 +1332,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         </section>
 
         {/* ---- Panel lateral: totales / pago / ticket confirmado ---- */}
-        <aside className="flex h-fit flex-col gap-4 rounded-xl border border-border bg-card p-4">
+        <aside className="clay-panel flex h-fit flex-col gap-4 rounded-xl bg-card p-4">
           {step === "carrito" && (
             <>
-              <div className="flex items-baseline justify-between">
+              <div className="clay-renglon flex items-baseline justify-between rounded-lg bg-accent px-3 py-2.5">
                 <span className="mono text-[11px] text-muted-foreground">Total</span>
                 <span className="font-heading text-3xl font-semibold tabular-nums">
                   {formatPeso(totalCentavos)}
@@ -1346,7 +1348,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               <Button
                 onClick={irACobrar}
                 disabled={carrito.length === 0}
-                className="h-12 w-full gap-2 text-base"
+                className="clay-cta h-12 w-full gap-2 text-base"
               >
                 Cobrar
               </Button>
@@ -1419,7 +1421,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 Volver al ticket <KeyHint>{ATAJOS_COBRO.cancelarPago.label}</KeyHint>
               </button>
 
-              <div className="flex items-baseline justify-between">
+              <div className="clay-renglon flex items-baseline justify-between rounded-lg bg-accent px-3 py-2.5">
                 <span className="mono text-[11px] text-muted-foreground">Total a cobrar</span>
                 <span className="font-heading text-3xl font-semibold tabular-nums">
                   {formatPeso(totalCentavos)}
@@ -1656,7 +1658,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               <Button
                 onClick={() => confirmarCobro(true)}
                 disabled={!puedeConfirmar || pending}
-                className="h-12 w-full gap-2 text-base"
+                className="clay-cta h-12 w-full gap-2 text-base"
               >
                 {pending ? "Cobrando…" : (
                   <>Cobrar e imprimir <KeyHint>{ATAJOS_COBRO.cobrarEImprimir.label}</KeyHint></>
@@ -1784,7 +1786,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 </div>
               </div>
 
-              <Button onClick={nuevaVenta} className="h-12 w-full text-base mt-2">
+              <Button onClick={nuevaVenta} className="clay-cta h-12 w-full text-base mt-2">
                 Nueva venta
               </Button>
             </div>

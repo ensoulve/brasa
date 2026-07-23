@@ -2,9 +2,9 @@ import type { ComponentType } from "react";
 
 import { cn } from "@/lib/utils";
 
-// Insignia circular con acento clay (Sprint 15 · Parte B) — la ÚNICA superficie
-// de "deleite" que existe hoy en el producto (ver docs/06-entrega/
-// Sprint_15_Rediseno_Claymorphism.md §0.2 y §Parte B). Receta exacta de
+// Insignia circular con acento clay (Sprint 15 · Parte B; desde Sprint 16 el
+// clay ya no es exclusivo de esta insignia — ver docs/06-entrega/
+// Sprint_16_Clay_Completo_Operacion.md). Receta exacta de
 // docs/02-producto/Rediseno_Claymorphism_Spec.md §2, portada 1:1 desde
 // Rediseno_Claymorphism_Referencia.html ("Estado vacío… Después"): 1 sombra
 // externa + 2 insets (luz arriba-izquierda, sombra abajo-derecha), sobre
@@ -12,16 +12,6 @@ import { cn } from "@/lib/utils";
 const SOMBRA_CLAY_INSIGNIA = cn(
   "shadow-[5px_6px_14px_rgba(120,80,20,0.4),inset_-3px_-3px_7px_rgba(0,0,0,0.18),inset_3px_3px_7px_rgba(255,255,255,0.35)]",
   "dark:shadow-[5px_6px_14px_rgba(0,0,0,0.5),inset_-3px_-3px_7px_rgba(0,0,0,0.35),inset_3px_3px_7px_rgba(255,255,255,0.14)]",
-);
-
-// Refinamiento del CTA (Spec §2.1, no negociable): un botón de acción dentro
-// de una superficie de deleite conserva SOLO una sombra externa suave — nunca
-// los insets de plastilina completa (eso queda reservado a la insignia). Se
-// exporta para que el único call-site con CTA ámbar real (cobro/page.tsx,
-// "Abrir turno") la aplique sin reinventar los valores.
-export const SOMBRA_CLAY_BOTON = cn(
-  "shadow-[3px_4px_10px_rgba(120,80,20,0.35)]",
-  "dark:shadow-[3px_4px_10px_rgba(0,0,0,0.4)]",
 );
 
 interface EstadoVacioProps {

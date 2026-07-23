@@ -108,6 +108,9 @@ export function AppShell({
                   className={cn(
                     buttonVariants({ variant: active ? "secondary" : "ghost", size: "sm" }),
                     "h-11 gap-1.5",
+                    // Ítem de menú activo (Spec §2, receta "ítem de menú") —
+                    // el más sutil de los cinco, es un control chico y frecuente.
+                    active && "clay-nav-item",
                   )}
                 >
                   <Icon className="size-4" />

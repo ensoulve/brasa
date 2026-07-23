@@ -41,7 +41,7 @@ export default async function ConfiguracionPage() {
 
       <div className="config-grid grid gap-4">
         {/* Negocio */}
-        <section className="rounded-xl border border-border bg-card p-4">
+        <section className="clay-panel rounded-xl bg-card p-4">
           <h2 className="mono mb-3 text-[11px] text-muted-foreground">Negocio</h2>
           <dl className="flex flex-col gap-2 text-sm">
             <Row k="Nombre" v={sesion.tenant.nombre} />
@@ -51,7 +51,7 @@ export default async function ConfiguracionPage() {
         </section>
 
         {/* Sucursales */}
-        <section className="rounded-xl border border-border bg-card p-4">
+        <section className="clay-panel rounded-xl bg-card p-4">
           <h2 className="mono mb-3 text-[11px] text-muted-foreground">Sucursales</h2>
           <ul className="flex flex-col gap-2 text-sm">
             {(sucursales ?? []).map((s, i) => (
@@ -69,7 +69,7 @@ export default async function ConfiguracionPage() {
         </section>
 
         {/* Equipo */}
-        <section className="rounded-xl border border-border bg-card p-4">
+        <section className="clay-panel rounded-xl bg-card p-4">
           <h2 className="mono mb-3 text-[11px] text-muted-foreground">Equipo</h2>
           <ul className="flex flex-col gap-2 text-sm">
             {(personas ?? []).map((p, i) => {
@@ -95,7 +95,7 @@ export default async function ConfiguracionPage() {
         </section>
 
         {/* Módulos activos */}
-        <section className="rounded-xl border border-border bg-card p-4">
+        <section className="clay-panel rounded-xl bg-card p-4">
           <h2 className="mono mb-3 text-[11px] text-muted-foreground">Módulos activos</h2>
           <ul className="flex flex-wrap gap-1.5">
             {modulos.map(([clave, activo]) => (

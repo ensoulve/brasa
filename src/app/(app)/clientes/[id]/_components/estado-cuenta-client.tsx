@@ -251,7 +251,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
       </Link>
 
       {/* Encabezado: cliente + saldo */}
-      <section className="rounded-xl border border-border bg-card p-5">
+      <section className="clay-panel rounded-xl bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-heading text-lg font-semibold">{cliente.nombre}</h2>
@@ -288,7 +288,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
       </section>
 
       {/* Abonar */}
-      <section className="rounded-xl border border-border bg-card p-5">
+      <section className="clay-panel rounded-xl bg-card p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-heading text-base font-semibold">Registrar abono</h3>
           {saldo > 0 && (
@@ -368,7 +368,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
                 ¿Confirmar?
               </p>
               <div className="flex items-center gap-2">
-                <Button ref={confirmarAFavorRef} onClick={() => abonar(true)} disabled={pending} className="h-11 w-fit">
+                <Button ref={confirmarAFavorRef} onClick={() => abonar(true)} disabled={pending} className="clay-cta h-11 w-fit">
                   {pending ? "Registrando…" : "Confirmar abono a favor"}
                 </Button>
                 <Button
@@ -382,7 +382,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
               </div>
             </div>
           ) : (
-            <Button onClick={() => abonar()} disabled={!puedeAbonar || pending} className="h-11 w-fit gap-2">
+            <Button onClick={() => abonar()} disabled={!puedeAbonar || pending} className="clay-cta h-11 w-fit gap-2">
               {pending ? "Registrando…" : (<>Registrar abono <KeyHint>Enter</KeyHint></>)}
             </Button>
           )}
@@ -390,7 +390,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
       </section>
 
       {/* Historial */}
-      <section className="rounded-xl border border-border bg-card">
+      <section className="clay-panel rounded-xl bg-card">
         <div className="border-b border-border px-5 py-3">
           <h3 className="font-heading text-base font-semibold">Movimientos</h3>
         </div>
@@ -399,13 +399,16 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
             Sin movimientos todavía.
           </p>
         ) : (
-          <ul className="divide-y divide-border">
+          // Lista larga (Spec §4, criterio de densidad): renglón discreto
+          // (solo sombra externa) en vez del relieve completo — el panel de
+          // arriba ya lleva el relieve, aquí solo se quiere textura, no ruido.
+          <ul className="flex flex-col gap-2 p-3">
             {movimientos.map((m) => {
               const esReverso = m.tipo === "reverso_abono";
               const puedeRevertir =
                 esDueno && m.tipo === "abono" && !m.pendiente && !revertidos.has(m.id);
               return (
-                <li key={m.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                <li key={m.id} className="clay-renglon-discreto flex items-center justify-between gap-3 rounded-lg bg-card px-4 py-3">
                   <div className="min-w-0">
                     <p className="text-sm font-medium">
                       {m.tipo === "cargo"

@@ -149,7 +149,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
       role="dialog"
       aria-label="Agregar producto"
       onKeyDown={handleDialogKeyDown}
-      className="rounded-xl border border-border bg-card p-5"
+      className="clay-panel rounded-xl bg-card p-5"
     >
       <style>{`
         @media (min-width: 640px) {
@@ -335,7 +335,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
           <Button type="button" variant="ghost" onClick={onClose} className="h-11">
             Cancelar
           </Button>
-          <Button type="submit" disabled={pending} className="h-11 gap-2">
+          <Button type="submit" disabled={pending} className="clay-cta h-11 gap-2">
             <Plus className="size-4" />
             {pending ? "Guardando…" : "Guardar producto"}
           </Button>

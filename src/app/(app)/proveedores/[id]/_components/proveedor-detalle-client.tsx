@@ -226,7 +226,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
       </Link>
 
       {/* Encabezado: proveedor + saldo */}
-      <section className="rounded-xl border border-border bg-card p-5">
+      <section className="clay-panel rounded-xl bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-heading text-lg font-semibold">{proveedor.nombre}</h2>
@@ -245,7 +245,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
       </section>
 
       {/* Recibir mercancía */}
-      <section className="rounded-xl border border-border bg-card p-5">
+      <section className="clay-panel rounded-xl bg-card p-5">
         <h3 className="mb-3 flex items-center gap-2 font-heading text-base font-semibold">
           <Package className="size-4 text-muted-foreground" />
           Recibir mercancía
@@ -302,7 +302,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
         ) : (
           <div className="mt-4 flex flex-col gap-3">
             {carrito.map((l) => (
-              <div key={l.producto.id} className="prov-linea rounded-md border border-border p-3">
+              <div key={l.producto.id} className="clay-renglon prov-linea rounded-lg bg-card p-3">
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{l.producto.nombre}</span>
                 <div className="flex items-center gap-2">
                   <div className="flex flex-col gap-1">
@@ -355,7 +355,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
               </p>
             )}
 
-            <Button onClick={confirmar} disabled={pending} className="h-11 w-fit gap-2">
+            <Button onClick={confirmar} disabled={pending} className="clay-cta h-11 w-fit gap-2">
               <Plus className="size-4" />
               {pending ? "Registrando…" : "Confirmar recepción"}
             </Button>
@@ -364,7 +364,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
       </section>
 
       {/* Historial de compras */}
-      <section className="rounded-xl border border-border bg-card">
+      <section className="clay-panel rounded-xl bg-card">
         <div className="border-b border-border px-5 py-3">
           <h3 className="font-heading text-base font-semibold">Historial de compras</h3>
         </div>
@@ -374,9 +374,11 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
           </div>
         ) : (
           <>
-            <ul className="divide-y divide-border">
+            {/* Lista larga (Spec §4): renglón discreto, solo sombra externa —
+                el panel ya lleva el relieve completo. */}
+            <ul className="flex flex-col gap-2 p-3">
               {comprasMostradas.map((c) => (
-                <li key={c.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                <li key={c.id} className="clay-renglon-discreto flex items-center justify-between gap-3 rounded-lg bg-card px-4 py-3">
                   <div className="min-w-0">
                     <p className="text-sm font-medium">
                       {new Date(c.created_at).toLocaleString("es-MX", {
