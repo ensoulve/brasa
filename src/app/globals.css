@@ -242,4 +242,20 @@
       inset -1px -1px 3px rgba(0, 0, 0, 0.26),
       inset 1px 1px 3px rgba(255, 255, 255, 0.04);
   }
+
+  /*
+    Input de texto (Spec §2, hallazgo de la revisión visual del 23-jul-2026):
+    a diferencia de panel/renglón/CTA/nav (que sobresalen), un campo de texto
+    se siente mejor HUNDIDO — solo insets, sin sombra externa.
+  */
+  .clay-input {
+    box-shadow:
+      inset 2px 2px 5px rgba(150, 128, 92, 0.22),
+      inset -1px -1px 3px rgba(255, 255, 255, 0.6);
+  }
+  .dark .clay-input {
+    box-shadow:
+      inset 2px 2px 5px rgba(0, 0, 0, 0.35),
+      inset -1px -1px 3px rgba(255, 255, 255, 0.03);
+  }
 }

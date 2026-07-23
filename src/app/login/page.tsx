@@ -22,9 +22,9 @@ export default function LoginPage() {
       </div>
 
       <div className="flex flex-1 items-center justify-center px-4 pb-20">
-        <div className="w-full max-w-sm">
+        <div className="clay-panel w-full max-w-sm rounded-xl bg-card p-6">
           <div className="mb-8 flex flex-col items-center gap-3 text-center">
-            <div className="flex size-11 items-center justify-center rounded-lg border border-border bg-card">
+            <div className="clay-nav-item flex size-11 items-center justify-center rounded-lg bg-card">
               <Store className="size-5 text-primary" />
             </div>
             <div>
