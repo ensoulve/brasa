@@ -7,6 +7,7 @@ import {
   Package, Plus, Search, Check, X, ToggleLeft, ToggleRight, TriangleAlert, Boxes, Tags,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { Input } from "@/components/ui/input";
 import { KeyHint } from "@/components/ui/key-hint";
 import { cn } from "@/lib/utils";
@@ -389,23 +390,23 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
       {/* Tabla */}
       <div className="cat-table-wrap rounded-xl border border-border bg-card">
         {filtrados.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-16 text-center">
-            <div className="flex size-12 items-center justify-center rounded-full border border-border text-muted-foreground">
-              <Package className="size-6" />
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {query ? "Sin resultados para esa búsqueda." : "El catálogo está vacío."}
-            </p>
-            {!mostrarForm && (
-              <Button
-                variant="outline"
-                onClick={(e) => { triggerAgregarRef.current = e.currentTarget; setMostrarForm(true); }}
-                className="h-11 gap-2"
-              >
-                <Plus className="size-4" />
-                Agregar primer producto
-              </Button>
-            )}
+          <div className="py-16">
+            <EstadoVacio
+              icono={Package}
+              mensaje={query ? "Sin resultados para esa búsqueda." : "El catálogo está vacío."}
+              accion={
+                !mostrarForm && (
+                  <Button
+                    variant="outline"
+                    onClick={(e) => { triggerAgregarRef.current = e.currentTarget; setMostrarForm(true); }}
+                    className="h-11 gap-2"
+                  >
+                    <Plus className="size-4" />
+                    Agregar primer producto
+                  </Button>
+                )
+              }
+            />
           </div>
         ) : (
           <table className="w-full text-sm" style={{ borderCollapse: "collapse" }}>

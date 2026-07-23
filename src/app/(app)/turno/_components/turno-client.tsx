@@ -10,6 +10,7 @@ import { ArrowLeft, Check, Clock, ArrowLeftRight, ArrowDownToLine, ArrowUpFromLi
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { MoneyInput } from "@/components/ui/money-input";
 import { cn } from "@/lib/utils";
 import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
@@ -277,15 +278,11 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
   if (step === "abrir") {
     return (
       <section className="mx-auto flex w-full max-w-sm flex-col gap-4 rounded-xl border border-border bg-card p-6">
-        <div className="flex flex-col items-center gap-2 text-center">
-          <div className="flex size-12 items-center justify-center rounded-full border border-border text-muted-foreground">
-            <Clock className="size-6" />
-          </div>
-          <h2 className="font-heading text-lg font-semibold">Abrir turno</h2>
-          <p className="text-sm text-muted-foreground">
-            Captura el fondo inicial de caja para empezar a cobrar.
-          </p>
-        </div>
+        <EstadoVacio
+          icono={Clock}
+          titulo="Abrir turno"
+          mensaje="Captura el fondo inicial de caja para empezar a cobrar."
+        />
 
         <div className="flex flex-col gap-2">
           <label htmlFor="fondo" className="text-xs text-muted-foreground">

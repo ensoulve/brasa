@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { cn } from "@/lib/utils";
@@ -1168,13 +1169,8 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
           {/* Líneas del carrito */}
           {carrito.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-              <div className="flex size-12 items-center justify-center rounded-full border border-border text-muted-foreground">
-                <ScanLine className="size-6" />
-              </div>
-              <p className="max-w-xs text-sm text-muted-foreground">
-                Escanea un producto para empezar la venta.
-              </p>
+            <div className="flex flex-1 flex-col items-center justify-center p-8">
+              <EstadoVacio icono={ScanLine} mensaje="Escanea un producto para empezar la venta." />
             </div>
           ) : (
             <ul className="flex-1 divide-y divide-border overflow-y-auto">

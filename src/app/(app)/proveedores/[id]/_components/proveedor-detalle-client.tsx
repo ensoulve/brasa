@@ -10,6 +10,7 @@ import Link from "next/link";
 import { ArrowLeft, Check, Package, Plus, Search, Truck, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatPeso, parseCantidad, parsePeso } from "@/lib/catalogo/formato";
@@ -368,11 +369,8 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
           <h3 className="font-heading text-base font-semibold">Historial de compras</h3>
         </div>
         {compras.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-12 text-center">
-            <div className="flex size-12 items-center justify-center rounded-full border border-border text-muted-foreground">
-              <Truck className="size-6" />
-            </div>
-            <p className="text-sm text-muted-foreground">Sin compras registradas todavía.</p>
+          <div className="py-12">
+            <EstadoVacio icono={Truck} mensaje="Sin compras registradas todavía." />
           </div>
         ) : (
           <>
