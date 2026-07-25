@@ -191,47 +191,64 @@
   /*
     Grano (Sprint 17, docs/06-entrega/Sprint_17_Identidad_y_Consistencia.md
     §B / Sistema_de_Diseno.md §6.1): textura real "papel/brasa" — el
-    reemplazo del glow (Anti_Look_IA.md). Un solo pseudo-elemento de ruido
-    SVG en data-URI, sin peticiones de red. pointer-events:none es crítico
-    (nunca debe comerse un clic) y border-radius:inherit lo mantiene dentro
-    del panel redondeado. Se aplica al fondo de la app (app-shell.tsx) vía la
-    clase .grano, y a .clay-panel directo en el selector (así CUALQUIER panel
-    clay lo hereda sin tener que agregar la clase a mano en cada uso — un
-    solo lugar donde ajustarla, mismo criterio que las 5 recetas clay).
-    NUNCA en el ticket impreso (--paper) ni en dropdowns/modales/toasts.
+    reemplazo del glow (Anti_Look_IA.md).
+
+    Mecanismo: background-image (ruido SVG en data-URI) + background-blend-mode
+    en el propio elemento — NO un ::after separado. Se intentó primero como
+    pseudo-elemento con mix-blend-mode + isolation:isolate + z-index:-1 (para
+    protegerlo de comerse clics y quedar detrás del contenido) y NO SE VEÍA:
+    isolation:isolate abre un grupo de composición nuevo y transparente, el
+    ::after es el único contenido pintado ahí, y multiply/overlay contra un
+    backdrop transparente no produce nada visible (confirmado en vivo, en los
+    dos temas — subir la opacidad a 6-12x el valor de producción seguía sin
+    mostrar textura). background-blend-mode evita el problema de raíz: mezcla
+    la imagen directo contra el background-color REAL del elemento (--card /
+    --background), así que el multiply sí oscurece el crema (conservando el
+    tono, no lo desatura a gris) y por construcción vive en la capa de fondo
+    — detrás de todo el contenido, sin pseudo-elemento, sin z-index, sin
+    isolation y sin pointer-events (nada que gestionar: el fondo nunca
+    intercepta un clic). No reintroducir el mecanismo de ::after — ya se
+    probó y se descartó por esto.
+
+    La intensidad se calibra con el atributo `opacity` DENTRO del SVG (no con
+    opacity de CSS en el selector — aquí no hay capa CSS separada que bajar).
+    Se aplica al fondo de la app (app-shell.tsx) vía la clase .grano, y a
+    .clay-panel directo en el selector (así CUALQUIER panel clay lo hereda
+    sin tener que agregar la clase a mano en cada uso — un solo lugar donde
+    ajustarla, mismo criterio que las 5 recetas clay). NUNCA en el ticket
+    impreso (--paper) ni en dropdowns/modales/toasts.
+
+    Calibración de opacity (25-jul-2026): la primera prueba visual (0.5 en
+    el SVG) se veía bien y conservaba el tono, pero al re-verificar contraste
+    ya con el grano realmente pintando pixeles, --amber-text y --destructive
+    sobre --background caían a 4.49/4.48 (bajo AA) y --muted-foreground
+    quedaba en el filo. Se midió con canvas 2D real (mismo
+    background-blend-mode que aplica el navegador, no una aproximación) en
+    los pares texto/fondo de Sistema_de_Diseno.md §7, promediando la
+    textura completa. .12 (claro) / .3 (oscuro) es el valor más alto que deja
+    a TODOS los pares con margen sobre 4.5 — si se vuelve a subir, repetir
+    esta medición antes de dar por buena la calibración a ojo.
   */
   .grano,
   .clay-panel {
-    position: relative;
-    /* Aísla el blend-mode del ::after a este stacking context: con z-index
-       -1 abajo, el grano queda pintado ENCIMA del propio fondo del panel
-       pero DEBAJO de todo su contenido normal (texto, botones, inputs) —
-       mismo patrón que BackgroundPath en la web de ENSOULVE (isolation +
-       z-index:-1), sin depender de pointer-events:none como única defensa. */
-    isolation: isolate;
-  }
-  .grano::after,
-  .clay-panel::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    border-radius: inherit;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
-    opacity: 0.085;
-    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E");
+    background-blend-mode: multiply;
   }
   /*
-    Oscuro: multiply sobre casi-negro es invisible. overlay a opacidad baja
-    probado a ojo contra /cobro y /reportes en oscuro real (mismo permiso de
-    ajuste que las sombras clay) — se ve como grano tenue sin ensuciar el
-    panel ni pisar el contraste del texto.
+    Oscuro: multiply sobre casi-negro sigue sin servir (oscurece lo que ya es
+    casi negro = nada). overlay contra --card/--background oscuros, probado a
+    ojo en vivo (mismo permiso de ajuste que las sombras clay) — se ve como
+    grano tenue sin ensuciar el panel ni pisar el contraste del texto. La
+    opacity del SVG es mayor que la del claro (.3 vs .12) porque overlay
+    contra un fondo casi negro se mueve mucho menos que multiply contra uno
+    claro — a igual opacity el oscuro se sentía plano; re-verificado que el
+    margen de contraste AA se mantiene sano a este valor (ver §7 del Sistema
+    de Diseño).
   */
-  .dark .grano::after,
-  .dark .clay-panel::after {
-    opacity: 0.05;
-    mix-blend-mode: overlay;
+  .dark .grano,
+  .dark .clay-panel {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.3'/%3E%3C/svg%3E");
+    background-blend-mode: overlay;
   }
 
   .clay-panel {
