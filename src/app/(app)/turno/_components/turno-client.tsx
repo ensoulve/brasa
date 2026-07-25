@@ -413,7 +413,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
         />
         </div>
 
-        <Button onClick={irACerrar} variant="outline" className="h-12 w-full text-base">
+        <Button onClick={irACerrar} variant="outline" className="h-12 w-full max-w-sm text-base">
           Cerrar turno
         </Button>
       </div>
