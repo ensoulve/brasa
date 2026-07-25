@@ -33,7 +33,7 @@ export default async function ConfiguracionPage() {
       `}</style>
 
       <div>
-        <p className="mono text-[11px] text-muted-foreground">Administración</p>
+        <p className="mono text-[11px] text-muted-foreground">{sesion.tenant.nombre}</p>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">
           Configuración
         </h1>

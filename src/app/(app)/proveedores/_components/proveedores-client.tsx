@@ -144,7 +144,7 @@ export function ProveedoresClient({ proveedoresIniciales, esDueno }: Props) {
                     {p.telefono ?? "—"}
                   </td>
                   <td className="px-3 py-2.5 text-right" style={{ whiteSpace: "nowrap" }}>
-                    <span className={cn("mono tabular-nums font-medium", p.saldo > 0 && "text-warning")}>
+                    <span className={cn("mono tabular-nums font-medium", p.saldo > 0 && "text-amber-text")}>
                       {formatPeso(p.saldo)}
                     </span>
                   </td>
@@ -177,13 +177,6 @@ export function ProveedoresClient({ proveedoresIniciales, esDueno }: Props) {
             </tbody>
           </table>
         )}
-      </div>
-
-      <div className="mt-2 text-right">
-        <span className="mono text-[11px] text-muted-foreground">
-          {filtrados.length} proveedor{filtrados.length !== 1 ? "es" : ""}
-          {query ? ` — resultado${filtrados.length !== 1 ? "s" : ""} para "${query}"` : ""}
-        </span>
       </div>
     </>
   );

@@ -18,7 +18,7 @@ export default async function ClientesPage() {
       <div className="flex items-end justify-between gap-3">
         <div>
           <p className="mono text-[11px] text-muted-foreground">
-            Clientes · {sesion.tenant.nombre}
+            {sesion.tenant.nombre}
           </p>
           <h1 className="font-heading text-2xl font-semibold tracking-tight">
             Clientes a crédito

@@ -15,7 +15,7 @@
 - **Tokens brasa → variables de shadcn:** la paleta de §2 mapea a `background`, `foreground`, `primary` (=ámbar), `muted`, `destructive` (=rojo), etc. Se configura el tema una vez.
 - **Diseño en código:** **Claude Code construye las pantallas reales** desde este UI kit + los [6 mockups de referencia](Pantallas_Clave_Mockups.html); se itera sobre el producto real (el demo **es** el diseño).
 - **Figma: opcional, para después.** Si entra un diseñador, se conecta vía **Figma MCP** sin rehacer nada. Hoy no se usa (más rápido sin él).
-- **Revisión visual:** Jesús aprueba el look sobre las pantallas reales; Cowork define la UX/estructura.
+- **Revisión visual:** Abraham aprueba el look sobre las pantallas reales; Cowork define la UX/estructura.
 - **Iconos: librería profesional (Lucide), NO emojis.** Regla dura: **cero emojis** en la interfaz del sistema (se ven amateur, son inconsistentes entre dispositivos y no escalan). Iconos de línea, monocromáticos, que toman el color del texto (`currentColor`). Lucide pega nativo con shadcn/ui.
 
 > Esto evita dibujar 50 mockups estáticos que luego se rehacen: se construye lo real y se pule. Lalo's juzga el producto, no un dibujo.
@@ -100,10 +100,59 @@ Cada pantalla debe diseñarse con sus 5 estados:
 La sensación de "sistema vivo y bien hecho" viene de **craft** (oficio), no de efectos:
 - **Color sólido, plano y cálido.** Botones **sólidos** (sin gradiente ni brillo); el ámbar habla por su tono. Un cambio real al presionar (no glow).
 - **Profundidad por jerarquía y hairlines**, no por sombras flotantes: bordes finos intencionales, valores de superficie ligeramente distintos para separar capas. **Una sola** sombra discreta donde hay elevación real (el marco), no en cada tarjeta.
-- **Textura real:** **grano (grain)** sutil para calidez tipo "papel/brasa" — eso da vida sin glow.
+- **Textura real:** **grano (grain)** sutil para calidez tipo "papel/brasa" — eso da vida sin glow. **Receta canónica en §6.1** (construido en Sprint 17; entre el 25-jun y el 25-jul-2026 esto estuvo documentado pero sin construir — no lo vuelvas a dar por hecho sin verificar el código).
 - **Jerarquía tipográfica fuerte y variada** (tamaños/pesos deliberados) + espaciado intencional (no el mismo padding/radius en todo).
 - **Movimiento con propósito:** transiciones suaves *eased* (120–180ms) que comunican intención; nada de fade-ins de plantilla ni hovers que "saltan".
 - **Un solo acento por pantalla** (la acción principal en ámbar sólido); el resto, callado.
+
+### 6.1 · El grano — receta canónica  *(construido en Sprint 17, 25-jul-2026; mecanismo corregido el mismo día — ver nota abajo)*
+
+Una sola utilidad `.grano` en `@layer components` de `src/app/globals.css` — **un solo lugar donde ajustarla**, mismo criterio que las 5 recetas clay. El grano vive en el **`background-image` del propio elemento** (con `background-blend-mode`), **no** en un pseudo-elemento separado — ver el porqué en la nota de abajo.
+
+```css
+.grano,
+.clay-panel {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E");
+  background-blend-mode: multiply;
+}
+.dark .grano,
+.dark .clay-panel {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.3'/%3E%3C/svg%3E");
+  background-blend-mode: overlay;
+}
+```
+
+**Dónde va:** el fondo de la app (contenedor raíz de `app-shell.tsx`, clase `.grano`) y los `.clay-panel` directo en el selector (así cualquier panel clay lo hereda sin agregar la clase a mano).
+**Dónde NO va, nunca:** el ticket impreso (`--paper`, `recibo-termico.tsx` — el grano en papel térmico no existe y ensucia el render) ni los flotantes chicos (dropdowns, modales, toasts).
+
+**Por qué es `background-image` + `background-blend-mode` y no un `::after` con `mix-blend-mode`:** la primera versión (25-jul, mismo día) usaba un pseudo-elemento (`position:absolute` + `mix-blend-mode` + `isolation:isolate` + `z-index:-1`, para protegerlo de comerse clics y quedar detrás del contenido). Computaba bien pero **no se veía nada**: `isolation:isolate` abre un grupo de composición nuevo y transparente, el `::after` es el único contenido pintado ahí, y `multiply`/`overlay` contra un backdrop transparente no produce nada visible — confirmado en vivo por Cowork en los dos temas, subiendo la opacidad hasta 12x el valor de producción sin que apareciera textura. `background-blend-mode` evita el problema de raíz: mezcla la imagen directo contra el `background-color` REAL del elemento (`--card`/`--background`), vive en la capa de fondo por construcción (detrás de todo el contenido, sin pseudo-elemento, sin z-index, sin isolation) y no necesita `pointer-events: none` — el fondo nunca intercepta un clic. **No reintroducir el mecanismo de `::after`.**
+
+**La intensidad se calibra con el atributo `opacity` DENTRO del SVG**, no con `opacity` de CSS en el selector (aquí no hay una capa CSS separada que bajar).
+
+**Restricciones no negociables:** el contraste WCAG AA se re-verifica después de aplicarlo (§7); si un par texto/fondo cae por debajo de AA, se **baja la `opacity` dentro del SVG** — nunca se cambia el color del texto. Los valores `.12` (claro) / `.3` (oscuro) son los más altos que dejan a **todos** los pares texto/fondo de §7 con margen sobre 4.5 (medido con Canvas 2D real — mismo `background-blend-mode` que aplica el navegador — promediando la textura completa contra `--card` y `--background`; a la primera prueba visual, `.5` en ambos temas, `--amber-text` y `--destructive` sobre `--background` caían a 4.49/4.48). Si se sube la opacidad, repetir esa medición antes de darla por buena a ojo. Los clics no dependen de `pointer-events` aquí (no hay pseudo-elemento que gestionar), pero se prueban igual con clics reales.
+
+### 6.2 · Cuándo usar mono-mayúscula  *(regla cerrada 25-jul-2026)*
+
+La mono-mayúscula (`--font-mono` + `uppercase` + `tracking`) es un recurso de identidad fuerte. Antes del Sprint 17 estaba aplicada a *todo* lo pequeño (`TICKET`, `0 ARTÍCULOS`, `AGENTE CONECTADO`, `EXACTA: COSTO DEL MOMENTO DE LA VENTA`…) — y cuando todo grita, nada se oye.
+
+- **Sí:** títulos de sección y datos tabulares/numéricos.
+- **No:** notas al pie, aclaraciones y textos explicativos → `text-xs text-muted-foreground` en *sentence case*.
+- **El *eyebrow* no repite el `h1`.** Se queda solo con lo que aporta información: el nombre del negocio (`Tienda Piloto · Comercio`).
+- **Un conteo, una vez por pantalla.** Nada de la pastilla arriba y el mismo número repetido abajo.
+
+### 6.3 · Color semántico — un color, un trabajo  *(regla cerrada 25-jul-2026)*
+
+Los tokens ya existían desde el inicio y no se estaban usando: el ámbar hacía de acento **y** de advertencia a la vez.
+
+| Color | Su único trabajo | Ejemplos |
+|---|---|---|
+| **`--amber-text`** | **Dinero.** Siempre, y solo. | Totales, saldos, valor de inventario, ganancia |
+| **`--destructive`** | **Requiere acción / condición inválida** | Existencia negativa, sobregiro de límite, error de campo |
+| **`--warning`** — en **pastilla**, nunca texto suelto | **Aviso que no bloquea** | "1 sin costo capturado" |
+| **`--muted-foreground`** | Nota informativa neutra | "Flujo real de caja — no incluye crédito" |
+| **`--success`** / **`--info`** | Estado confirmado / dato contextual | Ver §7 (el verde va como chip con etiqueta, nunca color solo) |
+
+**Corolario de producto:** una **existencia negativa** es un error operativo real (se vendió lo que no había, o falta capturar una compra) — va en `--destructive` con ícono, en *todos* los lugares donde se muestre existencia. Antes se veía idéntica a una existencia normal.
 
 ## 7. Accesibilidad (contraste VERIFICADO con WCAG) — **en los dos temas**
 Medido (no a ojo) con la fórmula de luminancia relativa WCAG, en **ambos temas**:

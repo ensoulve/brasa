@@ -189,8 +189,8 @@ export function ReportesClient({ reporteInicial }: Props) {
               {formatPeso(reporte.ventasIngreso)}
             </div>
             {reporte.creditoOtorgado > 0 && (
-              <p className="mono mt-0.5 text-[11px] text-warning">
-                incluye {formatPeso(reporte.creditoOtorgado)} a crédito
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Incluye {formatPeso(reporte.creditoOtorgado)} a crédito.
               </p>
             )}
           </div>
@@ -199,8 +199,8 @@ export function ReportesClient({ reporteInicial }: Props) {
             <div className="font-heading text-3xl font-semibold tabular-nums">
               {formatPeso(reporte.cobradoEfectivo)}
             </div>
-            <p className="mono mt-0.5 text-[11px] text-muted-foreground">
-              flujo real de caja — no incluye crédito
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Flujo real de caja — no incluye crédito.
             </p>
           </div>
         </div>
@@ -254,28 +254,28 @@ export function ReportesClient({ reporteInicial }: Props) {
           {sinDatosTotal ? (
             <>
               <div className="mt-3 font-heading text-2xl font-semibold text-muted-foreground">Sin datos</div>
-              <p className="mono mt-1.5 flex items-start gap-1 text-[11px] text-warning">
+              <span className="mt-1.5 inline-flex items-start gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-xs text-warning">
                 <TriangleAlert className="mt-0.5 size-3 shrink-0" />
                 Ningún producto vendido en este periodo tiene costo capturado. Agrega el costo en Catálogo para ver
                 la ganancia.
-              </p>
+              </span>
             </>
           ) : (
             <>
-              <div className="mt-3 font-heading text-2xl font-semibold tabular-nums">
+              <div className="mt-3 font-heading text-2xl font-semibold tabular-nums text-amber-text">
                 {formatPeso(ganancia.monto)}
               </div>
               {mensajesGanancia.length > 0 ? (
-                <div className="mt-1.5 flex flex-col gap-1">
+                <div className="mt-1.5 flex flex-col gap-1.5">
                   {mensajesGanancia.map((m) => (
-                    <p key={m} className="mono flex items-start gap-1 text-[11px] text-warning">
+                    <span key={m} className="inline-flex w-fit items-start gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-xs text-warning">
                       <TriangleAlert className="mt-0.5 size-3 shrink-0" />
                       {m}
-                    </p>
+                    </span>
                   ))}
                 </div>
               ) : (
-                <p className="mono mt-1.5 text-[11px] text-muted-foreground">
+                <p className="mt-1.5 text-xs text-muted-foreground">
                   Exacta: costo del momento de la venta.
                 </p>
               )}
@@ -289,15 +289,16 @@ export function ReportesClient({ reporteInicial }: Props) {
             <Package className="size-4 text-muted-foreground" />
             <h2 className="mono text-[11px] text-muted-foreground">Inventario</h2>
           </div>
-          <div className="mt-3 font-heading text-2xl font-semibold tabular-nums">
+          <div className="mt-3 font-heading text-2xl font-semibold tabular-nums text-amber-text">
             {formatPeso(inventario.valorTotal)}
           </div>
-          <p className="mono mt-0.5 text-[11px] text-muted-foreground">valor total (existencia × costo)</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">Valor total (existencia × costo).</p>
           {inventario.productosSinCosto > 0 && (
-            <p className="mono mt-1.5 text-[11px] text-warning">
+            <span className="mt-1.5 inline-flex w-fit items-start gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-xs text-warning">
+              <TriangleAlert className="mt-0.5 size-3 shrink-0" />
               {inventario.productosSinCosto} producto{inventario.productosSinCosto !== 1 ? "s" : ""} con existencia
               sin costo capturado — el valor los subestima.
-            </p>
+            </span>
           )}
           {inventario.stockBajo.length > 0 && (
             <div className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
@@ -305,7 +306,15 @@ export function ReportesClient({ reporteInicial }: Props) {
               {inventario.stockBajo.slice(0, 5).map((p) => (
                 <div key={p.id} className="flex items-center justify-between text-xs">
                   <span className="truncate text-muted-foreground">{p.nombre}</span>
-                  <span className="mono shrink-0 tabular-nums text-warning">{p.existencia}</span>
+                  <span
+                    className={cn(
+                      "mono shrink-0 tabular-nums",
+                      p.existencia < 0 ? "font-semibold text-destructive" : "text-warning",
+                    )}
+                  >
+                    {p.existencia < 0 && <TriangleAlert className="mr-1 inline size-3 align-[-2px]" aria-label="Existencia negativa" />}
+                    {p.existencia}
+                  </span>
                 </div>
               ))}
               {inventario.stockBajo.length > 5 && (
@@ -330,10 +339,10 @@ export function ReportesClient({ reporteInicial }: Props) {
               <ArrowRight className="size-3" />
             </Link>
           </div>
-          <div className={cn("mt-3 font-heading text-2xl font-semibold tabular-nums", reporte.cuentasPorCobrarTotal > 0 && "text-warning")}>
+          <div className="mt-3 font-heading text-2xl font-semibold tabular-nums text-amber-text">
             {formatPeso(reporte.cuentasPorCobrarTotal)}
           </div>
-          <p className="mono mt-0.5 text-[11px] text-muted-foreground">saldo total de clientes a crédito</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">Saldo total de clientes a crédito.</p>
         </section>
       </div>
 

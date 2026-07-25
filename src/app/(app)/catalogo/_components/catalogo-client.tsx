@@ -584,13 +584,23 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                         </button>
                       </div>
                     </td>
-                    {/* Existencia — el número solo lo mueven crear_venta()/ajustar_inventario() */}
+                    {/* Existencia — el número solo lo mueven crear_venta()/ajustar_inventario().
+                        Negativa = error operativo real (se vendió lo que no había, o falta
+                        capturar una compra): destructive + semibold + ícono, prioridad sobre
+                        el aviso de stock bajo (Sprint 17 · C3). */}
                     <td className="cat-td px-3 py-2.5 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        {stockBajo && (
-                          <TriangleAlert className="size-3.5 shrink-0 text-warning" aria-label="Stock bajo" />
+                        {p.existencia < 0 ? (
+                          <TriangleAlert className="size-3.5 shrink-0 text-destructive" aria-label="Existencia negativa" />
+                        ) : (
+                          stockBajo && <TriangleAlert className="size-3.5 shrink-0 text-warning" aria-label="Stock bajo" />
                         )}
-                        <span className={cn("mono text-sm tabular-nums", stockBajo && "text-warning")}>
+                        <span
+                          className={cn(
+                            "mono text-sm tabular-nums",
+                            p.existencia < 0 ? "font-semibold text-destructive" : stockBajo && "text-warning",
+                          )}
+                        >
                           {p.existencia}
                         </span>
                         {esDueno && (
@@ -757,16 +767,6 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
           </Button>
         </div>
       )}
-
-      {/* Conteo */}
-      <div className="mt-2 text-right">
-        <span className="mono text-[11px] text-muted-foreground">
-          {mostrados.length === filtrados.length
-            ? `${filtrados.length} producto${filtrados.length !== 1 ? "s" : ""}`
-            : `${mostrados.length} de ${filtrados.length} productos`}
-          {query ? ` — resultado${filtrados.length !== 1 ? "s" : ""} para "${query}"` : ""}
-        </span>
-      </div>
     </>
   );
 }

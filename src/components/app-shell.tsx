@@ -73,7 +73,7 @@ export function AppShell({
   }
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="grano flex min-h-dvh flex-col">
       {/* Tailwind v4 no genera responsive prefixes — usamos media queries directas */}
       <style>{`
         @media (max-width: 639px) {

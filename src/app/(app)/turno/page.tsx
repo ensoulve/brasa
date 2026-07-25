@@ -15,7 +15,7 @@ export default async function TurnoPage() {
     <div className="flex flex-col gap-5">
       <div>
         <p className="mono text-[11px] text-muted-foreground">
-          Mostrador · {sesion.tenant.nombre}
+          {sesion.tenant.nombre}
         </p>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">
           Turno
