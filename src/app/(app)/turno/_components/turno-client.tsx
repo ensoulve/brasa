@@ -277,7 +277,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
 
   if (step === "abrir") {
     return (
-      <section className="clay-panel mx-auto flex w-full max-w-sm flex-col gap-4 rounded-xl bg-card p-6">
+      <section className="clay-panel flex w-full max-w-sm flex-col gap-4 rounded-xl bg-card p-6">
         <EstadoVacio
           icono={Clock}
           titulo="Abrir turno"
@@ -302,7 +302,17 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
 
   if (step === "resumen" && turno) {
     return (
-      <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
+      <div className="flex w-full flex-col gap-4">
+        {/* Tailwind v4 no genera responsive prefixes en este proyecto — rejilla
+            de ancho completo (Sistema_de_Diseno §10) via media query nominada,
+            mismo patrón que panel-client.tsx (.panel-grid). */}
+        <style>{`
+          @media (min-width: 768px) {
+            .turno-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
+          }
+        `}</style>
+
+        <div className="turno-grid flex flex-col gap-4">
         <section className="clay-panel rounded-xl bg-card p-5">
           <div className="flex items-center justify-between">
             <span className="mono text-[11px] text-muted-foreground">Turno abierto</span>
@@ -401,6 +411,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           onPedirCancelar={setConfirmarCancelar}
           onConfirmarCancelar={handleCancelarMov}
         />
+        </div>
 
         <Button onClick={irACerrar} variant="outline" className="h-12 w-full text-base">
           Cerrar turno
@@ -411,7 +422,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
 
   if (step === "cerrar") {
     return (
-      <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
+      <div className="flex w-full max-w-sm flex-col gap-4">
         <button
           type="button"
           onClick={() => setStep("resumen")}
@@ -449,7 +460,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
   if (step === "corte" && turnoCerrado) {
     const diferencia = turnoCerrado.diferencia ?? 0;
     return (
-      <div className="clay-panel mx-auto flex w-full max-w-sm flex-col items-center gap-3 rounded-xl bg-card p-6 text-center">
+      <div className="clay-panel flex w-full max-w-sm flex-col items-center gap-3 rounded-xl bg-card p-6 text-center">
         <div className="flex size-12 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary">
           <Check className="size-6" />
         </div>
