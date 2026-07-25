@@ -167,46 +167,52 @@
   final 23-jul-2026: un solo botón de acción por pantalla, plastilina
   completa, ya no hay versión plana/suavizada).
 
-  Valores CLARO: RECALIBRADOS 23-jul-2026 (tabla "recalibrado" de §2), no los
-  literales del mockup original — esos se calcularon contra tarjetas de
-  ~340px (Rediseno_Claymorphism_Referencia.html) y en paneles reales de
-  ~1000px+ (ticket de cobro, panel de totales) el mismo blur/spread se veía
-  proporcionalmente diminuto a escala de pantalla completa. Cowork lo
-  confirmó probando overrides en vivo contra /cobro real — el CSS nunca
-  estuvo roto, solo mal escalado. Los oscuros de panel/renglón/nav-item
-  tampoco están en el Spec como valores probados en vivo (solo CTA y la
-  insignia de deleite de estado-vacio.tsx sí) — son el bloque "Modo oscuro
-  recalibrado" de §2, derivado analógicamente (misma estructura que el
-  claro: externa a negro y sube de opacidad, inset oscuro sube, inset claro
-  baja mucho), verificado a ojo en el navegador en modo oscuro real. Si se
-  vuelven a ajustar, un solo lugar para las 5 recetas.
+  Valores CLARO: FINALES — segunda vuelta, 23-jul-2026 (columna "Valor final"
+  de la tabla de §2), no los de la primera recalibración (commit edd617c,
+  mismo día). Esa primera pasada se pasó de tueste: subió el CTA operativo a
+  rgba(120,70,10,0.7) — más opaco que el CTA de deleite/onboarding, que
+  siempre ha sido rgba(120,80,20,0.5) — invirtiendo la jerarquía de §2.1 (el
+  CTA debe ser IDÉNTICO en deleite y operación, nunca más intenso). Abraham
+  lo notó en vivo ("¿no crees que está demasiado exagerado?") y Cowork lo
+  confirmó objetivamente comparando contra el valor de deleite. Los de abajo
+  ya son los probados en vivo contra /cobro real: blur/spread suficiente
+  para notarse a escala de panel real (~1000px+, no las tarjetas de ~340px
+  del mockup de Rediseno_Claymorphism_Referencia.html), pero con la MISMA
+  opacidad que ya usaba deleite — el relieve se nota sin competir con el
+  CTA, que sigue siendo la superficie más expresiva de la pantalla.
+
+  Valores OSCUROS: derivados analógicamente del mismo criterio (externa a
+  negro y sube de opacidad, inset oscuro sube, inset claro baja mucho) —
+  verificados a ojo en el navegador en modo oscuro real contra /cobro,
+  /catalogo y /turno (a diferencia del claro, no se probaron overrides en
+  vivo). Si se vuelven a ajustar, un solo lugar para las 5 recetas.
 */
 @layer components {
   .clay-panel {
     box-shadow:
-      14px 18px 30px rgba(100, 70, 25, 0.6),
-      inset -4px -4px 9px rgba(150, 128, 92, 0.25),
-      inset 4px 4px 9px rgba(255, 255, 255, 0.8);
+      9px 11px 22px rgba(150, 128, 92, 0.38),
+      inset -3px -3px 7px rgba(150, 128, 92, 0.16),
+      inset 3px 3px 7px rgba(255, 255, 255, 0.65);
   }
   .dark .clay-panel {
     box-shadow:
-      10px 13px 24px rgba(0, 0, 0, 0.55),
-      inset -3px -3px 8px rgba(0, 0, 0, 0.35),
-      inset 3px 3px 8px rgba(255, 255, 255, 0.05);
+      7px 9px 18px rgba(0, 0, 0, 0.48),
+      inset -3px -3px 6px rgba(0, 0, 0, 0.32),
+      inset 3px 3px 6px rgba(255, 255, 255, 0.05);
   }
 
   /* Renglón/tile completo — producto en lista, línea de ticket, tarjeta de cliente/proveedor. */
   .clay-renglon {
     box-shadow:
-      8px 10px 18px rgba(100, 70, 25, 0.52),
-      inset -3px -3px 6px rgba(150, 128, 92, 0.25),
-      inset 3px 3px 6px rgba(255, 255, 255, 0.75);
+      6px 7px 14px rgba(150, 128, 92, 0.34),
+      inset -2px -2px 5px rgba(150, 128, 92, 0.18),
+      inset 2px 2px 5px rgba(255, 255, 255, 0.6);
   }
   .dark .clay-renglon {
     box-shadow:
-      6px 8px 15px rgba(0, 0, 0, 0.5),
-      inset -3px -3px 7px rgba(0, 0, 0, 0.32),
-      inset 3px 3px 7px rgba(255, 255, 255, 0.05);
+      5px 6px 12px rgba(0, 0, 0, 0.42),
+      inset -2px -2px 5px rgba(0, 0, 0, 0.3),
+      inset 2px 2px 5px rgba(255, 255, 255, 0.05);
   }
 
   /*
@@ -217,38 +223,38 @@
     completo; los renglones internos alcanzan con esto.
   */
   .clay-renglon-discreto {
-    box-shadow: 8px 10px 18px rgba(100, 70, 25, 0.5);
+    box-shadow: 6px 7px 14px rgba(150, 128, 92, 0.32);
   }
   .dark .clay-renglon-discreto {
-    box-shadow: 6px 8px 15px rgba(0, 0, 0, 0.45);
+    box-shadow: 5px 6px 12px rgba(0, 0, 0, 0.38);
   }
 
   /* CTA de acción principal — igual en deleite y operación (Spec §2.1). */
   .clay-cta {
     box-shadow:
-      9px 13px 24px rgba(120, 70, 10, 0.7),
-      inset -4px -4px 8px rgba(0, 0, 0, 0.3),
-      inset 4px 4px 8px rgba(255, 255, 255, 0.4);
+      5px 7px 15px rgba(120, 80, 20, 0.5),
+      inset -3px -3px 7px rgba(0, 0, 0, 0.2),
+      inset 3px 3px 7px rgba(255, 255, 255, 0.3);
   }
   .dark .clay-cta {
     box-shadow:
-      8px 11px 22px rgba(0, 0, 0, 0.65),
-      inset -4px -4px 8px rgba(0, 0, 0, 0.3),
-      inset 4px 4px 8px rgba(255, 255, 255, 0.2);
+      5px 7px 15px rgba(0, 0, 0, 0.6),
+      inset -3px -3px 7px rgba(0, 0, 0, 0.28),
+      inset 3px 3px 7px rgba(255, 255, 255, 0.18);
   }
 
   /* Ítem de menú activo (app-shell.tsx) — control chico y frecuente, la más sutil de las cinco. */
   .clay-nav-item {
     box-shadow:
-      5px 7px 14px rgba(100, 70, 25, 0.55),
-      inset -2px -2px 4px rgba(150, 128, 92, 0.28),
-      inset 2px 2px 4px rgba(255, 255, 255, 0.65);
+      3px 4px 9px rgba(150, 128, 92, 0.35),
+      inset -1px -1px 3px rgba(150, 128, 92, 0.18),
+      inset 1px 1px 3px rgba(255, 255, 255, 0.55);
   }
   .dark .clay-nav-item {
     box-shadow:
-      4px 5px 11px rgba(0, 0, 0, 0.48),
-      inset -2px -2px 4px rgba(0, 0, 0, 0.28),
-      inset 2px 2px 4px rgba(255, 255, 255, 0.05);
+      3px 4px 9px rgba(0, 0, 0, 0.4),
+      inset -1px -1px 3px rgba(0, 0, 0, 0.26),
+      inset 1px 1px 3px rgba(255, 255, 255, 0.05);
   }
 
   /*
