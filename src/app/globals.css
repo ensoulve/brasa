@@ -188,6 +188,52 @@
   vivo). Si se vuelven a ajustar, un solo lugar para las 5 recetas.
 */
 @layer components {
+  /*
+    Grano (Sprint 17, docs/06-entrega/Sprint_17_Identidad_y_Consistencia.md
+    §B / Sistema_de_Diseno.md §6.1): textura real "papel/brasa" — el
+    reemplazo del glow (Anti_Look_IA.md). Un solo pseudo-elemento de ruido
+    SVG en data-URI, sin peticiones de red. pointer-events:none es crítico
+    (nunca debe comerse un clic) y border-radius:inherit lo mantiene dentro
+    del panel redondeado. Se aplica al fondo de la app (app-shell.tsx) vía la
+    clase .grano, y a .clay-panel directo en el selector (así CUALQUIER panel
+    clay lo hereda sin tener que agregar la clase a mano en cada uso — un
+    solo lugar donde ajustarla, mismo criterio que las 5 recetas clay).
+    NUNCA en el ticket impreso (--paper) ni en dropdowns/modales/toasts.
+  */
+  .grano,
+  .clay-panel {
+    position: relative;
+    /* Aísla el blend-mode del ::after a este stacking context: con z-index
+       -1 abajo, el grano queda pintado ENCIMA del propio fondo del panel
+       pero DEBAJO de todo su contenido normal (texto, botones, inputs) —
+       mismo patrón que BackgroundPath en la web de ENSOULVE (isolation +
+       z-index:-1), sin depender de pointer-events:none como única defensa. */
+    isolation: isolate;
+  }
+  .grano::after,
+  .clay-panel::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.085;
+    mix-blend-mode: multiply;
+  }
+  /*
+    Oscuro: multiply sobre casi-negro es invisible. overlay a opacidad baja
+    probado a ojo contra /cobro y /reportes en oscuro real (mismo permiso de
+    ajuste que las sombras clay) — se ve como grano tenue sin ensuciar el
+    panel ni pisar el contraste del texto.
+  */
+  .dark .grano::after,
+  .dark .clay-panel::after {
+    opacity: 0.05;
+    mix-blend-mode: overlay;
+  }
+
   .clay-panel {
     box-shadow:
       9px 11px 22px rgba(150, 128, 92, 0.38),

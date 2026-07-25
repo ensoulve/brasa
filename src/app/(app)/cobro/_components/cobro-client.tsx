@@ -15,7 +15,7 @@ import Link from "next/link";
 import {
   ScanLine, Search, Plus, Minus, X, Banknote, CreditCard,
   ArrowLeftRight, Check, ArrowLeft, Printer, MessageSquare, NotebookPen, UserRound, Tags,
-  Clock, Layers,
+  Clock, Layers, CircleAlert,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -1084,7 +1084,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       setSugerenciasCerradas(false);
                     }}
                     onKeyDown={handleScanKeyDown}
-                    className="h-11 font-mono"
+                    className={cn("h-11 font-mono", error && "border-destructive focus-visible:border-destructive")}
                   />
                 </div>
                 <Button
@@ -1102,6 +1102,17 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
               {buscandoCodigo && (
                 <p className="mono mt-1.5 text-[11px] text-muted-foreground">Buscando…</p>
+              )}
+
+              {/* Feedback de búsqueda (Sprint 17 · A3): pegado al campo que lo
+                  causó — antes vivía en el panel del total, a ~700px de
+                  distancia del buscador. Los demás errores del cobro (RPC,
+                  límite de crédito) siguen en el panel lateral. */}
+              {error && (
+                <p className="mt-1.5 flex items-center gap-1.5 text-xs text-destructive">
+                  <CircleAlert className="size-3.5 shrink-0" />
+                  {error}
+                </p>
               )}
 
               {dropdownVisible && (
@@ -1342,8 +1353,6 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">IVA incluido</p>
-
-              {error && <ErrorBanner>{error}</ErrorBanner>}
 
               <Button
                 onClick={irACobrar}
@@ -1630,14 +1639,14 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                         </div>
                         <div className="flex items-baseline justify-between">
                           <span className="text-muted-foreground">Nuevo saldo</span>
-                          <span className={cn("mono tabular-nums", excedeLimite && "text-warning")}>
+                          <span className={cn("mono tabular-nums", excedeLimite && "text-destructive")}>
                             {formatPeso(saldoNuevoCliente)}
                           </span>
                         </div>
                       </div>
 
                       {excedeLimite && (
-                        <label className="flex cursor-pointer items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning select-none">
+                        <label className="flex cursor-pointer items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive select-none">
                           <input
                             type="checkbox"
                             checked={confirmarSobregiro}

@@ -19,7 +19,7 @@ export default async function ProveedoresPage() {
       <div className="flex items-end justify-between gap-3">
         <div>
           <p className="mono text-[11px] text-muted-foreground">
-            Proveedores · {sesion.tenant.nombre}
+            {sesion.tenant.nombre}
           </p>
           <h1 className="font-heading text-2xl font-semibold tracking-tight">
             Proveedores

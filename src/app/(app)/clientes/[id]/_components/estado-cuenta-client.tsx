@@ -241,7 +241,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
   const aFavor = saldo < 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+    <div className="flex w-full max-w-2xl flex-col gap-4">
       <Link
         href="/clientes"
         className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
@@ -262,7 +262,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
           </div>
           <div className="text-right">
             <p className="mono text-[11px] text-muted-foreground">{aFavor ? "Saldo a favor" : "Saldo"}</p>
-            <p className={cn("font-heading text-3xl font-semibold tabular-nums", saldo > 0 && "text-warning")}>
+            <p className={cn("font-heading text-3xl font-semibold tabular-nums", saldo > 0 && "text-amber-text")}>
               {formatPeso(Math.abs(saldo))}
             </p>
           </div>

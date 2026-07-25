@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 // "Ventas del día" + devoluciones (Sprint 10A). Solo dueño-admin (como
 // /reportes y /panel): devolver/cancelar regresa efectivo del cajón — acción
-// financiera, no de mostrador (decisión de Jesús, 11-jul). El RPC
+// financiera, no de mostrador (decisión de Abraham, 11-jul). El RPC
 // registrar_devolucion() reafirma el gate del lado servidor.
 export default async function VentasPage() {
   const sesion = await requireRol("dueno_admin");
@@ -23,7 +23,7 @@ export default async function VentasPage() {
     <div className="flex flex-col gap-5">
       <div>
         <p className="mono text-[11px] text-muted-foreground">
-          Ventas del día · {sesion.tenant.nombre}
+          {sesion.tenant.nombre}
         </p>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">Ventas del día</h1>
       </div>

@@ -209,7 +209,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+    <div className="flex w-full max-w-2xl flex-col gap-4">
       <style>{`
         .prov-linea { display: flex; flex-direction: column; gap: 0.5rem; }
         @media (min-width: 640px) {
@@ -237,7 +237,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
           </div>
           <div className="text-right">
             <p className="mono text-[11px] text-muted-foreground">Debemos</p>
-            <p className={cn("font-heading text-3xl font-semibold tabular-nums", saldo > 0 && "text-warning")}>
+            <p className={cn("font-heading text-3xl font-semibold tabular-nums", saldo > 0 && "text-amber-text")}>
               {formatPeso(saldo)}
             </p>
           </div>
@@ -387,8 +387,10 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
                     </p>
                     <span
                       className={cn(
-                        "mono text-[10px] uppercase",
-                        c.estado === "pendiente" ? "text-warning" : "text-muted-foreground",
+                        "mono inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[10px]",
+                        c.estado === "pendiente"
+                          ? "border border-warning/40 bg-warning/10 text-warning"
+                          : "text-muted-foreground",
                       )}
                     >
                       {c.estado === "pendiente" ? "Pendiente" : "Pagada"}

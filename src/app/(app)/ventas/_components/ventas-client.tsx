@@ -7,9 +7,10 @@
 // reembolso como espejo local.
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { AlertTriangle, ArrowLeft, Ban, CreditCard, Printer, Search, Undo2, WifiOff } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Ban, CreditCard, Printer, Receipt, Search, Undo2, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatPeso, parseCantidad } from "@/lib/catalogo/formato";
@@ -270,7 +271,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
   if (detalle) {
     const v = detalle.venta;
     return (
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      <div className="flex w-full max-w-2xl flex-col gap-4">
         <button
           type="button"
           onClick={volverALista}
@@ -578,9 +579,12 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
       {errorLista && <ErrorBanner>{errorLista}</ErrorBanner>}
 
       {mostradas.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
-          {query.trim() ? "Ninguna venta con ese folio." : "Aún no hay ventas en este periodo."}
-        </p>
+        <div className="py-10">
+          <EstadoVacio
+            icono={Receipt}
+            mensaje={query.trim() ? "Ninguna venta con ese folio." : "Aún no hay ventas en este periodo."}
+          />
+        </div>
       ) : (
         <div className="flex flex-col gap-2">
           {mostradas.map((v) => (
