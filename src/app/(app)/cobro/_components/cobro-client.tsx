@@ -1363,18 +1363,19 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   type="button"
                   onClick={iniciarAparcar}
                   disabled={carrito.length === 0}
-                  className="flex h-11 items-center justify-center gap-2 rounded-md border border-border text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                  className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-md border border-border text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
                 >
-                  <Clock className="size-4" />
+                  <Clock className="size-4 shrink-0" />
                   En espera
                 </button>
                 <button
                   type="button"
                   onClick={() => setModalEsperaAbierto(true)}
-                  className="flex h-11 items-center justify-center gap-2 rounded-md border border-border text-sm text-muted-foreground transition-colors hover:bg-accent"
+                  className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-md border border-border px-2 text-sm text-muted-foreground transition-colors hover:bg-accent"
                 >
-                  <Layers className="size-4" />
-                  Tickets en espera ({enEspera.length})
+                  <Layers className="size-4 shrink-0" />
+                  <span className="truncate">Tickets en espera</span>
+                  <span className="shrink-0">({enEspera.length})</span>
                 </button>
               </div>
 
