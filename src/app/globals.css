@@ -5,6 +5,21 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+  Reserva el espacio del scrollbar SIEMPRE, tenga o no la pantalla contenido
+  para hacer scroll en ese momento. Sin esto, <main> (mx-auto) se centra
+  contra el ancho disponible del viewport, y ese ancho cambia según haya o
+  no scrollbar vertical — medido con getBoundingClientRect: /cobro (sin
+  scroll) caía en x=128, /catalogo (200 productos, siempre con scroll) caía
+  en x=120, un corrimiento de 8px que aparecía/desaparecía según cuánto
+  contenido tuviera cada pantalla, no un bug de una pantalla en particular.
+  scrollbar-gutter: stable no pinta nada — solo reserva el espacio, así el
+  centrado se calcula contra el mismo ancho en todas partes.
+*/
+html {
+  scrollbar-gutter: stable;
+}
+
+/*
   Tokens "brasa". Dos temas: claro (default) y oscuro. Valores y contrastes
   verificados en docs/02-producto/Sistema_de_Diseno.md §2 y §7 (WCAG AA).
   Los componentes usan SIEMPRE el token, nunca el hex -> el tema cambia con la
