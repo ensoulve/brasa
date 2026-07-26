@@ -125,13 +125,13 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial }: 
         <div className="mt-4 flex items-end justify-between gap-3">
           <div>
             <span className="text-sm text-muted-foreground">Vendido hoy</span>
-            <div className="font-heading text-4xl font-semibold tabular-nums">
+            <div className="font-heading text-3xl font-semibold tabular-nums">
               {formatPeso(resumen.totalVentas)}
             </div>
           </div>
           <div className="text-right">
             <span className="mono text-[11px] text-muted-foreground">Ventas</span>
-            <div className="mono text-lg tabular-nums">{resumen.numVentas}</div>
+            <div className="mono text-xl tabular-nums">{resumen.numVentas}</div>
           </div>
         </div>
 
@@ -183,7 +183,7 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial }: 
 
           <div className="mt-3 flex items-baseline justify-between">
             <span className="text-sm text-muted-foreground">Total adeudado</span>
-            <span className="font-heading text-2xl font-semibold tabular-nums text-amber-text">
+            <span className="font-heading text-xl font-semibold tabular-nums text-amber-text">
               {formatPeso(porCobrar.totalSaldo)}
             </span>
           </div>

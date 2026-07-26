@@ -123,7 +123,7 @@ export function AppShell({
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <div className="shell-user-info text-right">
               <div className="text-sm leading-tight">{sesion.nombre}</div>
-              <div className="mono text-[10px] leading-tight text-muted-foreground">
+              <div className="mono text-[11px] leading-tight text-muted-foreground">
                 {rolPrincipal}
               </div>
             </div>
@@ -143,7 +143,16 @@ export function AppShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-8 py-6">{children}</main>
+      {/* flex flex-col: sin esto, un hijo con flex-1/min-h-0 (ej. /cobro,
+          Sprint 18 · A1) no puede llenar el alto de main — el alto de main
+          viene de flex-grow (sin un height explícito), y Chromium NO trata
+          eso como "definido" para que un hijo resuelva height:100% (bug
+          reproducido y confirmado: un div vacío con height:100% dentro de
+          un flex:1 sin flex-col da 0). display:flex + flex-col en main no
+          cambia nada visualmente para las pantallas que no lo piden (un solo
+          hijo por página, mismo comportamiento que block), pero habilita que
+          ese hijo use flex-1 real (no porcentaje) para llenar el alto. */}
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-8 py-6">{children}</main>
     </div>
   );
 }

@@ -161,7 +161,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
       <div className="mb-4 flex items-center justify-between">
         <h2 className="font-heading text-base font-semibold">Agregar producto</h2>
         <div className="flex items-center gap-2">
-          <span className="mono flex items-center gap-1 text-[10px] text-muted-foreground">
+          <span className="mono flex items-center gap-1 text-[11px] text-muted-foreground">
             <KeyHint>Esc</KeyHint>cerrar
           </span>
           <button

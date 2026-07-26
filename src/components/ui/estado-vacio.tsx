@@ -38,7 +38,7 @@ export function EstadoVacio({ icono: Icono, titulo, mensaje, accion, className }
       >
         <Icono className="size-6" />
       </div>
-      {titulo && <h2 className="font-heading text-lg font-semibold">{titulo}</h2>}
+      {titulo && <h2 className="font-heading text-base font-semibold">{titulo}</h2>}
       <p className="max-w-xs text-sm text-muted-foreground">{mensaje}</p>
       {accion}
     </div>

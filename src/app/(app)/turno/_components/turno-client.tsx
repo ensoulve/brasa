@@ -323,7 +323,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
 
           <div className="mt-4 flex items-baseline justify-between">
             <span className="text-sm text-muted-foreground">Fondo inicial</span>
-            <span className="font-heading text-lg font-semibold tabular-nums">{formatPeso(turno.fondo_inicial)}</span>
+            <span className="font-heading text-xl font-semibold tabular-nums">{formatPeso(turno.fondo_inicial)}</span>
           </div>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-sm text-muted-foreground">Ventas del turno</span>
@@ -347,7 +347,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
 
           {resumen && Object.keys(resumen.totalesAbonos).length > 0 && (
             <div className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
-              <span className="mono text-[10px] uppercase text-muted-foreground">Abonos de crédito</span>
+              <span className="mono text-[11px] uppercase text-muted-foreground">Abonos de crédito</span>
               {(Object.entries(resumen.totalesAbonos) as [FormaPago, number][]).map(([forma, monto]) => (
                 <div key={forma} className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>{FORMAS_LABEL[forma]}</span>
@@ -384,7 +384,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           {resumen && (
             <div className="mt-3 flex items-baseline justify-between border-t border-border pt-3">
               <span className="text-sm text-muted-foreground">Efectivo esperado en caja</span>
-              <span className="font-heading text-lg font-semibold tabular-nums">{formatPeso(resumen.efectivoEsperado)}</span>
+              <span className="font-heading text-xl font-semibold tabular-nums">{formatPeso(resumen.efectivoEsperado)}</span>
             </div>
           )}
 
@@ -434,7 +434,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
 
         <section className="clay-panel flex flex-col gap-4 rounded-xl bg-card p-6">
           <div>
-            <h2 className="font-heading text-lg font-semibold">Cerrar turno</h2>
+            <h2 className="font-heading text-base font-semibold">Cerrar turno</h2>
             <p className="text-sm text-muted-foreground">
               Cuenta el efectivo físico en caja y captúralo aquí.
             </p>
@@ -464,7 +464,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
         <div className="flex size-12 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary">
           <Check className="size-6" />
         </div>
-        <h2 className="font-heading text-lg font-semibold">Turno cerrado</h2>
+        <h2 className="font-heading text-base font-semibold">Turno cerrado</h2>
 
         <div className="flex w-full flex-col gap-1.5 border-t border-border pt-3">
           <div className="flex items-baseline justify-between text-sm">
@@ -515,7 +515,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           <span className="text-sm font-medium">Diferencia</span>
           <span
             className={cn(
-              "font-heading text-2xl font-semibold tabular-nums",
+              "font-heading text-3xl font-semibold tabular-nums",
               diferencia < 0 ? "text-destructive" : diferencia > 0 ? "text-warning" : "text-success",
             )}
           >
@@ -697,7 +697,7 @@ function MovimientosCaja({
                         <ArrowUpFromLine className="size-3.5 shrink-0 text-destructive" />
                       ))}
                     <span className={cn("text-sm", anulado && "line-through")}>{etiqueta}</span>
-                    <span className="mono shrink-0 text-[10px] text-muted-foreground">
+                    <span className="mono shrink-0 text-[11px] text-muted-foreground">
                       {new Date(m.created_at).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}
                     </span>
                   </div>
