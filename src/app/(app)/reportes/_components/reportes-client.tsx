@@ -208,11 +208,11 @@ export function ReportesClient({ reporteInicial }: Props) {
         <div className="mt-4 flex flex-wrap items-baseline gap-x-8 gap-y-2 border-t border-border pt-3">
           <div>
             <span className="mono text-[11px] text-muted-foreground">Tickets</span>
-            <div className="text-lg font-semibold tabular-nums">{reporte.numTickets}</div>
+            <div className="text-xl font-semibold tabular-nums">{reporte.numTickets}</div>
           </div>
           <div>
             <span className="mono text-[11px] text-muted-foreground">Ticket promedio</span>
-            <div className="text-lg font-semibold tabular-nums">{formatPeso(reporte.ticketPromedio)}</div>
+            <div className="text-xl font-semibold tabular-nums">{formatPeso(reporte.ticketPromedio)}</div>
           </div>
         </div>
 
@@ -220,7 +220,7 @@ export function ReportesClient({ reporteInicial }: Props) {
           <div className="rep-grid mt-4 gap-4 border-t border-border pt-3">
             {formas.length > 0 && (
               <div className="flex flex-col gap-1">
-                <span className="mono text-[10px] uppercase text-muted-foreground">Pagos por forma</span>
+                <span className="mono text-[11px] uppercase text-muted-foreground">Pagos por forma</span>
                 {formas.map(([forma, monto]) => (
                   <div key={forma} className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">{FORMAS_LABEL[forma]}</span>
@@ -231,7 +231,7 @@ export function ReportesClient({ reporteInicial }: Props) {
             )}
             {abonos.length > 0 && (
               <div className="flex flex-col gap-1">
-                <span className="mono text-[10px] uppercase text-muted-foreground">Abonos de crédito por forma</span>
+                <span className="mono text-[11px] uppercase text-muted-foreground">Abonos de crédito por forma</span>
                 {abonos.map(([forma, monto]) => (
                   <div key={forma} className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">{FORMAS_LABEL[forma]}</span>
@@ -253,7 +253,7 @@ export function ReportesClient({ reporteInicial }: Props) {
           </div>
           {sinDatosTotal ? (
             <>
-              <div className="mt-3 font-heading text-2xl font-semibold text-muted-foreground">Sin datos</div>
+              <div className="mt-3 font-heading text-xl font-semibold text-muted-foreground">Sin datos</div>
               <span className="mt-1.5 inline-flex items-start gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-xs text-warning">
                 <TriangleAlert className="mt-0.5 size-3 shrink-0" />
                 Ningún producto vendido en este periodo tiene costo capturado. Agrega el costo en Catálogo para ver
@@ -262,7 +262,7 @@ export function ReportesClient({ reporteInicial }: Props) {
             </>
           ) : (
             <>
-              <div className="mt-3 font-heading text-2xl font-semibold tabular-nums text-amber-text">
+              <div className="mt-3 font-heading text-xl font-semibold tabular-nums text-amber-text">
                 {formatPeso(ganancia.monto)}
               </div>
               {mensajesGanancia.length > 0 ? (
@@ -289,7 +289,7 @@ export function ReportesClient({ reporteInicial }: Props) {
             <Package className="size-4 text-muted-foreground" />
             <h2 className="mono text-[11px] text-muted-foreground">Inventario</h2>
           </div>
-          <div className="mt-3 font-heading text-2xl font-semibold tabular-nums text-amber-text">
+          <div className="mt-3 font-heading text-xl font-semibold tabular-nums text-amber-text">
             {formatPeso(inventario.valorTotal)}
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">Valor total (existencia × costo).</p>
@@ -302,7 +302,7 @@ export function ReportesClient({ reporteInicial }: Props) {
           )}
           {inventario.stockBajo.length > 0 && (
             <div className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
-              <span className="mono text-[10px] uppercase text-muted-foreground">Stock bajo</span>
+              <span className="mono text-[11px] uppercase text-muted-foreground">Stock bajo</span>
               {inventario.stockBajo.slice(0, 5).map((p) => (
                 <div key={p.id} className="flex items-center justify-between text-xs">
                   <span className="truncate text-muted-foreground">{p.nombre}</span>
@@ -339,7 +339,7 @@ export function ReportesClient({ reporteInicial }: Props) {
               <ArrowRight className="size-3" />
             </Link>
           </div>
-          <div className="mt-3 font-heading text-2xl font-semibold tabular-nums text-amber-text">
+          <div className="mt-3 font-heading text-xl font-semibold tabular-nums text-amber-text">
             {formatPeso(reporte.cuentasPorCobrarTotal)}
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">Saldo total de clientes a crédito.</p>

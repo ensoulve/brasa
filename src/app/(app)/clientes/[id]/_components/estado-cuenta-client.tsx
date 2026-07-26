@@ -254,7 +254,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
       <section className="clay-panel rounded-xl bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-heading text-lg font-semibold">{cliente.nombre}</h2>
+            <h2 className="font-heading text-base font-semibold">{cliente.nombre}</h2>
             <p className="mono text-[11px] text-muted-foreground">
               {cliente.telefono ?? "Sin teléfono"}
               {cliente.limite_credito != null ? ` · límite ${formatPeso(cliente.limite_credito)}` : " · sin límite"}
@@ -419,10 +419,10 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
                             ? `Reverso de abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`
                             : `Abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`}
                       {m.pendiente && (
-                        <span className="ml-2 mono text-[10px] text-primary uppercase">Pendiente</span>
+                        <span className="ml-2 mono text-[11px] text-primary uppercase">Pendiente</span>
                       )}
                       {m.tipo === "abono" && revertidos.has(m.id) && (
-                        <span className="ml-2 mono text-[10px] text-muted-foreground uppercase">Revertido</span>
+                        <span className="ml-2 mono text-[11px] text-muted-foreground uppercase">Revertido</span>
                       )}
                     </p>
                     <p className="mono text-[11px] text-muted-foreground">

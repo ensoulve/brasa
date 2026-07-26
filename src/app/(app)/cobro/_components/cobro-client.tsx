@@ -29,6 +29,7 @@ import { buscarPorBarcode } from "@/lib/catalogo/actions";
 import { crearVenta, type LineaCarritoInput, type PagoInput } from "@/lib/cobro/actions";
 import { resolverNivelId, nivelPorId, siguienteNivelManual, type NivelManual } from "@/lib/cobro/precio-nivel";
 import { encolarVenta, esErrorDeRed } from "@/lib/offline/cola";
+import { reproducirSonidoError } from "@/lib/cobro/sonido";
 import { imprimir } from "@/lib/impresion/imprimir";
 import { construirTicket, type LineaTicket, type PagoTicket, type TicketVenta } from "@/lib/impresion/ticket";
 import { useAgenteImpresion } from "@/lib/impresion/use-agente-impresion";
@@ -78,6 +79,13 @@ function parseCantidadCodigo(raw: string): { cantidad: number; codigo: string; c
   const m = texto.match(CANTIDAD_CODIGO_RE);
   if (!m) return { cantidad: 1, codigo: texto, conMultiplicador: false };
   return { cantidad: parseInt(m[1], 10), codigo: m[2].trim(), conMultiplicador: true };
+}
+
+// Sprint 18 · C4: se observó un eco de ~50 caracteres dentro del mensaje de
+// "no encontrado" (el término tecleado, repetido tal cual) — se trunca antes
+// de insertarlo en el mensaje, nunca el mensaje completo.
+function truncarTermino(s: string, max = 24): string {
+  return s.length > max ? `${s.slice(0, max)}…` : s;
 }
 
 // A diferencia de las F-keys/Enter/Esc (nunca insertan texto), "?" SÍ es un
@@ -181,6 +189,33 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   const [recibidoStr, setRecibidoStr] = useState("");
   const [pending, startTransition]  = useTransition();
   const [error, setError]           = useState<string | null>(null);
+
+  // Resalte del renglón recién agregado (Sprint 18 · C1): ~600ms de borde
+  // --success para que el ojo lo encuentre sin dejar estado permanente ni
+  // mover el layout (border-2 border-transparent en reposo, mismo box-model
+  // siempre — solo cambia el color). El timeout se reinicia con cada
+  // agregado nuevo, no se acumulan.
+  const [renglonNuevoId, setRenglonNuevoId] = useState<string | null>(null);
+  const renglonNuevoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function marcarRenglonNuevo(productoId: string) {
+    if (renglonNuevoTimeoutRef.current) clearTimeout(renglonNuevoTimeoutRef.current);
+    setRenglonNuevoId(productoId);
+    renglonNuevoTimeoutRef.current = setTimeout(() => setRenglonNuevoId(null), 600);
+  }
+  useEffect(() => {
+    return () => {
+      if (renglonNuevoTimeoutRef.current) clearTimeout(renglonNuevoTimeoutRef.current);
+    };
+  }, []);
+
+  // "Código no encontrado" (Sprint 18 · C2/C3/C4): único caso de error de
+  // escaneo que suena — el escáner ya beepea al LEER el código, esto avisa
+  // que el POS no lo encontró, que es un caso distinto. Término truncado
+  // para no repetir un eco largo dentro del mensaje.
+  function reportarNoEncontrado(code: string) {
+    setError(`No se encontró "${truncarTermino(code)}" en el catálogo.`);
+    reproducirSonidoError();
+  }
 
   // ---- crédito (Sprint 7) ----------------------------------------------------
   const [clienteSel, setClienteSel]     = useState<SaldoCliente | null>(null);
@@ -385,6 +420,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       // nivelManual: undefined = AUTO (resting state 9B — el nivel lo elige la cantidad).
       return [...prev, { producto: p, cantidad: p.vendido_por === "peso" ? 0 : cantidadExtra, cantidadStr: p.vendido_por === "peso" ? "" : String(cantidadExtra), nivelManual: undefined }];
     });
+    marcarRenglonNuevo(p.id);
     setQuery("");
     inputRef.current?.focus();
   }
@@ -681,14 +717,14 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       if (conMultiplicador) {
         // El alta rápida por código nuevo asume una pieza (flujo normal); no
         // tiene sentido ofrecerla a medio "cantidad*código" sin producto aún.
-        setError(`No se encontró "${code}" en el catálogo.`);
+        reportarNoEncontrado(code);
         return;
       }
       setAltaBarcode(code);
       return;
     }
 
-    setError(`No se encontró "${code}" en el catálogo.`);
+    reportarNoEncontrado(code);
   }
 
   // Flechas/Enter/Esc en el dropdown de sugerencias (Sprint 8 cierre,
@@ -1008,7 +1044,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     <>
       <style>{`
         @media (min-width: 1024px) {
-          .cobro-grid { display: grid; grid-template-columns: 1fr 22rem; align-items: start; gap: 1rem; }
+          /* Sin align-items: la rejilla usa el default (stretch) para que el
+             ticket y la columna del total ocupen el mismo alto — el que dé
+             el contenedor flex-1 de abajo, nunca menos que su min-h propio
+             (Sprint 18 · A1: min-h como piso, no como techo). */
+          .cobro-grid { display: grid; grid-template-columns: 1fr 22rem; gap: 1rem; }
         }
       `}</style>
 
@@ -1026,7 +1066,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         onElegir={(t) => void recuperarTicket(t)}
       />
 
-      <div className="cobro-grid flex flex-col gap-4">
+      <div className="cobro-grid flex min-h-0 flex-1 flex-col gap-4">
         {/* ---- Ticket / carrito ---- */}
         <section className="clay-panel flex min-h-[26rem] flex-col rounded-xl bg-card">
           <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
@@ -1051,7 +1091,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 type="button"
                 onClick={() => setAyudaAbierta(true)}
                 title="Atajos de teclado"
-                className="mono flex items-center gap-1 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+                className="mono flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
               >
                 <KeyHint>{ATAJOS_COBRO.ayuda.label}</KeyHint>ayuda
               </button>
@@ -1107,12 +1147,16 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               {/* Feedback de búsqueda (Sprint 17 · A3): pegado al campo que lo
                   causó — antes vivía en el panel del total, a ~700px de
                   distancia del buscador. Los demás errores del cobro (RPC,
-                  límite de crédito) siguen en el panel lateral. */}
+                  límite de crédito) siguen en el panel lateral.
+                  Bloque visible, no texto suelto (Sprint 18 · C2): el caso
+                  "no encontrado" además suena (reportarNoEncontrado) — el
+                  resto de los guardrails de escaneo comparten este mismo
+                  cajón de feedback, pero solo ese caso dispara audio. */}
               {error && (
-                <p className="mt-1.5 flex items-center gap-1.5 text-xs text-destructive">
-                  <CircleAlert className="size-3.5 shrink-0" />
+                <div className="mt-1.5 flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  <CircleAlert className="size-4 shrink-0" />
                   {error}
-                </p>
+                </div>
               )}
 
               {dropdownVisible && (
@@ -1147,7 +1191,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       </span>
                     </button>
                   ))}
-                  <div className="flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[10px] text-muted-foreground">
+                  <div className="flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[11px] text-muted-foreground">
                     <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaMover.label}</KeyHint>mover</span>
                     <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaElegir.label}</KeyHint>agregar</span>
                     <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaCerrar.label}</KeyHint>cerrar</span>
@@ -1186,7 +1230,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           ) : (
             /* Spec §4 (densidad del ticket): renglón discreto — solo sombra
                externa, sin insets — el panel ya lleva el relieve completo. */
-            <ul className="flex flex-1 flex-col gap-1.5 overflow-y-auto p-2">
+            <ul className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2">
               {carrito.map((l, i) => {
                 const nivel = nivelDeLinea(l);       // PrecioNivel resuelto, null = Normal
                 const precioU = precioUnitAplicado(l);
@@ -1202,22 +1246,23 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   tabIndex={step === "carrito" ? 0 : -1}
                   onKeyDown={step === "carrito" ? (e) => handleCarritoKeyDown(e, i, l) : undefined}
                   className={cn(
-                    "clay-renglon-discreto flex items-center gap-3 rounded-lg px-4 py-3 outline-none focus-visible:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                    "clay-renglon-discreto flex items-center gap-3 rounded-lg px-4 py-1.5 outline-none focus-visible:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                    l.producto.id === renglonNuevoId && "renglon-resaltado",
                     // Renglón a nivel de mayoreo resaltado (guiño a Eleventa) —
                     // token --color-warning, contraste AA en claro/oscuro.
-                    nivel ? "bg-warning/10" : "bg-card",
+                    l.producto.id === renglonNuevoId ? "bg-success/10" : nivel ? "bg-warning/10" : "bg-card",
                   )}
                 >
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">
                       {l.producto.nombre}
                       {l.producto.vendido_por === "peso" && (
-                        <span className="ml-2 mono text-[10px] text-muted-foreground uppercase">Granel</span>
+                        <span className="ml-2 mono text-[11px] text-muted-foreground uppercase">Granel</span>
                       )}
                       {/* En el paso de pago el renglón es de solo lectura: la
                           etiqueta del nivel se muestra junto al nombre. */}
                       {step !== "carrito" && nivel && (
-                        <span className="ml-2 mono text-[10px] text-warning uppercase">{nivel.nombre}</span>
+                        <span className="ml-2 mono text-[11px] text-warning uppercase">{nivel.nombre}</span>
                       )}
                     </p>
                     <p className="mono text-[11px] text-muted-foreground">
@@ -1253,7 +1298,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                           <Tags className="size-3.5 shrink-0" />
                           <span className="max-w-28 truncate">{textoNivel}</span>
                           {sufijoNivel && (
-                            <span className="text-[10px] font-normal opacity-70">· {sufijoNivel}</span>
+                            <span className="text-[11px] font-normal opacity-70">· {sufijoNivel}</span>
                           )}
                         </button>
                       )}
@@ -1334,7 +1379,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           )}
 
           {step === "carrito" && carrito.length > 0 && (
-            <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2 mono text-[10px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2 mono text-[11px] text-muted-foreground">
               <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoMover.label}</KeyHint>renglón</span>
               <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoCantidad.label}</KeyHint>cantidad</span>
               <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoBorrar.label}</KeyHint>borrar</span>
@@ -1343,7 +1388,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         </section>
 
         {/* ---- Panel lateral: totales / pago / ticket confirmado ---- */}
-        <aside className="clay-panel flex h-fit flex-col gap-4 rounded-xl bg-card p-4">
+        <aside className="clay-panel flex flex-col gap-4 rounded-xl bg-card p-4">
           {step === "carrito" && (
             <>
               <div className="clay-renglon flex items-baseline justify-between rounded-lg bg-accent px-3 py-2.5">
@@ -1601,7 +1646,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                                   </span>
                                 </button>
                               ))}
-                              <div className="flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[10px] text-muted-foreground">
+                              <div className="flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[11px] text-muted-foreground">
                                 <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaMover.label}</KeyHint>mover</span>
                                 <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaElegir.label}</KeyHint>elegir</span>
                                 <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaCerrar.label}</KeyHint>cerrar</span>
@@ -1711,7 +1756,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
               <div className="flex w-full items-baseline justify-between border-t border-border pt-3">
                 <span className="text-sm text-muted-foreground">Total</span>
-                <span className="font-heading text-2xl font-semibold tabular-nums">
+                <span className="font-heading text-3xl font-semibold tabular-nums">
                   {formatPeso(ticket.total)}
                 </span>
               </div>

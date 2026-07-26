@@ -1,6 +1,7 @@
 import { requireRol } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { ConexionImpresora } from "./_components/conexion-impresora";
+import { SonidoErrorToggle } from "./_components/sonido-error-toggle";
 
 // Solo dueño-admin (un cajero es redirigido a /cobro). Lee datos del tenant
 // bajo RLS: lo que se ve aquí ya viene filtrado al tenant del usuario.
@@ -111,6 +112,12 @@ export default async function ConfiguracionPage() {
               </li>
             ))}
           </ul>
+        </section>
+
+        {/* Cobro — preferencia por dispositivo, no de negocio (Sprint 18 · C3). */}
+        <section className="clay-panel rounded-xl bg-card p-4">
+          <h2 className="mono mb-3 text-[11px] text-muted-foreground">Cobro</h2>
+          <SonidoErrorToggle />
         </section>
       </div>
 

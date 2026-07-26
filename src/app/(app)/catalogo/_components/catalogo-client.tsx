@@ -493,7 +493,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                       <div className="flex items-center gap-2">
                         <span className="cat-col-nombre-texto">{p.nombre}</span>
                         {p.vendido_por === "peso" && (
-                          <span className="mono shrink-0 rounded border border-border bg-accent/30 px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground uppercase tracking-wider">
+                          <span className="mono shrink-0 rounded-sm border border-border bg-accent/30 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
                             Granel
                           </span>
                         )}
@@ -509,7 +509,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                     </td>
                     {/* Categoría */}
                     <td className="cat-td cat-col-cat px-3 py-2.5">
-                      <span className="mono rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                      <span className="mono rounded-sm border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
                         {p.categoria ?? "abarrote"}
                       </span>
                     </td>
@@ -553,7 +553,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                           <button
                             onClick={() => abrirEditPrecio(p)}
                             title="Clic para editar el precio"
-                            className="mono rounded px-2 py-1 text-sm font-medium tabular-nums transition-colors hover:bg-accent"
+                            className="mono rounded-sm px-2 py-1 text-sm font-medium tabular-nums transition-colors hover:bg-accent"
                           >
                             {p.precio != null ? formatPeso(p.precio) : (
                               <span className="text-muted-foreground">Sin precio</span>
@@ -573,7 +573,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                           aria-label={`Niveles de precio de ${p.nombre}`}
                           title="Niveles de precio (mayoreo)"
                           className={cn(
-                            "mono flex items-center gap-1 rounded px-1.5 py-1 text-[10px] transition-colors hover:bg-accent hover:text-foreground",
+                            "mono flex items-center gap-1 rounded-sm px-1.5 py-1 text-[11px] transition-colors hover:bg-accent hover:text-foreground",
                             p.niveles.length > 0 ? "text-foreground" : "text-muted-foreground",
                           )}
                         >
@@ -719,7 +719,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                           </div>
 
                           <div className="flex shrink-0 items-center gap-2">
-                            <span className="mono flex items-center gap-1 text-[10px] text-muted-foreground">
+                            <span className="mono flex items-center gap-1 text-[11px] text-muted-foreground">
                               <KeyHint>Esc</KeyHint>cerrar
                             </span>
                             <button

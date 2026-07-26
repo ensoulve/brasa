@@ -30,7 +30,7 @@ export default async function CobroPage() {
   ]);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-h-0 flex-1 flex-col gap-5">
       <TurnoRefreshKeeper tieneTurnoInicial={!!turno} />
       <div className="flex items-end justify-between gap-3">
         <div>

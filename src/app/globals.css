@@ -59,6 +59,18 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
+
+  /*
+    Escala tipográfica (Sprint 18 · B1, Sistema_de_Diseno §6.1):
+    11/12/14/16/20/24/32. text-xs/sm/base/xl/2xl de Tailwind ya caen en
+    12/14/16/20/24 sin tocar nada; 11 se cubre con text-[11px] (ya en uso
+    en todo el repo para etiquetas mono). El único paso que Tailwind NO
+    da de fábrica es 32 — su text-3xl por default es 30px (fuera de
+    escala, ver doc). Se redefine aquí en el theme para que TODO uso de
+    text-3xl (la cifra principal: total, efectivo esperado, etc.) caiga
+    en 32 sin tener que tocar cada sitio — un solo lugar donde ajustarla.
+  */
+  --text-3xl: 2rem;
 }
 
 /* ---------------- Tema CLARO (default) — papel cálido ---------------- */
@@ -290,6 +302,20 @@
   }
   .dark .clay-renglon-discreto {
     box-shadow: 5px 6px 12px rgba(0, 0, 0, 0.38);
+  }
+
+  /*
+    Resalte del renglón recién agregado al ticket (Sprint 18 · C1): un anillo
+    interior --success sobre la MISMA sombra clay — box-shadow, no border, a
+    propósito: no ocupa espacio de caja, así que aparece y se retira sin
+    mover ni un pixel el renglón de 56px (Sprint 18 · A2). Vive ~600ms
+    (temporizador en cobro-client.tsx) y no deja rastro al quitarse.
+  */
+  .clay-renglon-discreto.renglon-resaltado {
+    box-shadow: 6px 7px 14px rgba(150, 128, 92, 0.32), inset 0 0 0 2px var(--success);
+  }
+  .dark .clay-renglon-discreto.renglon-resaltado {
+    box-shadow: 5px 6px 12px rgba(0, 0, 0, 0.38), inset 0 0 0 2px var(--success);
   }
 
   /* CTA de acción principal — igual en deleite y operación (Spec §2.1). */

@@ -229,7 +229,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
       <section className="clay-panel rounded-xl bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-heading text-lg font-semibold">{proveedor.nombre}</h2>
+            <h2 className="font-heading text-base font-semibold">{proveedor.nombre}</h2>
             <p className="mono text-[11px] text-muted-foreground">
               {proveedor.contacto ? `${proveedor.contacto} · ` : ""}
               {proveedor.telefono ?? "Sin teléfono"}
@@ -306,7 +306,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{l.producto.nombre}</span>
                 <div className="flex items-center gap-2">
                   <div className="flex flex-col gap-1">
-                    <label className="mono text-[10px] text-muted-foreground">
+                    <label className="mono text-[11px] text-muted-foreground">
                       Cantidad{l.producto.vendido_por === "peso" ? " (kg)" : ""}
                     </label>
                     <Input
@@ -318,7 +318,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="mono text-[10px] text-muted-foreground">Costo unitario</label>
+                    <label className="mono text-[11px] text-muted-foreground">Costo unitario</label>
                     <div className="relative">
                       <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">$</span>
                       <Input
@@ -387,7 +387,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
                     </p>
                     <span
                       className={cn(
-                        "mono inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[10px]",
+                        "mono inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[11px]",
                         c.estado === "pendiente"
                           ? "border border-warning/40 bg-warning/10 text-warning"
                           : "text-muted-foreground",

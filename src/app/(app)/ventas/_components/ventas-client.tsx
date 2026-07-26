@@ -284,7 +284,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
         <section className="clay-panel flex flex-col gap-4 rounded-xl bg-card p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="font-heading text-lg font-semibold tabular-nums">{v.folio}</div>
+              <div className="font-heading text-base font-semibold tabular-nums">{v.folio}</div>
               <div className="mono text-[11px] text-muted-foreground">{horaCorta(v.created_at)}</div>
             </div>
             <div className="text-right">
@@ -352,7 +352,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
 
           {/* Pagos */}
           <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted/20 px-3 py-2">
-            <span className="mono text-[10px] uppercase text-muted-foreground">Pagos</span>
+            <span className="mono text-[11px] uppercase text-muted-foreground">Pagos</span>
             {detalle.pagos.map((p) => (
               <div key={p.id} className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{FORMAS_LABEL[p.forma]}</span>
@@ -391,7 +391,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
                   <span className="text-sm text-muted-foreground">
                     {esCredito ? "Se abona a la cuenta" : "Reembolso a devolver"}
                   </span>
-                  <span className="font-heading text-lg font-semibold tabular-nums text-primary">
+                  <span className="font-heading text-xl font-semibold tabular-nums text-primary">
                     {formatPeso(seleccion.reembolso)}
                   </span>
                 </div>
@@ -528,7 +528,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
           </div>
           <div className="text-right">
             <span className="mono text-[11px] text-muted-foreground">Efectivo esperado</span>
-            <div className="font-heading text-lg font-semibold tabular-nums">
+            <div className="font-heading text-xl font-semibold tabular-nums">
               {formatPeso(resumen.efectivoEsperado)}
             </div>
           </div>
@@ -625,20 +625,20 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
 function EstadoBadge({ estado, tieneDevoluciones }: { estado: "cobrada" | "cancelada"; tieneDevoluciones: boolean }) {
   if (estado === "cancelada") {
     return (
-      <span className="rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive">
+      <span className="rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
         Cancelada
       </span>
     );
   }
   if (tieneDevoluciones) {
     return (
-      <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-[10px] font-medium text-warning">
+      <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning">
         Devuelta parcial
       </span>
     );
   }
   return (
-    <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+    <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
       Cobrada
     </span>
   );

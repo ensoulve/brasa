@@ -219,7 +219,7 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
                         title={`Desde cuántas ${unidad === "kg" ? "kg" : "piezas"} aplica solo (vacío = solo manual)`}
                         className="h-11 w-16 pr-7 text-right font-mono text-sm"
                       />
-                      <span className="mono pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">{unidad}</span>
+                      <span className="mono pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">{unidad}</span>
                     </div>
                     <div className="relative">
                       <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">$</span>
@@ -331,7 +331,7 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
               title={`Cantidad desde la que baja solo (vacío = solo manual con el botón por renglón)`}
               className="h-11 w-20 pr-7 text-right font-mono text-sm"
             />
-            <span className="mono pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">{unidad}</span>
+            <span className="mono pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">{unidad}</span>
           </div>
         </div>
         <div className="flex flex-col gap-1">

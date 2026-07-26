@@ -251,7 +251,7 @@ export function ConexionImpresora() {
                 Instalar agente de impresión
               </a>
             </div>
-            <ol className="list-decimal pl-4 mono text-[10px] text-muted-foreground flex flex-col gap-1.5">
+            <ol className="list-decimal pl-4 mono text-[11px] text-muted-foreground flex flex-col gap-1.5">
               <li>Descarga y corre el instalador (Windows pedirá permiso de Administrador).</li>
               <li>Listo — no hay que abrir nada ni dejar ventanas abiertas.</li>
               <li>Pulsa &quot;Ya lo instalé, reintentar&quot; abajo para conectarlo.</li>
