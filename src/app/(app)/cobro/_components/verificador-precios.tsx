@@ -37,6 +37,7 @@ export function VerificadorPrecios({ abierto, productos, onCerrar, onAgregar }: 
   const [seleccionado, setSeleccionado] = useState<Producto | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const buscadorRef = useRef<CampoBusquedaHandle>(null);
+  const volverBtnRef = useRef<HTMLButtonElement>(null);
   const disparadorRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -50,6 +51,17 @@ export function VerificadorPrecios({ abierto, productos, onCerrar, onAgregar }: 
       disparadorRef.current?.focus?.();
     };
   }, [abierto]);
+
+  // Al elegir un resultado (clic o Enter) la vista cambia a "detalle" dentro
+  // del mismo modal — sin esto, ningún elemento queda enfocado ahí (el botón
+  // de la lista que se clicó/tecleó desaparece del DOM) y el foco cae al
+  // <body>: Tab/Esc dejarían de pasar por el trap de este modal, porque
+  // handleKeyDown está en el panel, no en document. Se enfoca "Buscar otro"
+  // (siempre habilitado, a diferencia de "Agregar a la venta" cuando el
+  // producto no tiene precio) — es además el primer control de la vista.
+  useEffect(() => {
+    if (seleccionado) volverBtnRef.current?.focus();
+  }, [seleccionado]);
 
   const resultados = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -147,7 +159,7 @@ export function VerificadorPrecios({ abierto, productos, onCerrar, onAgregar }: 
                     onMouseEnter={() => setResaltado(i)}
                     onClick={() => setSeleccionado(p)}
                     className={cn(
-                      "flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors",
+                      "flex h-11 w-full items-center justify-between gap-3 rounded-md px-3 text-left text-sm transition-colors",
                       i === resaltado ? "bg-accent" : "hover:bg-accent",
                     )}
                   >
@@ -165,6 +177,7 @@ export function VerificadorPrecios({ abierto, productos, onCerrar, onAgregar }: 
         {seleccionado && (
           <div className="flex flex-col gap-3">
             <button
+              ref={volverBtnRef}
               type="button"
               onClick={() => { setSeleccionado(null); buscadorRef.current?.focus(); }}
               className="flex items-center gap-1.5 self-start text-xs text-muted-foreground transition-colors hover:text-foreground"
