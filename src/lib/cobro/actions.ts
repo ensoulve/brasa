@@ -8,16 +8,29 @@ import { createClient } from "@/lib/supabase/server";
 import { requireSesion } from "@/lib/auth/dal";
 import type { FormaPago, Venta } from "@/lib/types";
 
-export type LineaCarritoInput = {
-  producto_id: string;
-  cantidad: number;
-  // Nivel de precio forzado (Sprint 9A). null/ausente = precio normal
-  // (producto.precio). Presente = uuid de un precio_nivel de ESTE producto: el
-  // servidor recobra el precio de ese nivel del catálogo (jamás lo manda el
-  // cliente) y truena si el nivel no existe o es de otro producto/tenant. El
-  // valor viaja intacto por la cola offline (se serializa tal cual a IndexedDB).
-  nivel_id?: string | null;
-};
+export type LineaCarritoInput =
+  | {
+      producto_id: string;
+      cantidad: number;
+      // Nivel de precio forzado (Sprint 9A). null/ausente = precio normal
+      // (producto.precio). Presente = uuid de un precio_nivel de ESTE producto: el
+      // servidor recobra el precio de ese nivel del catálogo (jamás lo manda el
+      // cliente) y truena si el nivel no existe o es de otro producto/tenant. El
+      // valor viaja intacto por la cola offline (se serializa tal cual a IndexedDB).
+      nivel_id?: string | null;
+    }
+  | {
+      // Producto común (Sprint 14): "generico" debe ser explícito true — nunca
+      // se infiere de la ausencia de producto_id (para que un bug de frontend
+      // no cuele un precio libre por accidente). Única excepción documentada a
+      // "el precio siempre sale del catálogo": el servidor valida topes
+      // (descripcion ≤60, 0 < precio_unitario ≤ $999,999.00, cantidad entera
+      // > 0) pero no lo recalcula de ningún catálogo — no hay uno que consultar.
+      generico: true;
+      descripcion: string;
+      precio_unitario: number; // centavos
+      cantidad: number;
+    };
 
 // En el cobro, "credito" es una forma de pago más (parte o todo el total va a
 // la cuenta del cliente). NO es un FormaPago del libro `pago` (esa parte se
