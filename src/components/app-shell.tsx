@@ -83,7 +83,7 @@ export function AppShell({
         }
       `}</style>
 
-      <header className="sticky top-0 z-40 border-b border-border bg-background">
+      <header className="sticky top-0 z-40 border-b border-border bg-card">
         <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-8">
           <div className="flex shrink-0 items-center gap-2">
             <Store className="size-5 text-primary" />
@@ -110,7 +110,12 @@ export function AppShell({
                     "h-11 gap-1.5",
                     // Ítem de menú activo (Spec §2, receta "ítem de menú") —
                     // el más sutil de los cinco, es un control chico y frecuente.
-                    active && "clay-nav-item",
+                    // bg-accent (no el bg-secondary del variant "secondary"): el
+                    // header ahora es bg-card, y --secondary/--card son casi
+                    // idénticos en oscuro — el activo se perdía contra el
+                    // header. --accent es el siguiente escalón de superficie,
+                    // así el activo resalta sobre el header en los dos temas.
+                    active && "clay-nav-item bg-accent",
                   )}
                 >
                   <Icon className="size-4" />
