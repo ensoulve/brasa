@@ -100,12 +100,12 @@ Cada pantalla debe diseñarse con sus 5 estados:
 La sensación de "sistema vivo y bien hecho" viene de **craft** (oficio), no de efectos:
 - **Color sólido, plano y cálido.** Botones **sólidos** (sin gradiente ni brillo); el ámbar habla por su tono. Un cambio real al presionar (no glow).
 - **Profundidad por jerarquía y hairlines**, no por sombras flotantes: bordes finos intencionales, valores de superficie ligeramente distintos para separar capas. **Una sola** sombra discreta donde hay elevación real (el marco), no en cada tarjeta.
-- **Textura real:** **grano (grain)** sutil para calidez tipo "papel/brasa" — eso da vida sin glow. **Receta canónica en §6.1** (construido en Sprint 17; entre el 25-jun y el 25-jul-2026 esto estuvo documentado pero sin construir — no lo vuelvas a dar por hecho sin verificar el código).
+- **Textura real:** **grano (grain)** sutil para calidez tipo "papel/brasa" — eso da vida sin glow. **Solo en modo claro** (§6.1) — en oscuro se retiró el 27-jul-2026, ver la nota en esa sección antes de asumir que existe ahí.
 - **Jerarquía tipográfica fuerte y variada** (tamaños/pesos deliberados) + espaciado intencional (no el mismo padding/radius en todo).
 - **Movimiento con propósito:** transiciones suaves *eased* (120–180ms) que comunican intención; nada de fade-ins de plantilla ni hovers que "saltan".
 - **Un solo acento por pantalla** (la acción principal en ámbar sólido); el resto, callado.
 
-### 6.1 · El grano — receta canónica  *(construido en Sprint 17, 25-jul-2026; mecanismo corregido el mismo día — ver nota abajo)*
+### 6.1 · El grano — receta canónica (SOLO modo claro)  *(construido en Sprint 17, 25-jul-2026; oscuro retirado 27-jul-2026 — ver nota abajo)*
 
 Una sola utilidad `.grano` en `@layer components` de `src/app/globals.css` — **un solo lugar donde ajustarla**, mismo criterio que las 5 recetas clay. El grano vive en el **`background-image` del propio elemento** (con `background-blend-mode`), **no** en un pseudo-elemento separado — ver el porqué en la nota de abajo.
 
@@ -115,21 +115,19 @@ Una sola utilidad `.grano` en `@layer components` de `src/app/globals.css` — *
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E");
   background-blend-mode: multiply;
 }
-.dark .grano,
-.dark .clay-panel {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.3'/%3E%3C/svg%3E");
-  background-blend-mode: overlay;
-}
+/* .dark .grano, .dark .clay-panel → background-image: none (sin grano, ver nota) */
 ```
 
-**Dónde va:** el fondo de la app (contenedor raíz de `app-shell.tsx`, clase `.grano`) y los `.clay-panel` directo en el selector (así cualquier panel clay lo hereda sin agregar la clase a mano).
-**Dónde NO va, nunca:** el ticket impreso (`--paper`, `recibo-termico.tsx` — el grano en papel térmico no existe y ensucia el render) ni los flotantes chicos (dropdowns, modales, toasts).
+**Dónde va:** el fondo de la app en modo claro (contenedor raíz de `app-shell.tsx`, clase `.grano`) y los `.clay-panel` directo en el selector (así cualquier panel clay lo hereda sin agregar la clase a mano).
+**Dónde NO va, nunca:** el ticket impreso (`--paper`, `recibo-termico.tsx` — el grano en papel térmico no existe y ensucia el render), los flotantes chicos (dropdowns, modales, toasts), **ni modo oscuro** (ver nota abajo).
+
+**⚠️ Modo oscuro NO lleva grano (retirado 27-jul-2026, reportado por Abraham: "no me gusta el fondo gris").** Se probaron dos correcciones en el mismo bloque de `globals.css` — bajar `opacity` de `.3` a `.2`, y teñir el ruido de ámbar con un `feColorMatrix` a medida — y ninguna cambió la percepción: verificado con Canvas 2D que `--background`/`--card` en oscuro tienen solo 3-4 unidades de separación entre canales R/G/B (casi negro puro, contra 21 unidades en claro), y a esa luminancia tan baja el ojo ya no distingue matiz — cualquier textura de alto contraste ahí se lee como estática gris sin importar el color del ruido. No es un bug de implementación, es un límite perceptual del fondo. La textura/profundidad en oscuro la sigue dando la sombra clay de 3 capas de `.clay-panel` (§ receta clay), que no depende de percibir matiz. Si algún día se sube la calidez base de `--background`/`--card` en oscuro (cambio de paleta, no de esta receta), se puede reintentar — hasta entonces, no reintroducir `background-image` en `.dark .grano`/`.dark .clay-panel`.
 
 **Por qué es `background-image` + `background-blend-mode` y no un `::after` con `mix-blend-mode`:** la primera versión (25-jul, mismo día) usaba un pseudo-elemento (`position:absolute` + `mix-blend-mode` + `isolation:isolate` + `z-index:-1`, para protegerlo de comerse clics y quedar detrás del contenido). Computaba bien pero **no se veía nada**: `isolation:isolate` abre un grupo de composición nuevo y transparente, el `::after` es el único contenido pintado ahí, y `multiply`/`overlay` contra un backdrop transparente no produce nada visible — confirmado en vivo por Cowork en los dos temas, subiendo la opacidad hasta 12x el valor de producción sin que apareciera textura. `background-blend-mode` evita el problema de raíz: mezcla la imagen directo contra el `background-color` REAL del elemento (`--card`/`--background`), vive en la capa de fondo por construcción (detrás de todo el contenido, sin pseudo-elemento, sin z-index, sin isolation) y no necesita `pointer-events: none` — el fondo nunca intercepta un clic. **No reintroducir el mecanismo de `::after`.**
 
 **La intensidad se calibra con el atributo `opacity` DENTRO del SVG**, no con `opacity` de CSS en el selector (aquí no hay una capa CSS separada que bajar).
 
-**Restricciones no negociables:** el contraste WCAG AA se re-verifica después de aplicarlo (§7); si un par texto/fondo cae por debajo de AA, se **baja la `opacity` dentro del SVG** — nunca se cambia el color del texto. Los valores `.12` (claro) / `.3` (oscuro) son los más altos que dejan a **todos** los pares texto/fondo de §7 con margen sobre 4.5 (medido con Canvas 2D real — mismo `background-blend-mode` que aplica el navegador — promediando la textura completa contra `--card` y `--background`; a la primera prueba visual, `.5` en ambos temas, `--amber-text` y `--destructive` sobre `--background` caían a 4.49/4.48). Si se sube la opacidad, repetir esa medición antes de darla por buena a ojo. Los clics no dependen de `pointer-events` aquí (no hay pseudo-elemento que gestionar), pero se prueban igual con clics reales.
+**Restricciones no negociables (modo claro, el único que lo lleva):** el contraste WCAG AA se re-verifica después de aplicarlo (§7); si un par texto/fondo cae por debajo de AA, se **baja la `opacity` dentro del SVG** — nunca se cambia el color del texto. `.12` es el valor más alto que deja a **todos** los pares texto/fondo de §7 con margen sobre 4.5 (medido con Canvas 2D real — mismo `background-blend-mode` que aplica el navegador — promediando la textura completa contra `--card`/`--background`; a la primera prueba visual, `.5`, `--amber-text` y `--destructive` sobre `--background` caían a 4.49/4.48). Si se sube la opacidad, repetir esa medición antes de darla por buena a ojo. Los clics no dependen de `pointer-events` aquí (no hay pseudo-elemento que gestionar), pero se prueban igual con clics reales.
 
 ### 6.2 · Cuándo usar mono-mayúscula  *(regla cerrada 25-jul-2026)*
 
