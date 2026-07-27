@@ -271,10 +271,29 @@ html {
     claro — a igual opacity el oscuro se sentía plano; re-verificado que el
     margen de contraste AA se mantiene sano a este valor (ver §7 del Sistema
     de Diseño).
+
+    Corrección (26-jul-2026, reportado por Abraham: "no me gusta el fondo
+    gris en modo oscuro"): a opacity .3 el grano se ve como estática GRIS
+    encima de un fondo que apenas tiene 3-4 unidades de calidez (--background
+    #141210 es casi negro puro), mientras que en claro el fondo tiene 21
+    unidades de separación entre canales y absorbe la misma textura sin
+    problema. Verificado en vivo con Claude-in-Chrome (A/B del mismo panel):
+    la hipótesis inicial (que feTurbulence genera ruido con canales R/G/B no
+    correlacionados y por eso "compite" con el tono cálido) se probó con un
+    promedio de color por Canvas 2D — desaturar el ruido (feColorMatrix
+    saturate=0) cambia el promedio en <0.1 unidades, o sea NO es la causa.
+    La causa real es la INTENSIDAD: opacity .3 hace que cualquier textura de
+    alto contraste se lea como "estática de TV", sin importar el tono. Bajado
+    a **.2** (antes .3) — visualmente limpio y cálido en A/B directo, y baja
+    el riesgo de contraste en vez de subirlo (menos varianza de ruido = más
+    cerca del `--background` plano ya medido en §7, nunca peor). Se deja el
+    feColorMatrix (desaturar) de todas formas — no es la causa dominante,
+    pero es más correcto (grano acromático real en vez de "nieve" de color)
+    y no tiene costo. No se tocó el claro (no mostraba el problema).
   */
   .dark .grano,
   .dark .clay-panel {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.3'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.2'/%3E%3C/svg%3E");
     background-blend-mode: overlay;
   }
 
