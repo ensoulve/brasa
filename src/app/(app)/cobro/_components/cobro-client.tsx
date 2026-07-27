@@ -38,6 +38,8 @@ import { AgenteImpresionIndicador } from "./agente-impresion-indicador";
 import { AyudaAtajos } from "./ayuda-atajos";
 import { CampoBusqueda, type CampoBusquedaHandle } from "./campo-busqueda";
 import { DialogoAparcar } from "./dialogo-aparcar";
+import { ProductoLibre } from "./producto-libre";
+import { VerificadorPrecios } from "./verificador-precios";
 import { TicketsEnEspera } from "./tickets-en-espera";
 import { ReciboTermico } from "./recibo-termico";
 import { KeyHint } from "@/components/ui/key-hint";
@@ -109,6 +111,13 @@ export interface CarritoLinea {
   // string = id de un precio_nivel forzado a mano. El resting state al agregar
   // es AUTO. Ver los helpers en @/lib/cobro/precio-nivel.
   nivelManual: NivelManual;
+  // Producto común (Sprint 14): true si esta línea viene del modal "Producto
+  // libre", no del catálogo. `producto` de arriba es entonces un objeto
+  // SINTÉTICO (id "generico:<uuid>", niveles:[], existencia:0) — solo para
+  // reusar el render/edición del carrito sin bifurcar toda la pantalla; este
+  // flag es lo único que el resto del código necesita mirar (ver dónde se
+  // arma `lineas` para crearVenta, más abajo).
+  generico?: boolean;
 }
 
 // Helpers de nivel por línea (envuelven los helpers puros de precio-nivel.ts con
@@ -183,6 +192,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // verdad de la pantalla; mientras está abierto, el listener global de
   // abajo se calla por completo y le cede el teclado (ver AyudaAtajos).
   const [ayudaAbierta, setAyudaAbierta] = useState(false);
+  // Sprint 14: "Producto libre" (Parte A) y "Consultar precio" (Parte B) —
+  // mismo patrón de modal real que AyudaAtajos/DialogoAparcar (ver el guard
+  // del teclado global más abajo).
+  const [productoLibreAbierto, setProductoLibreAbierto] = useState(false);
+  const [verificadorAbierto, setVerificadorAbierto] = useState(false);
 
   const [step, setStep]             = useState<Step>("carrito");
   const [pagoForma, setPagoForma]   = useState<FormaPagoCobro | null>(null);
@@ -423,6 +437,38 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     marcarRenglonNuevo(p.id);
     setQuery("");
     inputRef.current?.focus();
+  }
+
+  // Producto común (Sprint 14, Parte A): agrega una línea SIN pasar por el
+  // catálogo — descripción/cantidad/precio los captura el cajero en el modal
+  // ProductoLibre (que ya validó los mismos topes que crear_venta()). Se
+  // modela como un Producto sintético (id único, niveles:[], vendido_por:
+  // 'unidad') para reusar el render/edición del carrito; nunca se fusiona con
+  // una línea existente — cada alta es su propio renglón.
+  function agregarProductoLibre(descripcion: string, precioUnitario: number, cantidad: number) {
+    const ahora = new Date().toISOString();
+    const producto: Producto = {
+      id: `generico:${crypto.randomUUID()}`,
+      tenant_id: "",
+      codigo_barras: null,
+      nombre: descripcion,
+      marca: null,
+      presentacion: null,
+      categoria: null,
+      unidad_venta: "pieza",
+      precio: precioUnitario,
+      costo: null,
+      activo: true,
+      vendido_por: "unidad",
+      existencia: 0,
+      stock_minimo: null,
+      niveles: [],
+      created_at: ahora,
+      updated_at: ahora,
+    };
+    setCarrito((prev) => [...prev, { producto, cantidad, cantidadStr: String(cantidad), nivelManual: undefined, generico: true }]);
+    marcarRenglonNuevo(producto.id);
+    setProductoLibreAbierto(false);
   }
 
   // Guardia compartida: la sintaxis "cantidad*código" no aplica a productos
@@ -840,13 +886,25 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     setError(null);
     const forma = pagoForma;
 
-    const lineas: LineaCarritoInput[] = carrito.map((l) => ({
-      producto_id: l.producto.id,
-      cantidad: l.cantidad,
-      // Nivel resuelto (manual tal cual, o auto por cantidad). null = Normal; el
-      // servidor recobra el precio del nivel por su id (nunca del cliente).
-      nivel_id: nivelIdDeLinea(l),
-    }));
+    const lineas: LineaCarritoInput[] = carrito.map((l) =>
+      l.generico
+        ? {
+            // Producto común (Sprint 14): el precio/descripción SÍ viajan del
+            // cliente — única excepción al candado, acotada y validada de
+            // nuevo por el servidor (ver crear_venta()). Nunca lleva nivel_id.
+            generico: true as const,
+            descripcion: l.producto.nombre,
+            precio_unitario: l.producto.precio ?? 0,
+            cantidad: l.cantidad,
+          }
+        : {
+            producto_id: l.producto.id,
+            cantidad: l.cantidad,
+            // Nivel resuelto (manual tal cual, o auto por cantidad). null = Normal; el
+            // servidor recobra el precio del nivel por su id (nunca del cliente).
+            nivel_id: nivelIdDeLinea(l),
+          },
+    );
     const lineasTicket: LineaTicket[] = carrito.map((l) => {
       const nivel = nivelDeLinea(l);
       const precioU = precioUnitAplicado(l);
@@ -1019,7 +1077,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       // Todo modal real (ayuda, diálogo de aparcar, lista de tickets en
       // espera) atrapa su propio teclado — mientras alguno está abierto,
       // ningún atajo de aquí actúa (mismo patrón que AyudaAtajos).
-      if (ayudaAbierta || dialogoNombreAbierto || modalEsperaAbierto) return;
+      if (ayudaAbierta || dialogoNombreAbierto || modalEsperaAbierto || productoLibreAbierto || verificadorAbierto) return;
 
       if (
         !estaEnCampoDeTexto(e.target) &&
@@ -1038,7 +1096,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [step, ayudaAbierta, dialogoNombreAbierto, modalEsperaAbierto]);
+  }, [step, ayudaAbierta, dialogoNombreAbierto, modalEsperaAbierto, productoLibreAbierto, verificadorAbierto]);
 
   return (
     <>
@@ -1058,6 +1116,17 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         abierto={dialogoNombreAbierto}
         onCancelar={() => setDialogoNombreAbierto(false)}
         onConfirmar={(nombre) => void guardarAparcado(nombre)}
+      />
+      <ProductoLibre
+        abierto={productoLibreAbierto}
+        onCancelar={() => setProductoLibreAbierto(false)}
+        onConfirmar={agregarProductoLibre}
+      />
+      <VerificadorPrecios
+        abierto={verificadorAbierto}
+        productos={productos}
+        onCerrar={() => setVerificadorAbierto(false)}
+        onAgregar={(p) => agregarProducto(p)}
       />
       <TicketsEnEspera
         abierto={modalEsperaAbierto}
@@ -1406,6 +1475,29 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               >
                 Cobrar
               </Button>
+
+              {/* Sprint 14: producto libre (agrega una línea sin catálogo) y
+                  consultar precio (solo lectura) — paridad Eleventa
+                  ("Art. común" / "Verificador"), sin F-keys ni combos, botón
+                  como el resto de las funciones de esta pantalla. */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setProductoLibreAbierto(true)}
+                  className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-md border border-border px-2 text-sm text-muted-foreground transition-colors hover:bg-accent"
+                >
+                  <NotebookPen className="size-4 shrink-0" />
+                  <span className="truncate">Producto libre</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVerificadorAbierto(true)}
+                  className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-md border border-border px-2 text-sm text-muted-foreground transition-colors hover:bg-accent"
+                >
+                  <Tags className="size-4 shrink-0" />
+                  <span className="truncate">Consultar precio</span>
+                </button>
+              </div>
 
               {/* Ventas en espera (Sprint 12, paridad Eleventa/Loyverse):
                   aparcar es puro estado de cliente en IndexedDB — nunca toca

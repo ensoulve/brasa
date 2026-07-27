@@ -2413,6 +2413,246 @@ begin
     format('ventas tarjeta debió ser 10000, fue %s', v_cerrado.totales_forma_pago ->> 'tarjeta');
 end $$;
 
+-- ============================================================================
+-- Sprint 14 (Parte A) — Producto común ("Varios"). El candado del dinero:
+-- "generico":true acepta descripcion/precio_unitario/cantidad del CLIENTE
+-- (única excepción documentada a "el precio siempre sale del catálogo"),
+-- sin inventario. registrar_devolucion() debe tolerar producto_id null (el
+-- bug real de §A.3: antes del fix, el insert de movimiento_inventario truena
+-- porque esa columna es NOT NULL). Seguimos como DUEÑO-ADMIN de Tienda A
+-- (se re-fija explícito, no se asume el estado que dejó Sprint 13 arriba).
+-- ============================================================================
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+-- ---- (1) Línea genérica: se inserta con el precio que mandó el CLIENTE -----
+-- (única excepción al candado — está acotada a "generico":true + topes).
+-- Sin producto_id, sin costo (no hay catálogo), nivel_precio 'normal' fijo.
+do $$
+declare
+  v_venta public.venta;
+  v_l     public.venta_linea%rowtype;
+begin
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('generico', true, 'descripcion', 'Chicle suelto', 'precio_unitario', 500, 'cantidad', 3)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 1500, 'recibido', 1500)),
+    'd1400000-0000-0000-0000-000000000001'::uuid
+  ) into v_venta;
+  assert v_venta.total = 1500, format('3 x 500 debió cobrar 1500, cobró %s', v_venta.total);
+
+  select * into v_l from public.venta_linea where venta_id = v_venta.id;
+  assert v_l.producto_id is null, 'FUGA: una línea genérica no debió llevar producto_id';
+  assert v_l.costo_unitario is null, 'una línea genérica no tiene costo (no hay catálogo que consultar)';
+  assert v_l.nombre = 'Chicle suelto', format('nombre debió ser la descripción libre, fue "%s"', v_l.nombre);
+  assert v_l.precio_unitario = 500, format('precio_unitario debió ser el que mandó el cliente (500), fue %s', v_l.precio_unitario);
+  assert v_l.importe = 1500, format('importe debió ser 3 x 500 = 1500, fue %s', v_l.importe);
+  assert v_l.nivel_precio = 'normal', format('nivel_precio de una línea genérica debe quedar "normal", fue "%s"', v_l.nivel_precio);
+end $$;
+
+-- ---- (2) Validaciones: cada caso TRUENA, ninguno cae en silencio -----------
+do $$
+declare v_fallo boolean;
+begin
+  -- precio_unitario <= 0
+  v_fallo := false;
+  begin
+    perform public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('generico', true, 'descripcion', 'x', 'precio_unitario', 0, 'cantidad', 1)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 1, 'recibido', 1)),
+      'd1400000-0000-0000-0000-000000000010'::uuid);
+  exception when raise_exception then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: crear_venta aceptó precio_unitario <= 0 en una línea genérica';
+
+  -- cantidad <= 0
+  v_fallo := false;
+  begin
+    perform public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('generico', true, 'descripcion', 'x', 'precio_unitario', 100, 'cantidad', 0)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 1, 'recibido', 1)),
+      'd1400000-0000-0000-0000-000000000011'::uuid);
+  exception when raise_exception then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: crear_venta aceptó cantidad <= 0 en una línea genérica';
+
+  -- descripción vacía (solo espacios)
+  v_fallo := false;
+  begin
+    perform public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('generico', true, 'descripcion', '   ', 'precio_unitario', 100, 'cantidad', 1)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 100, 'recibido', 100)),
+      'd1400000-0000-0000-0000-000000000012'::uuid);
+  exception when raise_exception then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: crear_venta aceptó una descripción vacía en una línea genérica';
+
+  -- descripción > 60 caracteres
+  v_fallo := false;
+  begin
+    perform public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('generico', true, 'descripcion', repeat('x', 61), 'precio_unitario', 100, 'cantidad', 1)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 100, 'recibido', 100)),
+      'd1400000-0000-0000-0000-000000000013'::uuid);
+  exception when raise_exception then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: crear_venta aceptó una descripción de más de 60 caracteres';
+
+  -- cantidad con decimales (decisión de alcance de este sprint: sin
+  -- "vendido_por" que decida, una línea genérica es siempre por pieza entera —
+  -- necesario para que la devolución de abajo no choque con el chequeo de
+  -- "vendido por unidad, sin decimales" que aplica cuando vendido_por es null).
+  v_fallo := false;
+  begin
+    perform public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('generico', true, 'descripcion', 'x', 'precio_unitario', 100, 'cantidad', 1.5)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 150, 'recibido', 150)),
+      'd1400000-0000-0000-0000-000000000014'::uuid);
+  exception when raise_exception then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: crear_venta aceptó una cantidad con decimales en una línea genérica';
+end $$;
+
+-- ---- (3) Tope anti-typo: precio_unitario > $999,999.00 TRUENA --------------
+do $$
+declare v_fallo boolean := false;
+begin
+  begin
+    perform public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('generico', true, 'descripcion', 'x', 'precio_unitario', 99999901, 'cantidad', 1)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 99999901, 'recibido', 99999901)),
+      'd1400000-0000-0000-0000-000000000020'::uuid);
+  exception when raise_exception then v_fallo := true;
+  end;
+  assert v_fallo, 'FUGA: crear_venta aceptó un precio_unitario por encima del tope anti-typo ($999,999.00)';
+end $$;
+
+-- ---- (4) Sin inventario: no genera movimiento_inventario ni toca existencia
+-- Producto de control con existencia conocida — la línea genérica no debe
+-- moverla en absoluto (a diferencia de una línea de catálogo).
+do $$
+declare
+  v_prod   uuid;
+  v_exist0 numeric;
+  v_exist1 numeric;
+  v_venta  public.venta;
+  v_movs   int;
+begin
+  select id, existencia into v_prod, v_exist0 from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000006';
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('generico', true, 'descripcion', 'Dulce suelto', 'precio_unitario', 200, 'cantidad', 2)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 400, 'recibido', 400)),
+    'd1400000-0000-0000-0000-000000000030'::uuid
+  ) into v_venta;
+
+  select existencia into v_exist1 from public.producto where id = v_prod;
+  assert v_exist1 = v_exist0, format('una línea genérica no debió tocar la existencia de NINGÚN producto (era %s, quedó %s)', v_exist0, v_exist1);
+
+  select count(*) into v_movs from public.movimiento_inventario where venta_id = v_venta.id;
+  assert v_movs = 0, format('una venta con SOLO línea genérica no debió generar movimiento_inventario, generó %s', v_movs);
+end $$;
+
+-- ---- (5) Reportes: NO se prueba aquí con SQL (reportePeriodo es agregación
+-- TS, no una vista/RPC) — se verificó por lectura de código que
+-- src/lib/reportes/actions.ts YA trata producto_id/costo_unitario null como
+-- "sin costo" (cae en lineasSinCosto, nunca infla la ganancia a 100%) sin
+-- cambios, y se confirma con el camino feliz en navegador (venta con línea
+-- genérica → /reportes → aparece en "sin costo").
+
+-- ---- (6) Devolución de una línea de producto común: NO truena, reembolsa
+-- el monto correcto, y NO toca producto/movimiento_inventario (el bug real
+-- de §A.3 — repetir este caso sin el fix de arriba tronaba con "null value
+-- in column producto_id of relation movimiento_inventario violates not-null
+-- constraint", confirmado al escribir el fix antes de esta prueba).
+do $$
+declare
+  v_venta public.venta;
+  v_vl    uuid;
+  v_dev   public.devolucion;
+  v_movs  int;
+  v_pu    integer;
+  v_pid   uuid;
+begin
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('generico', true, 'descripcion', 'Golosina', 'precio_unitario', 700, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 700, 'recibido', 700)),
+    'd1400000-0000-0000-0000-000000000040'::uuid
+  ) into v_venta;
+  select id into v_vl from public.venta_linea where venta_id = v_venta.id;
+
+  select * from public.registrar_devolucion(
+    v_venta.id,
+    jsonb_build_array(jsonb_build_object('venta_linea_id', v_vl, 'cantidad', 1)),
+    'cliente se arrepintió'
+  ) into v_dev;
+  assert v_dev.total = 700, format('reembolso de la línea genérica debió ser 700, fue %s', v_dev.total);
+
+  select producto_id, precio_unitario into v_pid, v_pu from public.devolucion_linea where devolucion_id = v_dev.id;
+  assert v_pid is null, 'FUGA: devolucion_linea de una línea genérica no debió llevar producto_id';
+  assert v_pu = 700, format('devolucion_linea.precio_unitario debió congelar 700, fue %s', v_pu);
+
+  select count(*) into v_movs from public.movimiento_inventario where venta_id = v_venta.id;
+  assert v_movs = 0, format('devolver una línea genérica no debió generar movimiento_inventario, generó %s', v_movs);
+
+  -- Devolver TODO lo pendiente cancela la venta (mismo comportamiento que catálogo).
+  assert (select estado from public.venta where id = v_venta.id) = 'cancelada',
+    'devolver el 100% de una venta de solo línea genérica debió cancelarla';
+end $$;
+
+-- ---- (7) No rompe lo viejo: una venta/devolución de CATÁLOGO (sin
+-- "generico") se comporta idéntico a antes — existencia baja y vuelve a
+-- subir por la cantidad exacta, movimiento_inventario sí se genera.
+do $$
+declare
+  v_prod   uuid;
+  v_exist0 numeric;
+  v_exist1 numeric;
+  v_exist2 numeric;
+  v_venta  public.venta;
+  v_vl     uuid;
+  v_movs   int;
+begin
+  select id, existencia into v_prod, v_exist0 from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000006';
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 10000, 'recibido', 10000)),
+    'd1400000-0000-0000-0000-000000000050'::uuid
+  ) into v_venta;
+  select id into v_vl from public.venta_linea where venta_id = v_venta.id;
+
+  select existencia into v_exist1 from public.producto where id = v_prod;
+  assert v_exist1 = v_exist0 - 1, format('venta de catálogo debió bajar la existencia en 1 (de %s a %s), quedó %s', v_exist0, v_exist0 - 1, v_exist1);
+
+  perform public.registrar_devolucion(
+    v_venta.id,
+    jsonb_build_array(jsonb_build_object('venta_linea_id', v_vl, 'cantidad', 1)));
+
+  select existencia into v_exist2 from public.producto where id = v_prod;
+  assert v_exist2 = v_exist0, format('devolver una línea de catálogo debió regresar la existencia a %s, quedó %s', v_exist0, v_exist2);
+
+  select count(*) into v_movs from public.movimiento_inventario
+   where venta_id = v_venta.id and tipo = 'devolucion';
+  assert v_movs = 1, format('devolver una línea de catálogo SÍ debe generar movimiento_inventario, generó %s', v_movs);
+end $$;
+
 -- ---- Como usuario del TENANT B ---------------------------------------------
 reset role;
 select set_config(
