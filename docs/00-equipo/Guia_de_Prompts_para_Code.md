@@ -1,9 +1,9 @@
-# ENSOULVE Brasa — Guía de prompts para Claude Code (formato + modelo · nivel)
+# ENSOULVE Brasa — Guía de prompts para Claude Code / Fer (formato + modelo · nivel)
 
-*Cómo Cowork le entrega trabajo a Claude Code (vía Jesús). Fecha: 2 de julio de 2026.*
-**Convención (no negociable):** cada prompt que Cowork le pase a Jesús para Claude Code lleva **(1) una línea arriba con `Modelo + nivel:`** y **(2) el prompt en sí**, redactado como una **instrucción directa a Code** (segunda persona), concisa. Formato tomado 1:1 del Cowork del proyecto hermano SunSave (su "prompt canónico").
+*Cómo Cowork le entrega trabajo a quien construya el sprint. Fecha: 2 de julio de 2026 · actualizado 20-jul-2026 (aplica igual a Fer).*
+**Convención (no negociable):** cada prompt que Cowork prepara para un sprint —sea para Claude Code (vía Abraham) o para Fer (con su propio Claude)— lleva **(1) una línea arriba con `Modelo + nivel:`** y **(2) el prompt en sí**, redactado como una **instrucción directa al desarrollador que lo ejecute** (segunda persona), concisa. Formato tomado 1:1 del Cowork del proyecto hermano SunSave (su "prompt canónico"). El nombre de este documento quedó de cuando solo existía Code — la convención es idéntica para Fer, no hay una versión distinta.
 
-> **Aclaración importante (no repetir el error):** los `docs/NN. Handoff …` que viven en el repo de SunSave son **specs internas de referencia**, NO el prompt. El prompt que Cowork le pasa a Jesús es **corto, conversacional y directo a Code** — no un documento con encabezados de campos (`Para:/Pedido por:/Deploy:`) ni secciones de "Fuera de alcance / Archivos tocados / Verificación". Eso es burocracia que Code no necesita.
+> **Aclaración importante (no repetir el error):** los `docs/NN. Handoff …` que viven en el repo de SunSave son **specs internas de referencia**, NO el prompt. El prompt que Cowork le pasa a Abraham es **corto, conversacional y directo a Code** — no un documento con encabezados de campos (`Para:/Pedido por:/Deploy:`) ni secciones de "Fuera de alcance / Archivos tocados / Verificación". Eso es burocracia que Code no necesita.
 
 ---
 
@@ -30,7 +30,7 @@ Reglas: <restricciones compactas>, commit a <rama>. No push a `main` sin mi OK."
 - **"Qué debe hacer:" = lista numerada concreta.** Rutas exactas (`src/lib/…`), nombres de tipo, valores de catálogo, campos específicos. Concreto pero fluido, no un formulario.
 - **"Reglas:" al final, una línea compacta.** Portabilidad/estilo del proyecto, verificación (`tsc`/`build`/`db:test`), rama destino, y **"no push a `main` sin mi OK"**. Todo en una o dos frases, no en secciones.
 - **Tight.** Un párrafo de arranque + numerada + línea de reglas. Si el prompt parece un documento, va mal.
-- **Code es UN SOLO chat continuo (confirmado por Jesús, 5-jul):** conserva el contexto entre tareas — **NO** escribir "es un chat nuevo / no tienes contexto / lee todo primero". Basta con apuntarle a los archivos que **cambiaron o importan para esta tarea** ("revisa el estado actual de `X`, que se modificó") — no por falta de memoria, sino porque el código cambia entre tareas (Jesús/Antigravity/otros commits). Si alguna vez es un chat nuevo, **Jesús lo avisará**; solo entonces el prompt se hace autocontenido.
+- **Code es UN SOLO chat continuo (confirmado por Abraham, 5-jul):** conserva el contexto entre tareas — **NO** escribir "es un chat nuevo / no tienes contexto / lee todo primero". Basta con apuntarle a los archivos que **cambiaron o importan para esta tarea** ("revisa el estado actual de `X`, que se modificó") — no por falta de memoria, sino porque el código cambia entre tareas (Abraham/Antigravity/otros commits). Si alguna vez es un chat nuevo, **Abraham lo avisará**; solo entonces el prompt se hace autocontenido.
 
 **Para brasa, la línea de "Reglas:" suele incluir:**
 - `tsc --noEmit` + `npm run build` + `npm run db:test` en verde (es nuestro stack; SunSave usa `tsc --strict` + `lint`).
@@ -38,7 +38,7 @@ Reglas: <restricciones compactas>, commit a <rama>. No push a `main` sin mi OK."
 - Responsive: patrón `<style>` + media query, **nunca** prefijos `sm:`/`md:`/`lg:` (no se generan en este proyecto). Touch targets ≥44px en controles operativos.
 - **Verificación (presupuesto, 7-jul):** la corrección se prueba con **tests** (`db:test`/aserciones de dinero, inventario, idempotencia y rol); las **capturas de pantalla solo confirman render y camino feliz, ≤5 por feature**; la matriz rol × claro/oscuro × responsive se verifica **leyendo el componente**, no fotografiando cada combinación. No hace falta detallar esto en cada prompt: Code aplica por default el **"Protocolo de verificación" de `AGENTS.md`**. Solo escríbelo si esta feature necesita **más o menos** que el default (p. ej. "verifica también el flujo offline en navegador", o "sin navegador, solo tests").
 - **graphify:** `graphify query` para ubicar el código antes de tocarlo, y **`graphify update .` al terminar** (mantiene el grafo fresco, AST-only, sin costo de API). Regla del `CLAUDE.md`.
-- Commit a la rama del sprint/PR; **no push/merge a `main` sin el OK de Jesús** (deploy automático a producción).
+- Commit a la rama del sprint/PR; **no push/merge a `main` sin el OK de Abraham** (deploy automático a producción).
 
 ---
 

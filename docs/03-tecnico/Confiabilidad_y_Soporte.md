@@ -32,7 +32,7 @@
 ### Disponibilidad (uptime)
 - **Proveedor administrado** (Supabase + Cloudflare) con su propia redundancia → no dependemos de un solo servidor casero.
 - **Modo offline (PWA):** si se cae **el internet del restaurante o la nube**, la caja **sigue vendiendo localmente** y sincroniza al volver. Esta es la red de seguridad #1 para no perder ventas. *(Detalle en `Arquitectura_Tecnica.md` §6.)*
-- **Salud monitoreada:** ping/health-check del sistema; si algo se cae, **alerta inmediata** a Jesús (WhatsApp/correo) — enterarse **antes** que el cliente.
+- **Salud monitoreada:** ping/health-check del sistema; si algo se cae, **alerta inmediata** a Abraham (WhatsApp/correo) — enterarse **antes** que el cliente.
 
 ### Degradación elegante (fallbacks)
 | Si falla… | El sistema… |
@@ -50,7 +50,7 @@
 
 ## 3. Monitoreo y alertas
 - **Health-checks** del app y la base cada minuto.
-- **Alertas** a Jesús por caída, errores en aumento, fallo de respaldo, o fallo de sincronización.
+- **Alertas** a Abraham por caída, errores en aumento, fallo de respaldo, o fallo de sincronización.
 - **Errores capturados** (Sentry o similar) con contexto para arreglar rápido.
 - **Tablero de estado** simple para soporte.
 
@@ -80,7 +80,7 @@ No podemos prometer "24/7 con respuesta en 5 minutos" siendo una persona a medio
 
 ## 7. Horario y canales
 - **Horario de soporte recomendado v1:** lo más alineado posible a las horas de operación del restaurante (ej. comidas/cenas), no literal 24/7.
-- **Canal de emergencia (crítica):** WhatsApp/teléfono directo a Jesús — pero **solo para crítica**, para proteger el tiempo de desarrollo.
+- **Canal de emergencia (crítica):** WhatsApp/teléfono directo a Abraham — pero **solo para crítica**, para proteger el tiempo de desarrollo.
 - **Canal normal:** WhatsApp/correo para alta/media/baja.
 - **Autoservicio:** guía rápida ilustrada + FAQ → reduce tickets (brecha M4 a producir).
 
@@ -93,7 +93,7 @@ Este es el riesgo #1 del founder solo (ver `Equipo_y_Cronograma_Real.md`):
 - A futuro: si crecen los clientes, **el soporte es lo primero que se delega/contrata** (no el desarrollo).
 
 ## 9. Plan de respuesta a incidentes (cuando algo truena)
-1. **Detectar:** alerta automática → Jesús se entera primero.
+1. **Detectar:** alerta automática → Abraham se entera primero.
 2. **Contener:** ¿el cliente puede seguir vendiendo (offline)? Si sí, baja la urgencia.
 3. **Comunicar:** avisar al cliente afectado (honesto: "estamos en ello, sigue cobrando en offline").
 4. **Resolver:** arreglar; si es pérdida de datos, **restaurar por PITR** (RTO ≤ 1 h).

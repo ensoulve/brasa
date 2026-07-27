@@ -124,7 +124,7 @@ begin
 
   -- Rol: cajero O dueño-admin. Meter/sacar cambio y pagar al repartidor es una
   -- operación de MOSTRADOR que el cajero necesita hacer en el momento (decisión
-  -- de Jesús, 15-jul; §4 del plan) — a diferencia de la devolución, que sí se
+  -- de Abraham, 15-jul; §4 del plan) — a diferencia de la devolución, que sí se
   -- restringe a dueño-admin. Mismo gate que abrir_turno().
   if not (public.has_rol('cajero') or public.has_rol('dueno_admin')) then
     raise exception 'No tienes permiso para registrar movimientos de caja.'

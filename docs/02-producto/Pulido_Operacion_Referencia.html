@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cobro completo — clay real vs. plano, comparación honesta · brasa</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.30.0/tabler-icons.min.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  body { margin:0; padding:28px; font-family: "Inter", system-ui, sans-serif; background:#3a352f; color:#e9e2d4; }
+  .wrap { max-width: 1040px; margin:0 auto; }
+  .banner { background:#26221d; border:1px solid #4a4237; border-radius:10px; padding:14px 16px; margin-bottom:22px; font-size:14px; line-height:1.6; color:#d8cfbe; }
+  .banner b { color:#f2ede3; }
+  h2 { font-size:15px; font-weight:500; margin:28px 0 12px; color:#e9e2d4; }
+  .chip { display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:5px 11px; border-radius:999px; margin-bottom:10px; }
+  .row { display:flex; justify-content:space-between; align-items:center; }
+  .nums { font-variant-numeric: tabular-nums; font-family:"IBM Plex Mono", monospace; }
+  .heading { font-family:"Space Grotesk", sans-serif; }
+  .mono-label { font-family:"IBM Plex Mono", monospace; letter-spacing:0.08em; text-transform:uppercase; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start; }
+
+  .app { border-radius:16px; overflow:hidden; }
+  .app-plano { border:1px solid #e2d9c8; }
+  .app-header { display:flex; align-items:center; gap:16px; padding:14px 18px; }
+  .app-body { display:grid; grid-template-columns:1.2fr 1fr; }
+  .prod-row { display:flex; justify-content:space-between; align-items:center; padding:9px 4px; }
+  .navitem { padding:8px 11px; font-size:12.5px; display:flex; align-items:center; gap:6px; border-radius:8px; }
+
+  /* recetas clay exactas — Rediseno_Claymorphism_Spec.md §2, extendidas a más tamaños de superficie */
+  .clay-panel-claro { box-shadow:5px 6px 14px rgba(150,128,92,0.28), inset -2px -2px 6px rgba(150,128,92,0.12), inset 2px 2px 6px rgba(255,255,255,0.55); }
+  .clay-tile-claro { box-shadow:3px 4px 9px rgba(150,128,92,0.26), inset -2px -2px 5px rgba(150,128,92,0.14), inset 2px 2px 5px rgba(255,255,255,0.55); }
+  .clay-cta-claro { box-shadow:5px 7px 15px rgba(120,80,20,0.42), inset -3px -3px 7px rgba(0,0,0,0.18), inset 3px 3px 7px rgba(255,255,255,0.3); }
+  .clay-nav-claro { box-shadow:2px 3px 7px rgba(150,128,92,0.3), inset -1px -1px 3px rgba(150,128,92,0.16), inset 1px 1px 3px rgba(255,255,255,0.5); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="banner">
+    <b>No te convenció y tienes razón en insistir — llevamos toda la conversación en el mismo círculo: yo defiendo "plano" con investigación, tú sientes que le falta algo, y en vez de darte la comparación real, te di dos variaciones de la misma caja (plano con detalles).</b> Esta vez es la comparación honesta que faltaba: <b>la misma pantalla de cobro completa, con clay de verdad en TODO</b> (header, catálogo, filas, ticket, total, botón) — no el escenario de "5 productos con sol pegándole" que te enseñé antes para defender mi punto, sino un mostrador normal, iluminación normal. Compárala de verdad contra la plana de al lado y dime cuál se ve mejor <i>a ti</i>. Si gana el clay, gana el clay — el sistema es tuyo.
+  </div>
+
+  <h2>Cobro completo — clay en todo vs. plano en todo (claro)</h2>
+  <div class="grid2">
+
+    <div>
+      <span class="chip" style="background:#f0d9b8; color:#8a4a12;"><i class="ti ti-brand-swift" aria-hidden="true"></i>Clay completo</span>
+      <div class="app" style="background:#efe8da;">
+        <div class="app-header clay-panel-claro" style="background:#f8f3e9;">
+          <div style="display:flex; align-items:baseline; gap:5px;">
+            <span class="mono-label" style="font-size:9px; color:#94591a;">ENSOULVE</span>
+            <span class="heading" style="font-size:15px; font-weight:700; color:#221e18;">Brasa</span>
+          </div>
+          <div style="display:flex; gap:5px;">
+            <div class="navitem clay-nav-claro" style="background:#f3e3c8; color:#7a4a12; font-weight:600;"><i class="ti ti-scan" aria-hidden="true"></i>Cobro</div>
+            <div class="navitem" style="color:#6b6254;"><i class="ti ti-clock" aria-hidden="true"></i>Turno</div>
+            <div class="navitem" style="color:#6b6254;"><i class="ti ti-book-2" aria-hidden="true"></i>Catálogo</div>
+          </div>
+        </div>
+        <div class="app-body" style="padding:14px; gap:14px;">
+          <div class="clay-panel-claro" style="background:#f8f3e9; border-radius:14px; padding:12px 14px;">
+            <div class="mono-label" style="font-size:9px; color:#6b6254; margin-bottom:8px;">Buscar producto…</div>
+            <div class="clay-tile-claro" style="background:#fbf8f1; border-radius:10px; padding:9px 10px; margin-bottom:7px;"><div class="row"><span style="font-size:12.5px; color:#221e18;">Coca-Cola 600ml</span><span class="nums" style="font-size:12.5px;">$18.00</span></div></div>
+            <div class="clay-tile-claro" style="background:#fbf8f1; border-radius:10px; padding:9px 10px; margin-bottom:7px;"><div class="row"><span style="font-size:12.5px; color:#221e18;">Sabritas 45g</span><span class="nums" style="font-size:12.5px;">$18.50</span></div></div>
+            <div class="clay-tile-claro" style="background:#fbf8f1; border-radius:10px; padding:9px 10px; margin-bottom:7px;"><div class="row"><span style="font-size:12.5px; color:#221e18;">Pan Bimbo grande</span><span class="nums" style="font-size:12.5px;">$42.00</span></div></div>
+            <div class="clay-tile-claro" style="background:#fbf8f1; border-radius:10px; padding:9px 10px;"><div class="row"><span style="font-size:12.5px; color:#221e18;">Leche Lala 1L</span><span class="nums" style="font-size:12.5px;">$25.50</span></div></div>
+          </div>
+          <div class="clay-panel-claro" style="background:#f8f3e9; border-radius:14px; padding:14px;">
+            <div class="mono-label" style="font-size:9px; color:#6b6254; margin-bottom:10px;">Ticket</div>
+            <div class="row" style="padding:4px 0;"><span style="font-size:12.5px; color:#221e18;">Coca-Cola ×2</span><span class="nums" style="font-size:12.5px;">$36.00</span></div>
+            <div class="row" style="padding:4px 0; margin-bottom:10px;"><span style="font-size:12.5px; color:#221e18;">Pan Bimbo ×1</span><span class="nums" style="font-size:12.5px;">$42.00</span></div>
+            <div class="clay-tile-claro" style="background:#f3e3c8; border-radius:12px; padding:12px 14px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:baseline;">
+              <span class="mono-label" style="font-size:9px; color:#8a4a12;">Total</span>
+              <span class="nums" style="font-size:26px; font-weight:700; color:#7a4a12;">$78.00</span>
+            </div>
+            <div class="clay-cta-claro" style="text-align:center; background:#94591a; border-radius:12px; padding:13px; font-size:14px; font-weight:600; color:#ffffff;">Cobrar · F12</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <span class="chip" style="background:#dcecdd; color:#237a3c;"><i class="ti ti-square" aria-hidden="true"></i>Plano completo</span>
+      <div class="app app-plano" style="background:#efe8da;">
+        <div class="app-header" style="background:#efe8da; border-bottom:1px solid #e2d9c8;">
+          <div style="display:flex; align-items:baseline; gap:5px;">
+            <span class="mono-label" style="font-size:9px; color:#94591a;">ENSOULVE</span>
+            <span class="heading" style="font-size:15px; font-weight:700; color:#221e18;">Brasa</span>
+          </div>
+          <div style="display:flex; gap:2px;">
+            <div class="navitem" style="background:#efe3ce; color:#221e18; font-weight:600;"><i class="ti ti-scan" aria-hidden="true"></i>Cobro</div>
+            <div class="navitem" style="color:#6b6254;"><i class="ti ti-clock" aria-hidden="true"></i>Turno</div>
+            <div class="navitem" style="color:#6b6254;"><i class="ti ti-book-2" aria-hidden="true"></i>Catálogo</div>
+          </div>
+        </div>
+        <div class="app-body" style="padding:14px; gap:14px;">
+          <div style="background:#f8f3e9; border:1px solid #e2d9c8; border-radius:12px; padding:12px 14px;">
+            <div class="mono-label" style="font-size:9px; color:#6b6254; margin-bottom:8px;">Buscar producto…</div>
+            <div class="prod-row" style="border-bottom:1px solid #e2d9c8;"><span style="font-size:12.5px; color:#221e18;">Coca-Cola 600ml</span><span class="nums" style="font-size:12.5px;">$18.00</span></div>
+            <div class="prod-row" style="border-bottom:1px solid #e2d9c8;"><span style="font-size:12.5px; color:#221e18;">Sabritas 45g</span><span class="nums" style="font-size:12.5px;">$18.50</span></div>
+            <div class="prod-row" style="border-bottom:1px solid #e2d9c8;"><span style="font-size:12.5px; color:#221e18;">Pan Bimbo grande</span><span class="nums" style="font-size:12.5px;">$42.00</span></div>
+            <div class="prod-row"><span style="font-size:12.5px; color:#221e18;">Leche Lala 1L</span><span class="nums" style="font-size:12.5px;">$25.50</span></div>
+          </div>
+          <div style="background:#f8f3e9; border:1px solid #e2d9c8; border-radius:12px; padding:14px;">
+            <div class="mono-label" style="font-size:9px; color:#6b6254; margin-bottom:10px;">Ticket</div>
+            <div class="row" style="padding:4px 0; border-bottom:1px solid #e2d9c8;"><span style="font-size:12.5px; color:#221e18;">Coca-Cola ×2</span><span class="nums" style="font-size:12.5px;">$36.00</span></div>
+            <div class="row" style="padding:4px 0; margin-bottom:12px;"><span style="font-size:12.5px; color:#221e18;">Pan Bimbo ×1</span><span class="nums" style="font-size:12.5px;">$42.00</span></div>
+            <div class="row" style="margin-bottom:12px;"><span style="font-size:12px; color:#6b6254;">Total</span><span class="nums" style="font-size:26px; font-weight:700; color:#221e18;">$78.00</span></div>
+            <div style="text-align:center; background:#94591a; border-radius:8px; padding:13px; font-size:14px; font-weight:600; color:#ffffff;">Cobrar · F12</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="banner" style="margin-top:16px;">
+    <b>Lo que de verdad está en juego, dicho sin rodeos:</b> el clay completo se ve más vivo, más "de marca", más cálido — eso es real, no te lo voy a discutir de nuevo. El costo real (no inventado) es específico y medible, no una sensación: con 15-20 ventas por hora, seis meses de uso diario, ¿el brillo se sigue notando o el ojo deja de verlo igual que deja de ver cualquier textura repetida 200 veces al día? Esa pregunta no la resuelve la investigación de julio ni la resuelvo yo solo — la puede resolver <b>tu papá usándolo una semana en la tienda real</b>. Eso es un dato que no tenemos todavía y que sí podemos conseguir.
+  </div>
+
+  <div class="banner" style="margin-top:14px;">
+    <b>Propuesta concreta:</b> si el clay completo te convence más (y por lo que has dicho en toda esta sesión, así es), lo subimos a todo el sistema operativo como <b>decisión de diseño</b>, y lo tratamos como una <b>hipótesis a validar con uso real</b> en el piloto de tu papá — no como un riesgo silencioso, sino documentado: "si en 2-3 semanas de uso real se siente pesado/lento de leer, se retira selectivamente donde estorbe". Eso es exactamente lo que pide la regla de "nada a medias": una decisión explícita con su plan de revisión, no un default silencioso.
+  </div>
+
+</div>
+</body>
+</html>

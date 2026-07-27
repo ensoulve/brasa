@@ -1,7 +1,7 @@
 # Sprint 11 — Agente de impresión sin fricción (agente tonto + auto-actualización) 🖨️♻️
 
 *Plan de construcción para Claude Code. Planeación: 12 de julio de 2026 (Cowork).*
-**Estado:** ✅ **SPRINT 11 CERRADO (11A + 11B). 11B validado end-to-end en VM Windows REAL — Win10 (amd64) y Win7 32-bit (386): el agente se auto-actualiza v2→v3 y el servicio se relanza con el binario nuevo (`/salud` reporta la versión nueva, servicio RUNNING). Release PUBLICADO y VIVO en `https://brasa.ensoulve.com/descargas/` ([PR #40](https://github.com/ensoulve/brasa/pull/40)). Ver §12.5.** *(Único pendiente: la prueba física con impresora en el arranque de la tienda.)* Nace de un problema real que nos mordió tres veces (mayoreo 9A/9B, "A CRÉDITO" del 7, "REIMPRESIÓN" del 10C): **cada cambio de cómo se ve el ticket obliga a recompilar y reinstalar el `.exe` del agente.** Es deuda de arquitectura, no de disciplina. Decisión de Jesús (12-jul): **resolverlo de una vez por todas**, subiéndolo a **Sprint 11** y recorriendo los demás (Ventas pendientes → 12, Entradas/salidas → 13, Producto común → 14, Rediseño → 15, Catálogo real → 16). Toca **solo impresión** — no roza dinero ni inventario, así que aquí NO vive el candado.
+**Estado:** ✅ **SPRINT 11 CERRADO (11A + 11B). 11B validado end-to-end en VM Windows REAL — Win10 (amd64) y Win7 32-bit (386): el agente se auto-actualiza v2→v3 y el servicio se relanza con el binario nuevo (`/salud` reporta la versión nueva, servicio RUNNING). Release PUBLICADO y VIVO en `https://brasa.ensoulve.com/descargas/` ([PR #40](https://github.com/ensoulve/brasa/pull/40)). Ver §12.5.** *(Único pendiente: la prueba física con impresora en el arranque de la tienda.)* Nace de un problema real que nos mordió tres veces (mayoreo 9A/9B, "A CRÉDITO" del 7, "REIMPRESIÓN" del 10C): **cada cambio de cómo se ve el ticket obliga a recompilar y reinstalar el `.exe` del agente.** Es deuda de arquitectura, no de disciplina. Decisión de Abraham (12-jul): **resolverlo de una vez por todas**, subiéndolo a **Sprint 11** y recorriendo los demás (Ventas pendientes → 12, Entradas/salidas → 13, Producto común → 14, Rediseño → 15, Catálogo real → 16). Toca **solo impresión** — no roza dinero ni inventario, así que aquí NO vive el candado.
 
 > **✅ 11A CERRADO (13-jul-2026, [PR #37](https://github.com/ensoulve/brasa/pull/37) mergeado).** El render ESC-POS se movió a la app (`src/lib/impresion/escpos.ts`, **fuente canónica**), verificado **byte-idéntico** contra el golden Go (`escpos.test.ts`). El agente ganó `POST /imprimir-crudo` (empuja bytes ya renderizados, sin render ni validación; `VersionAgente → 2`). La app despacha por versión (`imprimir.ts` + `camino.ts`): v≥2 = crudo, v1 = `/imprimir` legado + aviso "actualiza el agente", sin agente = navegador. `escpos.go` **congelado** + regla en `AGENTS.md`. Verde: `test:unit` (25), `tsc`, `go test`, `next build`, `db:test`. **Resultado: un cambio de layout del ticket ya nunca toca el agente.**
 >
@@ -104,7 +104,7 @@ Un servicio de Windows no puede "recargarse" en caliente. Opciones (a elegir en 
 
 ### 4.4 Seguridad e integridad (no descargar y correr a ciegas)
 - **`sha256` obligatorio** contra el valor del manifiesto — un binario alterado no se aplica.
-- **Firma (recomendado, decisión de Jesús §7):** `minio/selfupdate` soporta **verificación de firma** (clave pública embebida en el agente, el manifiesto trae la firma). Encarece un poco el pipeline pero cierra el hueco de "y si alguien secuestra la URL del manifiesto".
+- **Firma (recomendado, decisión de Abraham §7):** `minio/selfupdate` soporta **verificación de firma** (clave pública embebida en el agente, el manifiesto trae la firma). Encarece un poco el pipeline pero cierra el hueco de "y si alguien secuestra la URL del manifiesto".
 - **Code-signing del `.exe` — DIFERIDO (§7):** sin certificado comercial, el instalador dispara el aviso de "editor desconocido" de **SmartScreen** en la **primera instalación manual** (se pasa con un clic; es Mark-of-the-Web del navegador). **Las auto-actualizaciones NO lo disparan** (el agente escribe el `.exe` él mismo, sin navegador → sin Mark-of-the-Web) — así que el camino gratis cubre el piloto. Riesgo residual: **falso positivo de antivirus** con un binario que se auto-reemplaza; mitigación gratis = reportarlo a Microsoft Defender como falso positivo o excepción en esa PC. El certificado se **agenda para la venta a terceros** (§7).
 - **Rollback y binario previo:** se conserva el `.exe.old` hasta confirmar que el nuevo arranca sano.
 - El manifiesto se pide por **HTTPS**; el agente solo acepta descargas del **host esperado**.
@@ -136,19 +136,19 @@ Un servicio de Windows no puede "recargarse" en caliente. Opciones (a elegir en 
 - ✅ **Endpoint `/imprimir-crudo`:** test Go de que empuja los bytes al transporte (mock impresora) y exige token/Origin igual que `/imprimir` (negativas: sin token → 401; Origin ajeno → 403).
 - ✅ **Despacho por versión:** test de que la app elige `/imprimir-crudo` con agente v2 y cae a `/imprimir` (o navegador) con v1/sin agente.
 - ✅ **Auto-update en seco:** test del verificador de `sha256` (rechaza binario alterado) y del parseo del manifiesto; el `Apply()`+rollback se prueba en una **VM Windows** (swap real, reinicio del servicio, verificación post-arranque, rollback forzado). Prueba en **Win7 32-bit** y Win10/11.
-- **Camino feliz físico (con Jesús, cuando haya impresora):** imprimir un ticket vía `/imprimir-crudo` (bytes desde la app) en la impresora real, y **provocar una auto-actualización** (subir un manifiesto con `version+1`) viendo al agente actualizarse solo y seguir imprimiendo. Esto se ancla al **arranque en sitio** (mismo hito donde ya estaba pendiente la primera prueba física de impresión).
+- **Camino feliz físico (con Abraham, cuando haya impresora):** imprimir un ticket vía `/imprimir-crudo` (bytes desde la app) en la impresora real, y **provocar una auto-actualización** (subir un manifiesto con `version+1`) viendo al agente actualizarse solo y seguir imprimiendo. Esto se ancla al **arranque en sitio** (mismo hito donde ya estaba pendiente la primera prueba física de impresión).
 - **Cierre:** `tsc` / `next build` / `go test ./...` / `npm run test:unit` / `db:test` verdes (db:test corre igual, sin cambios de DB).
 
 ---
 
-## 7. Decisiones (defaults de Cowork — reversibles por Jesús)
+## 7. Decisiones (defaults de Cowork — reversibles por Abraham)
 
-1. **Construir 11A y 11B en este sprint, en ese orden.** 11A mata la fricción de hoy (cambios de ticket ya no tocan el agente); 11B distribuye el cambio y los futuros sin reinstalar. Si Jesús quisiera parar tras 11A, el 90% del dolor ya está resuelto (a cambio de una reinstalación manual la próxima vez que el transporte cambie — que casi nunca pasa).
+1. **Construir 11A y 11B en este sprint, en ese orden.** 11A mata la fricción de hoy (cambios de ticket ya no tocan el agente); 11B distribuye el cambio y los futuros sin reinstalar. Si Abraham quisiera parar tras 11A, el 90% del dolor ya está resuelto (a cambio de una reinstalación manual la próxima vez que el transporte cambie — que casi nunca pasa).
 2. **Render canónico = `escpos.ts` en la app; `escpos.go` se congela** (se conserva por compat de transición, no se vuelve a tocar; se puede borrar cuando toda instalación sea v≥2).
 3. **Hospedaje:** manifiesto en la app (`public/descargas/`), binario en **R2**. *(Alternativa piloto: ambos en `public/descargas/` — más simple, infla un poco el repo. Reversible.)*
 4. **Librería de self-update = `minio/selfupdate`** (Go puro, Go 1.20, maneja el rename de Windows y el rollback). No reinventar el baile de swap.
 5. **Reinicio del servicio = SCM recovery "Restart"** (sin proceso helper). Reversible a helper si el SCM da guerra.
-6. **Firma — DECIDIDO (Jesús, 12-jul):** dos cosas distintas.
+6. **Firma — DECIDIDO (Abraham, 12-jul):** dos cosas distintas.
    - (a) **Firma del manifiesto/binario dentro de `selfupdate`** (par de llaves propio, **gratis**): el agente verifica que el `.exe` que descarga es de verdad nuestro antes de auto-reemplazarse — cierra el secuestro de la URL de update. **SÍ, desde ahora** (es esfuerzo, no dinero).
    - (b) **Certificado de code-signing del `.exe`** (comercial, ~$120–400/año): **SE DIFIERE — no hay presupuesto ahora, y no hace falta para el piloto.** Sustento (investigación 12-jul, §11): el aviso de "editor desconocido" de SmartScreen lo dispara el **Mark-of-the-Web** que el **navegador** le pone a lo que se baja — así que (1) en la **única instalación manual** del piloto se pasa con **un clic** ("Ejecutar de todas formas" / clic derecho → Propiedades → Desbloquear), en una PC que controlamos físicamente; y (2) **las auto-actualizaciones NO lo disparan** porque el agente descarga y escribe el `.exe` él mismo (sin navegador → sin Mark-of-the-Web). Costo real para el piloto: **$0** + un clic una vez. **No hay certificado gratis para software cerrado** (los gratis son solo para open-source: SignPath/Certum/OSSign).
    - **⏳ Agendado para DESPUÉS (antes de vender a terceros):** cuando el agente se instale en PCs de clientes donde no estaremos para dar "ejecutar de todas formas", **comprar firma de código**. Opción recomendada por costo: **Azure Trusted Signing** (~$120 USD/año, en la nube sin token, da confianza SmartScreen instantánea) — verificar elegibilidad entonces (hoy pide organización con 3+ años o el preview para individuos). Registrado también en [Arquitectura_de_Impresion.md §5](../03-tecnico/Arquitectura_de_Impresion.md) para que resurja al tocar distribución.
@@ -166,7 +166,7 @@ Un servicio de Windows no puede "recargarse" en caliente. Opciones (a elegir en 
 - [x] **Verificación 11A:** paridad de bytes en verde; `/imprimir-crudo` con negativas de auth; `tsc`/`build`/`go test`/`test:unit`/`db:test` verdes.
 - [x] **Verificación 11B:** verificador de `sha256` + parseo del manifiesto + firma con **unit tests** (sin VM, incluido el swap por rename real contra un archivo desechable en el Windows anfitrión); **swap + auto-update + reinicio del servicio validados en VM Windows REAL: Win10 (amd64) y Win7 32-bit (386)** — el agente pasa de v2→v3 solo, `/salud` reporta la versión nueva y el servicio queda RUNNING. Leído del VMDK con 7-Zip. Ver **§12.5**.
 - [x] **Docs 11A+11B:** `AGENTS.md` (regla del render canónico) + este plan + ESTADO + [Arquitectura_de_Impresion.md §5](../03-tecnico/Arquitectura_de_Impresion.md) (auto-update deja de ser promesa).
-- [ ] **Físico (con Jesús, en el arranque en sitio):** imprimir por `/imprimir-crudo` en impresora real + ver una auto-actualización real.
+- [ ] **Físico (con Abraham, en el arranque en sitio):** imprimir por `/imprimir-crudo` en impresora real + ver una auto-actualización real.
 
 ## 9. Desglose (historias, en orden)
 
@@ -196,9 +196,9 @@ El agente debe ser un **puente tonto al hardware**, no un renderizador. La regla
 
 ---
 
-## 12. Procedimiento de VM para 11B (qué automatiza Claude, qué necesita de Jesús)
+## 12. Procedimiento de VM para 11B (qué automatiza Claude, qué necesita de Abraham)
 
-*Definido 13-jul-2026, cuando se planeó ejecutar 11B con VM en vez de esperar al arranque físico. El entorno de Claude es la laptop de Jesús: **VMware Workstation instalado** (`vmrun.exe` en `C:\Program Files (x86)\VMware\VMware Workstation\`), ~228 GB libres. Ya hay 2 VMs de CentOS (Linux).*
+*Definido 13-jul-2026, cuando se planeó ejecutar 11B con VM en vez de esperar al arranque físico. El entorno de Claude es la laptop de Abraham: **VMware Workstation instalado** (`vmrun.exe` en `C:\Program Files (x86)\VMware\VMware Workstation\`), ~228 GB libres. Ya hay 2 VMs de CentOS (Linux).*
 
 ### 12.1 El límite real: crear la VM vs. probar dentro de ella
 - **Probar dentro de la VM = automatizable.** Con `vmrun` Claude arranca/apaga la VM, toma y revierte **snapshots**, y **ejecuta programas dentro del guest** (`vmrun -T ws runProgramInGuest`, requiere VMware Tools + credenciales del guest). Así el ciclo de swap (subir manifiesto v+1 → ver al agente actualizarse → reiniciar servicio → verificación post-arranque → **rollback forzado** rompiendo el binario nuevo a propósito) se corre de forma **repetible y segura** (snapshot antes de cada prueba destructiva, revertir después).
@@ -217,16 +217,16 @@ El agente debe ser un **puente tonto al hardware**, no un renderizador. La regla
 - La **firma** del manifiesto/binario dentro de `selfupdate` (par de llaves propio, §6a) — generación y verificación, con test.
 - Es la mayor parte del código de 11B; solo el `Apply()` real + reinicio + rollback quedan para la VM.
 
-### 12.4 Estado de los ISOs (decisión de Jesús, 13-jul)
+### 12.4 Estado de los ISOs (decisión de Abraham, 13-jul)
 - **Windows 10 (target del piloto):** *pendiente* — se dejó planeado; se retoma cuando se consiga el ISO (Media Creation Tool o Microsoft Eval Center, ~5 GB). Con el ISO presente, Claude hace §12.2 completo.
-- **Windows 7 (opcional, cinturón-y-tirantes):** Jesús buscará un ISO legítimo (MSDN/retail viejo). Si aparece, se corre la misma prueba de swap en Win7 32-bit; si no, se deja documentado como no-verificado-en-VM (riesgo bajo: `minio/selfupdate` soporta Win7 y ninguna PC del piloto lo usa).
+- **Windows 7 (opcional, cinturón-y-tirantes):** Abraham buscará un ISO legítimo (MSDN/retail viejo). Si aparece, se corre la misma prueba de swap en Win7 32-bit; si no, se deja documentado como no-verificado-en-VM (riesgo bajo: `minio/selfupdate` soporta Win7 y ninguna PC del piloto lo usa).
 
 ### 12.5 Resultado de la validación en VM (13-jul-2026) — ✅ HECHO en ambos arcos
-Jesús consiguió los dos ISOs (Win10 x64 vía Media Creation Tool oficial; Win7 x86 de un repack no oficial, corrido solo en la VM aislada). Claude armó **dos VMs desde cero, 100% desatendidas** (`autounattend.xml` + `specialize`/`SetupComplete.cmd`), y corrió la prueba de swap completa en cada una. Notas de proceso y hallazgos, para no reaprenderlos:
+Abraham consiguió los dos ISOs (Win10 x64 vía Media Creation Tool oficial; Win7 x86 de un repack no oficial, corrido solo en la VM aislada). Claude armó **dos VMs desde cero, 100% desatendidas** (`autounattend.xml` + `specialize`/`SetupComplete.cmd`), y corrió la prueba de swap completa en cada una. Notas de proceso y hallazgos, para no reaprenderlos:
 
 - **Canal de resultado sin consola ni VMware Tools:** VMware Tools **BSODea Win10** (`SYSTEM_THREAD_EXCEPTION_NOT_HANDLED`, driver de Tools) — así que las VMs corren **Tools-free**, y la prueba se ejecuta por **`SetupComplete.cmd`** (SYSTEM, antes de OOBE, que en este host se atora por un fallo del *component store* `0x800f0984`). El resultado (`C:\brasa\RESULTADO.txt`) se lee **montando el `.vmdk` con 7-Zip desde el host** — no necesita Tools, red, ni consola (que sin Tools se pinta negra). Este canal es reutilizable para cualquier prueba futura en VM.
 - **La prueba (autocontenida):** un `servestatic.exe` sirve el manifiesto + el `.exe` v3 en `127.0.0.1:8099`; el agente v2 se instala como servicio con `AGENTE_MANIFIESTO_URL`/`AGENTE_HOST_DESCARGA`/`AGENTE_AUTOUPDATE_INSEGURO` (este último solo relaja el transporte http para la prueba — la **firma se sigue exigiendo**), se auto-actualiza a v3 y el helper lo relanza.
 - **3 bugs que solo la VM podía cachar** (comportamiento del SO, invisible a los unit tests): (1) el flag `PermitirInseguro` a medio cablear (no relajaba la validación del manifiesto) → arreglado; (2) el **SCM no relanza el servicio** ante una parada limpia (no genera el evento 7031) — por eso se cambió de "SCM recovery + código de salida" a **helper desprendido con `sc start`**; (3) el chequeo de `/salud` con `Invoke-WebRequest` no existe en el **PowerShell 2.0 de Win7** (cosmético del script, se cambió a `System.Net.WebClient`).
 - **Resultado final (leído del VMDK):** en **Win10 (amd64)** y **Win7 32-bit (386)**, idéntico — `sha256` del binario del servicio pasa de v2 a v3, `/salud` → `{"version":3}`, `sc query` → `RUNNING`. Commits: `feat(11B)` + `fix(11B): reinicio del servicio por helper …`.
 - **Publish del release — HECHO (13-jul noche):** manifiesto firmado + binarios (`agente-2.{amd64,386}.exe`) + portables/instalador refrescados publicados en `public/descargas/` y verificados VIVOS en `https://brasa.ensoulve.com/descargas/` (HTTP 200, `sha256`+firma OK contra la llave embebida). Ver DoD §8.
-- **Lo único que la VM NO cubre (queda para el arranque físico con Jesús):** imprimir por `/imprimir-crudo` en la impresora real y ver una auto-actualización real de punta a punta en la tienda.
+- **Lo único que la VM NO cubre (queda para el arranque físico con Abraham):** imprimir por `/imprimir-crudo` en la impresora real y ver una auto-actualización real de punta a punta en la tienda.

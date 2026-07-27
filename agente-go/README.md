@@ -71,7 +71,7 @@ con `EnumPrinters` (equivalente al `Get-CimInstance Win32_Printer` del Node).
 
 ---
 
-## Para Jesús — usar el agente en una PC de la tienda
+## Para Abraham — usar el agente en una PC de la tienda
 
 Para probar en la tienda del papá **no necesitas llevar el agente en una memoria
 USB ni configurar archivos a mano**: la web ofrece un único camino de
@@ -178,7 +178,7 @@ crea `%ProgramData%\ENSOULVE\agente\config.json` (orígenes de la app, transport
 servicio** (`agente.exe install` + `start`), y **desinstala limpio** (stop +
 uninstall + borra la config).
 
-### 2. Instalar en la PC de la tienda (Jesús)
+### 2. Instalar en la PC de la tienda (Abraham)
 
 Doble-clic al `...-setup.exe` → Sí a la elevación (UAC) → siguiente. Listo: el
 servicio queda corriendo y en auto-arranque. **No hay que tocar `config.json`.**
@@ -309,7 +309,7 @@ Se verificó así con el `.exe` real (amd64) en Windows: `/salud` → `200`;
 `/impresoras` → las impresoras reales del equipo (`EnumPrinters`); `/imprimir` →
 `200` y el mock recibió el ESC-POS **byte-idéntico** al golden (652 bytes);
 `401` sin token y `403` con origen no permitido. Falta la prueba física contra
-una térmica real (USB y red) — para Jesús.
+una térmica real (USB y red) — para Abraham.
 
 ---
 

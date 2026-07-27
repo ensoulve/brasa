@@ -1,10 +1,10 @@
 # Sprint 9 — Niveles de precio (mayoreo y más) 🛒
 
 *Plan de construcción para Claude Code. Planeación: 7 de julio de 2026 (Cowork).*
-**Estado:** ✅ **9A y 9B en `main`** (11-jul-2026; 9B = auto por cantidad, sin migración, [PR #32](https://github.com/ensoulve/brasa/pull/32) desplegado). Pendiente: revisión física de Jesús. Detalle en [ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md).
-**Dividido en dos partes** (decisión de Jesús, 7-jul) para desarrollarlo y revisarlo con calma: **9A** (base + niveles + forzar por botón, aquí vive todo el candado del dinero) y **9B** (automático por cantidad, sin migración, puro frontend).
+**Estado:** ✅ **9A y 9B en `main`** (11-jul-2026; 9B = auto por cantidad, sin migración, [PR #32](https://github.com/ensoulve/brasa/pull/32) desplegado). Pendiente: revisión física de Abraham. Detalle en [ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md).
+**Dividido en dos partes** (decisión de Abraham, 7-jul) para desarrollarlo y revisarlo con calma: **9A** (base + niveles + forzar por botón, aquí vive todo el candado del dinero) y **9B** (automático por cantidad, sin migración, puro frontend).
 
-> ✅ **RESUELTO (9-jul → prosa reconciliada 11-jul):** el mecanismo de "forzar nivel" es un **control por renglón (botón/pastilla), NO F11** — Jesús eliminó todas las F-keys ([Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md)); **así se construyó 9A** (operable por Tab+Enter y por toque). Los únicos "F11" que quedan en este documento describen a **Eleventa** (el POS original, que sí usa esa tecla), no a nuestro mecanismo.
+> ✅ **RESUELTO (9-jul → prosa reconciliada 11-jul):** el mecanismo de "forzar nivel" es un **control por renglón (botón/pastilla), NO F11** — Abraham eliminó todas las F-keys ([Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md)); **así se construyó 9A** (operable por Tab+Enter y por toque). Los únicos "F11" que quedan en este documento describen a **Eleventa** (el POS original, que sí usa esa tecla), no a nuestro mecanismo.
 
 > **Meta del sprint:** vender con **varios precios por producto** (menudeo, medio mayoreo, mayoreo, los que el dueño quiera), que el cajero puede **forzar con un botón por renglón** (9A) y que **bajan solos al llegar a una cantidad** (por saco, por caja) (9B). Es la 2ª de las 3 cosas paridad-crítico ([Investigacion_Eleventa §9](../04-investigacion/Investigacion_Eleventa.md)): teclado (Sprint 8) → **precios/mayoreo (este)** → devoluciones (Sprint 10).
 
@@ -12,7 +12,7 @@
 
 ## 0. Filosofía: partimos de Eleventa, no la copiamos
 
-**Decisión de Jesús (7-jul-2026):** el producto **parte** de Eleventa, no busca ser idéntico. **Donde a Eleventa le falta algo que su propia gente exige, nosotros sí lo tenemos.** El mayoreo es el primer caso claro.
+**Decisión de Abraham (7-jul-2026):** el producto **parte** de Eleventa, no busca ser idéntico. **Donde a Eleventa le falta algo que su propia gente exige, nosotros sí lo tenemos.** El mayoreo es el primer caso claro.
 
 Qué hace Eleventa hoy (re-investigado en su doc oficial, 7-jul): **un solo** segundo precio ("Precio al mayoreo"), activado **solo a mano con F11**, **sin umbral automático por cantidad**. Y qué le exige su gente desde hace años y no tiene:
 - **Varios niveles de precio** (menudeo / medio mayoreo / mayoreo / especial) — de las peticiones más votadas en su foro público.
@@ -161,7 +161,7 @@ Archivos: `agregar-form.tsx`, `catalogo-client.tsx`, actions del catálogo, `src
 Archivo: `cobro-client.tsx`.
 - **Estado por línea:** `CarritoLinea` gana `nivelForzado: string | null` (`null` = Normal; `string` = id de nivel). *(En 9A no hay "auto"; el resting state es Normal.)*
 - **Precio de la línea y total:** usan el precio del `nivelForzado` (o `producto.precio` si es Normal).
-- **Control de nivel por renglón (EL MECANISMO — decisión de Jesús 9-jul, NO F-keys):** cada renglón del carrito muestra un **botón/pastilla con el nivel actual** ("Normal", "Mayoreo"…). Al activarlo **cicla** `Normal → nivel₁ → … → nivelₙ → Normal` por `orden` — los niveles **primero** (no Normal), para que el primer toque caiga directo en el primer nivel (= "mayoreo" en el caso de un solo nivel, un solo golpe). El dueño ordena por `orden` (menudeo→mayoreo). **Operable por teclado y por toque:** es un `<button>` real — alcanzable por **Tab** y activable con **Enter/Espacio** (comportamiento nativo, ≥44×44px para tablet). Si el producto no tiene niveles, el control **no aparece** (o deshabilitado con aviso corto). **Nada de F11 ni ninguna F-key** (ver [Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md)).
+- **Control de nivel por renglón (EL MECANISMO — decisión de Abraham 9-jul, NO F-keys):** cada renglón del carrito muestra un **botón/pastilla con el nivel actual** ("Normal", "Mayoreo"…). Al activarlo **cicla** `Normal → nivel₁ → … → nivelₙ → Normal` por `orden` — los niveles **primero** (no Normal), para que el primer toque caiga directo en el primer nivel (= "mayoreo" en el caso de un solo nivel, un solo golpe). El dueño ordena por `orden` (menudeo→mayoreo). **Operable por teclado y por toque:** es un `<button>` real — alcanzable por **Tab** y activable con **Enter/Espacio** (comportamiento nativo, ≥44×44px para tablet). Si el producto no tiene niveles, el control **no aparece** (o deshabilitado con aviso corto). **Nada de F11 ni ninguna F-key** (ver [Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md)).
 - **Indicador visual:** renglón que no es Normal resaltado (token `--color-warning`, el amarillo de stock bajo — guiño a Eleventa) con la **etiqueta del nivel** en el propio botón (ej. `Mayoreo`). Contraste AA en claro/oscuro.
 - **Envío a la action:** `LineaCarritoInput` gana `nivel_id?: string | null` = `nivelForzado`. Default del RPC (`null` → Normal) cubre ventas viejas y offline.
 
@@ -194,10 +194,10 @@ El `nivel_id` viaja como campo más del objeto de línea serializado a IndexedDB
 - [x] `crear_venta` cobra el precio del nivel **recalculado del catálogo**, congela precio aplicado + snapshot `nivel_precio`, costo sin cambio, `nivel_id` inválido truena. → 8 aserciones §5A en `rls_isolation.sql`, todas verdes.
 - [x] Catálogo: alta/edición/borrado de niveles (nombre, precio) + indicador + advertencia suave. → `niveles-editor.tsx` + actions CRUD por tenant.
 - [x] Cobro: **botón por renglón** fuerza/cicla el nivel (Tab+Enter, sin mouse) + tocable en tablet + etiqueta/resaltado; total correcto; no rompe el Sprint 8 ni el táctil.
-- [x] Ticket muestra el nivel en pantalla **y en papel** (agente Go, solo líneas no-Normal, minimal). → código listo + 2 tests Go. **Falta reinstalar el agente `.exe` en la tienda** (paso físico, con la prueba de Jesús).
+- [x] Ticket muestra el nivel en pantalla **y en papel** (agente Go, solo líneas no-Normal, minimal). → código listo + 2 tests Go. **Falta reinstalar el agente `.exe` en la tienda** (paso físico, con la prueba de Abraham).
 - [x] Offline: venta con nivel sincroniza con `nivel_id` intacto. → `nivel_id` viaja dentro de `LineaCarritoInput` en la cola; el servidor revalida al subir.
 - [x] Pruebas SQL en verde; camino feliz verificado; `tsc`/`build`/`db:test` verdes. → camino feliz en navegador: folio C1-000043, total $180 al nivel Mayoreo.
-- [ ] Revisado por Jesús en pantalla real. *(pendiente)*
+- [ ] Revisado por Abraham en pantalla real. *(pendiente)*
 
 ## Desglose 9A (historias, en orden)
 1. **Datos + candado:** migración + `crear_venta` por `nivel_id` + pruebas SQL. *(El corazón.)*
@@ -241,7 +241,7 @@ La auto-selección es cliente, así que **funciona offline** (los `niveles` viaj
 - [x] Cobro: **auto por cantidad** (baja solo al cruzar el umbral; sube/baja al cambiar piezas) con el **botón por renglón para forzar/ciclar** incluyendo estado Auto; etiqueta dice el nivel y si fue auto o manual.
 - [x] Helper `resolverNivel` con prueba unitaria en verde (11 casos, `npm run test:unit`); funciona offline (el `nivel_id` se resuelve antes de encolar).
 - [x] Camino feliz verificado en navegador contra la base real; `tsc`/`build`/`db:test` verdes.
-- [ ] Revisado por Jesús en pantalla real. *(pendiente)*
+- [ ] Revisado por Abraham en pantalla real. *(pendiente)*
 
 ## Desglose 9B (historias, en orden)
 1. **Helper `resolverNivel` + prueba unitaria** (aislado, sin UI).

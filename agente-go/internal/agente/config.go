@@ -146,7 +146,7 @@ func leerArchivo(ruta string) (configParcial, error) {
 		return p, fmt.Errorf("config: no se pudo leer %s: %w", ruta, err)
 	}
 	// Notepad y muchos editores de Windows guardan UTF-8 CON BOM; Go rechaza el
-	// BOM al parsear JSON. Lo quitamos para que Jesús pueda editar config.json en
+	// BOM al parsear JSON. Lo quitamos para que Abraham pueda editar config.json en
 	// Notepad sin que el agente truene al arrancar.
 	datos = bytes.TrimPrefix(datos, []byte{0xEF, 0xBB, 0xBF})
 	if err := json.Unmarshal(datos, &p); err != nil {

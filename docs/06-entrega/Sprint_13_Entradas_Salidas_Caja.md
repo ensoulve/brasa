@@ -1,7 +1,7 @@
 # Sprint 13 — Movimientos de efectivo: entradas / salidas de caja ↔️
 
 *Plan de construcción para Claude Code. Planeación: 15 de julio de 2026 (Cowork).*
-**Estado:** 📝 **PLANEADO — listo para construir.** Toca **dinero/corte** (no inventario), así que aquí también vive el candado: escritura solo por RPC `SECURITY DEFINER`, con prueba negativa en `rls_isolation.sql`. Las decisiones de alcance las cierra **Cowork por defecto** (§7) — **reversibles por Jesús**. Es un **gap real de paridad con Eleventa** confirmado en la foto de la tienda del papá y en la doc oficial. Único sprint del bloque sin división en partes: es acotado.
+**Estado:** 📝 **PLANEADO — listo para construir.** Toca **dinero/corte** (no inventario), así que aquí también vive el candado: escritura solo por RPC `SECURITY DEFINER`, con prueba negativa en `rls_isolation.sql`. Las decisiones de alcance las cierra **Cowork por defecto** (§7) — **reversibles por Abraham**. Es un **gap real de paridad con Eleventa** confirmado en la foto de la tienda del papá y en la doc oficial. Único sprint del bloque sin división en partes: es acotado.
 
 > **Meta del sprint:** poder **meter** y **sacar** dinero del cajón **fuera de las ventas** (inyectar cambio, pagar al repartidor/proveedor de la caja, retiro parcial a la caja fuerte), con **motivo**, y que cada movimiento **ajuste el efectivo esperado del corte** — sumando las entradas, restando las salidas. Todo queda como **historial inmutable** dentro del turno, mismo patrón de candado que devoluciones (Sprint 10) y abonos (Sprint 7). Fuente: [Investigacion_Eleventa](../04-investigacion/Investigacion_Eleventa.md) + doc oficial (§8 Fuentes).
 
@@ -38,7 +38,7 @@ No inventamos el modelo: **Eleventa, Loyverse y Square coinciden** en lo esencia
 **Lo que NO hacemos en este sprint** (se planean aparte si el papá los pide operando):
 - **Límite de efectivo en caja** (aviso/bloqueo por tope). Es configuración avanzada; el piloto no lo necesita todavía. Reversible.
 - **Categorías/catálogo de motivos** (proveedor, gasto, retiro…). Motivo **libre de texto** por ahora, como Eleventa en su modo simple.
-- **Impresión de un vale** del movimiento en la impresora térmica. Posible después; no bloquea el corte. (Si Jesús lo quiere, es un add-on chico sobre `escpos.ts`, no toca dinero.)
+- **Impresión de un vale** del movimiento en la impresora térmica. Posible después; no bloquea el corte. (Si Abraham lo quiere, es un add-on chico sobre `escpos.ts`, no toca dinero.)
 - **Abrir el cajón** al registrar el movimiento. Se puede sumar luego (el agente ya sabe abrir cajón); no es parte del candado de dinero.
 
 ---
@@ -122,7 +122,7 @@ Congela dos columnas nuevas en `turno`: `total_entradas_caja integer` y `total_s
 
 ---
 
-## 4. Rol: ¿quién puede meter/sacar efectivo? (decisión de Jesús)
+## 4. Rol: ¿quién puede meter/sacar efectivo? (decisión de Abraham)
 
 **Default de Cowork (reversible):** **cajero y dueño-admin** pueden registrar entradas y salidas.
 
@@ -133,7 +133,7 @@ Razonamiento: a diferencia de la **devolución** (que bloqueamos a dueño-admin 
 - Cada movimiento guarda `usuario_id` (quién lo hizo) y `created_at` (cuándo) — auditable en el corte.
 - La **cancelación** también queda registrada (reverso inmutable con su propio autor).
 
-**Perilla para Jesús (§7):** si prefieres que **solo el dueño-admin** pueda registrar **salidas** (el vector de fraude real), es un `if` en el RPC — dilo y lo cambiamos. Las entradas casi nunca se restringen.
+**Perilla para Abraham (§7):** si prefieres que **solo el dueño-admin** pueda registrar **salidas** (el vector de fraude real), es un `if` en el RPC — dilo y lo cambiamos. Las entradas casi nunca se restringen.
 
 ---
 
@@ -171,7 +171,7 @@ Razonamiento: a diferencia de la **devolución** (que bloqueamos a dueño-admin 
 
 ---
 
-## 7. Decisiones por defecto (Cowork) — reversibles por Jesús
+## 7. Decisiones por defecto (Cowork) — reversibles por Abraham
 
 | # | Decisión | Default de Cowork | Alternativa |
 |---|---|---|---|
@@ -201,4 +201,4 @@ Razonamiento: a diferencia de la **devolución** (que bloqueamos a dueño-admin 
 - [ ] `resumenTurno` + bloques `resumen`/`corte` muestran entradas/salidas y ajustan el efectivo esperado.
 - [ ] 10 bloques de aserciones nuevos en `rls_isolation.sql` (candado, aislamiento, rol, suma/resta, motivo, reverso, anti-doble, idempotencia, turno cerrado, no-rompe-lo-viejo).
 - [ ] `tsc` + `build` + `db:test` verdes; camino feliz en navegador; `graphify update`.
-- [ ] Rama del sprint; **sin push/merge a `main` sin OK de Jesús**.
+- [ ] Rama del sprint; **sin push/merge a `main` sin OK de Abraham**.

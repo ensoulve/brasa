@@ -2,7 +2,7 @@
 
 *Pegar esto en una sesión de Claude Code dentro de `ensoulve-brasa`. Acotado a 9A (9B es después).*
 
-> ⚠️ **Prompt ya ejecutado (9A está en `main`, 11-jul) + reconciliado.** Se redactó antes de la decisión de Jesús (9-jul) de eliminar las F-keys, por eso su versión original decía "F11". El mecanismo real construido es un **botón de nivel por renglón** (Tab+Enter o toque, ≥44px), NO F11 — ver [Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md). Las menciones de "F11" se corrigieron abajo al botón real.
+> ⚠️ **Prompt ya ejecutado (9A está en `main`, 11-jul) + reconciliado.** Se redactó antes de la decisión de Abraham (9-jul) de eliminar las F-keys, por eso su versión original decía "F11". El mecanismo real construido es un **botón de nivel por renglón** (Tab+Enter o toque, ≥44px), NO F11 — ver [Mapa_de_Teclas_Decisiones.md](../02-producto/Mapa_de_Teclas_Decisiones.md). Las menciones de "F11" se corrigieron abajo al botón real.
 
 ---
 
@@ -32,9 +32,9 @@ Vas a construir el **Sprint 9A — Niveles de precio + mayoreo manual (botón po
 - **Verificación (protocolo AGENTS.md):** el dinero se prueba con **aserciones SQL en `rls_isolation.sql`**, no con capturas. ≤5 capturas, solo para confirmar que una superficie nueva pinta. Corre `tsc` / `next build` / `npm run db:test` **una vez al cierre**, no entre pasos.
 - **Next 16 / Tailwind v4:** `cookies()`/`params` async; **nunca** uses `sm:`/`md:`/`lg:` en className (usa el patrón `<style>`+media query, ver `app-shell.tsx`); touch targets ≥44px.
 - **No toques 9B, no toques el candado SECURITY DEFINER de `producto`, no rompas el flujo de teclado del Sprint 8.**
-- **`main` es despliegue automático a producción:** trabaja en `feat/niveles-precio-9a`; **pide confirmación a Jesús antes de mergear/push a `main`**.
+- **`main` es despliegue automático a producción:** trabaja en `feat/niveles-precio-9a`; **pide confirmación a Abraham antes de mergear/push a `main`**.
 
 ## Terminado cuando (DoD 9A — ver el detalle en el plan)
-Migración + `crear_venta` por nivel + pruebas SQL en verde · editor de niveles en catálogo · botón de nivel en cobro (Tab+Enter, sin mouse) + táctil + etiqueta/resaltado · ticket con nivel (pantalla + papel) · venta con nivel offline sincroniza con `nivel_id` intacto · camino feliz verificado contra la base real · `tsc`/`build`/`db:test` verdes · revisado por Jesús.
+Migración + `crear_venta` por nivel + pruebas SQL en verde · editor de niveles en catálogo · botón de nivel en cobro (Tab+Enter, sin mouse) + táctil + etiqueta/resaltado · ticket con nivel (pantalla + papel) · venta con nivel offline sincroniza con `nivel_id` intacto · camino feliz verificado contra la base real · `tsc`/`build`/`db:test` verdes · revisado por Abraham.
 
 Cuando termines, actualiza `docs/_meta/ESTADO_DEL_PROYECTO.md` (bitácora + "Dónde retomamos") y corre `graphify update .`.

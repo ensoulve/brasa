@@ -19,7 +19,7 @@ Guías rápidas de acción para soporte (complementan el plan de incidentes de [
 | **No imprime la comanda** | Verificar impresora encendida/papel/red → reiniciar puente de impresión → mientras, usar **KDS en pantalla**. |
 | **No hay internet** | Confirmar que opera en **modo offline** (banda visible); seguir vendiendo; sincroniza al volver. |
 | **No cobra / error al cerrar cuenta** | Revisar conexión; reintentar; si persiste, cobrar y registrar manualmente y reportar (crítica). |
-| **IA de voz caída** | Las llamadas se **transfieren a una persona** automáticamente; avisar a Jesús. |
+| **IA de voz caída** | Las llamadas se **transfieren a una persona** automáticamente; avisar a Abraham. |
 | **Pasarela de pago caída** | Cambiar a **contra entrega / efectivo**. |
 | **Pérdida de datos** | Restaurar por **PITR** (RTO ≤ 1 h); avisar al cliente con honestidad. |
 | **Sospecha de fraude** | Revisar bitácora (quién canceló/descontó); cambiar permisos/PIN. |

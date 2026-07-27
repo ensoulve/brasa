@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Densidad y escala — antes / después · brasa (Sprint 18)</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.30.0/tabler-icons.min.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{ --bg:#efe8da; --fg:#221e18; --card:#f8f3e9; --primary:#94591a; --muted-fg:#6b6254;
+         --accent:#efe3ce; --border:#e2d9c8; --amber:#8a5a1e; --destructive:#b23b36; --success:#237a3c; }
+  *{box-sizing:border-box}
+  body{margin:0;padding:30px 24px 70px;font-family:"Inter",system-ui,sans-serif;background:#33302b;color:#e9e2d4}
+  .wrap{max-width:1240px;margin:0 auto}
+  .banner{background:#26221d;border:1px solid #4a4237;border-radius:10px;padding:15px 17px;margin-bottom:26px;font-size:14px;line-height:1.65;color:#d8cfbe}
+  .banner b{color:#f2ede3}
+  code{font-family:"IBM Plex Mono",monospace;font-size:12.5px;background:#181512;padding:1px 5px;border-radius:4px;color:#e0c79a}
+  h2{font-family:"Space Grotesk",sans-serif;font-size:17px;font-weight:600;margin:42px 0 6px;color:#f2ede3;padding-top:22px;border-top:1px solid #4a4237}
+  h2:first-of-type{border-top:none;padding-top:0}
+  .sub{font-size:13.5px;color:#a89d8c;margin:0 0 16px;line-height:1.65;max-width:900px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+  .lbl{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.09em;text-transform:uppercase;margin-bottom:8px;display:inline-block;padding:3px 9px;border-radius:999px}
+  .lbl-bad{background:#4a2b28;color:#e8a49e}
+  .lbl-good{background:#25402c;color:#9fd6ae}
+
+  .app{background:var(--bg);color:var(--fg);border-radius:14px;position:relative;border:1px solid #564e42;overflow:hidden;
+       background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E");
+       background-blend-mode:multiply}
+  .panel{background:var(--card);border-radius:12px;
+       box-shadow:9px 11px 22px rgba(150,128,92,.38),inset -3px -3px 7px rgba(150,128,92,.16),inset 3px 3px 7px rgba(255,255,255,.65)}
+  .mono{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+  .mlabel{font-family:"IBM Plex Mono",monospace;letter-spacing:.09em;text-transform:uppercase;font-size:11px;color:var(--muted-fg)}
+
+  /* renglones de ticket */
+  .row{display:flex;align-items:center;gap:12px;border-radius:9px;background:var(--card);
+       box-shadow:6px 7px 14px rgba(150,128,92,.32)}
+  .row.hoy{padding:12px 16px}          /* 44 + 24 = 68px */
+  .row.nuevo{padding:6px 16px}          /* 44 + 12 = 56px */
+  .row .nom{flex:1;min-width:0}
+  .row .nom b{display:block;font-size:14px;font-weight:500;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .nom small{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted-fg)}
+  .stepper{display:flex;align-items:center;gap:6px}
+  .btn44{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:8px;background:transparent;font-size:15px;color:var(--muted-fg)}
+  .imp{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;font-size:14px;min-width:88px;text-align:right}
+  .muerto{background:repeating-linear-gradient(45deg,rgba(192,57,43,.10) 0 8px,transparent 8px 16px);border:1px dashed rgba(192,57,43,.5);border-radius:8px;
+          display:flex;align-items:center;justify-content:center;font-size:11px;color:#a33;font-family:"IBM Plex Mono",monospace}
+
+  .escala-fila{display:flex;align-items:baseline;gap:14px;padding:5px 0;border-bottom:1px solid var(--border)}
+  .escala-fila .px{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted-fg);width:52px;flex:none}
+  .escala-fila .uso{font-size:11px;color:var(--muted-fg);margin-left:auto;font-family:"IBM Plex Mono",monospace;flex:none}
+  .warn{color:#a33;font-family:"IBM Plex Mono",monospace;font-size:11px}
+
+  table.t{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+  table.t td,table.t th{border:1px solid #4a4237;padding:8px 11px;text-align:left;vertical-align:top}
+  table.t th{background:#26221d;font-weight:600;color:#f2ede3;font-size:12px}
+  table.t td{color:#d8cfbe}
+  .num{font-family:"IBM Plex Mono",monospace;color:#e0c79a}
+  .zoomnote{font-size:12.5px;color:#a89d8c;margin-top:10px;font-style:italic;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="banner">
+    <b>Segunda ronda de análisis de diseño (25-jul-2026).</b> La primera fue de superficie — identidad y consistencia (Sprint 17, ya construido).
+    Esta es de <b>comportamiento del producto bajo uso real</b>: qué pasa cuando el cajero tiene el ticket lleno, si la jerarquía
+    aguanta a escala, y si el sistema le confirma lo que hizo. Todo lo de abajo está <b>medido en la app corriendo</b>,
+    con productos reales cargados — no estimado.
+  </div>
+
+  <!-- ===== 1. DENSIDAD ===== -->
+  <h2>1 · El ticket muestra 3 artículos — y hay 165px de pantalla vacía justo abajo</h2>
+  <p class="sub">
+    Medido en <code>/cobro</code> con productos cargados: el área de lista mide <b>228px</b> y cada renglón <b>68px</b> → <b>caben 3</b>.
+    El panel tiene alto <b>fijo</b> (<code>min-h-[26rem]</code>, resuelve a 416px) y no crece con la ventana, así que sobran
+    <b>165px</b> debajo del ticket y <b>277px</b> debajo de la columna del total. Una canasta de abarrotes son 5–15 artículos:
+    <b>el cajero nunca ve su ticket completo</b> en la pantalla que usa todo el día.
+  </p>
+
+  <div class="grid2">
+    <div>
+      <span class="lbl lbl-bad">Hoy — 3 visibles, 68px por renglón</span>
+      <div class="app" style="padding:14px;height:430px;display:flex;flex-direction:column">
+        <div class="panel" style="padding:10px;display:flex;flex-direction:column;gap:7px;height:265px">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:0 6px 4px">
+            <span class="mlabel">Ticket</span><span class="mlabel">8 artículos</span>
+          </div>
+          <div class="row hoy"><div class="nom"><b>100% Avocado Oil</b><small>$200.00 c/u</small></div>
+            <div class="stepper"><span class="btn44">−</span><span class="mono" style="width:22px;text-align:center">1</span><span class="btn44">+</span></div><span class="imp">$200.00</span></div>
+          <div class="row hoy"><div class="nom"><b>Coca-Cola 600ml</b><small>$22.00 c/u</small></div>
+            <div class="stepper"><span class="btn44">−</span><span class="mono" style="width:22px;text-align:center">2</span><span class="btn44">+</span></div><span class="imp">$44.00</span></div>
+          <div class="row hoy" style="opacity:.45"><div class="nom"><b>Aceite de Oliva Extra Virgen</b><small>$189.00 c/u</small></div>
+            <div class="stepper"><span class="btn44">−</span><span class="mono" style="width:22px;text-align:center">1</span><span class="btn44">+</span></div><span class="imp">$189.00</span></div>
+          <div style="text-align:center;font-size:11px;color:#a33;font-family:'IBM Plex Mono',monospace">↓ otros 5 artículos, hay que hacer scroll</div>
+        </div>
+        <div class="muerto" style="flex:1;margin-top:12px">165px de pantalla sin usar</div>
+      </div>
+    </div>
+
+    <div>
+      <span class="lbl lbl-good">Propuesta — 6 visibles, 56px por renglón</span>
+      <div class="app" style="padding:14px;height:430px;display:flex;flex-direction:column">
+        <div class="panel" style="padding:10px;display:flex;flex-direction:column;gap:6px;flex:1">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:0 6px 2px">
+            <span class="mlabel">Ticket</span><span class="mlabel">8 artículos</span>
+          </div>
+          <div class="row nuevo"><div class="nom"><b>100% Avocado Oil</b><small>$200.00 c/u</small></div>
+            <div class="stepper"><span class="btn44">−</span><span class="mono" style="width:22px;text-align:center">1</span><span class="btn44">+</span></div><span class="imp">$200.00</span></div>
+          <div class="row nuevo"><div class="nom"><b>Coca-Cola 600ml</b><small>$22.00 c/u</small></div>
+            <div class="stepper"><span class="btn44">−</span><span class="mono" style="width:22px;text-align:center">2</span><span class="btn44">+</span></div><span class="imp">$44.00</span></div>
+          <div class="row nuevo"><div class="nom"><b>Aceite de Oliva Extra Virgen</b><small>$189.00 c/u</small></div>
+            <div class="stepper"><span class="btn44">−</span><span class="mono" style="width:22px;text-align:center">1</span><span class="btn44">+</span></div><span class="imp">$189.00</span></div>
+          <div class="row nuevo"><div class="nom"><b>Pan Bimbo grande</b><small>$58.50 c/u</small></div>
+            <div class="stepper"><span class="btn44">−</span><span class="mono" style="width:22px;text-align:center">1</span><span class="btn44">+</span></div><span class="imp">$58.50</span></div>
+          <div class="row nuevo"><div class="nom"><b>Leche Lala entera 1L</b><small>$29.00 c/u</small></div>
+            <div class="stepper"><span class="btn44">−</span><span class="mono" style="width:22px;text-align:center">3</span><span class="btn44">+</span></div><span class="imp">$87.00</span></div>
+          <div class="row nuevo"><div class="nom"><b>Huevo blanco kg</b><small>$44.00 / kg</small></div>
+            <div class="stepper"><span class="btn44">−</span><span class="mono" style="width:30px;text-align:center">1.5</span><span class="btn44">+</span></div><span class="imp">$66.00</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="zoomnote">
+    <b>56px no es un número al azar — es el piso real.</b> Los botones de cantidad miden 44×44px (mínimo táctil, no negociable),
+    y el renglón de hoy es exactamente 44 + 12 + 12 de padding = 68. Bajando el padding a 6px arriba y abajo se llega a
+    <b>56px sin tocar el tamaño del botón ni el del texto</b>. Eso ya da +18% de renglones; sumado a que el panel crezca
+    con la ventana, se pasa de 3 a 6 — el doble, sin quitarle nada a nadie.
+  </p>
+
+  <!-- ===== 2. ESCALA ===== -->
+  <h2>2 · La escala tipográfica está aglomerada abajo y hueca en medio</h2>
+  <p class="sub">
+    Tamaños realmente en uso hoy, recolectados de las pantallas reales: <code>10 · 11 · 12 · 12.8 · 14 · 16 · 24 · 30</code>.
+    Cinco de ellos viven entre 10 y 14 — una diferencia de 1px <b>no se percibe como jerarquía, se percibe como error</b> —
+    y no hay nada entre 16 y 24. El <code>12.8px</code> (0.8rem) está fuera de cualquier escala.
+  </p>
+
+  <div class="grid2">
+    <div>
+      <span class="lbl lbl-bad">Hoy — 8 tamaños, sin ratio</span>
+      <div class="app" style="padding:20px">
+        <div class="panel" style="padding:16px 18px">
+          <div class="escala-fila"><span class="px">10px</span><span style="font-size:10px">Insignia, contador</span><span class="uso warn">1px de diferencia</span></div>
+          <div class="escala-fila"><span class="px">11px</span><span style="font-size:11px">Etiqueta mono</span><span class="uso warn">1px</span></div>
+          <div class="escala-fila"><span class="px">12px</span><span style="font-size:12px">Precio unitario</span><span class="uso warn">0.8px</span></div>
+          <div class="escala-fila"><span class="px">12.8px</span><span style="font-size:12.8px">Fuera de escala</span><span class="uso warn">1.2px</span></div>
+          <div class="escala-fila"><span class="px">14px</span><span style="font-size:14px">Cuerpo</span><span class="uso">×261</span></div>
+          <div class="escala-fila"><span class="px">16px</span><span style="font-size:16px">Botón</span><span class="uso"></span></div>
+          <div class="escala-fila"><span class="px">24px</span><span style="font-size:24px;font-family:'Space Grotesk'">Título</span><span class="uso warn">← hueco de 8px</span></div>
+          <div class="escala-fila" style="border:none"><span class="px">30px</span><span style="font-size:30px;font-family:'Space Grotesk';font-weight:600">$300.00</span><span class="uso"></span></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl lbl-good">Propuesta — 7 pasos, cada uno perceptible</span>
+      <div class="app" style="padding:20px">
+        <div class="panel" style="padding:16px 18px">
+          <div class="escala-fila"><span class="px">11px</span><span style="font-size:11px;font-family:'IBM Plex Mono';text-transform:uppercase;letter-spacing:.09em">Etiqueta mono</span><span class="uso">solo mayúsc.</span></div>
+          <div class="escala-fila"><span class="px">12px</span><span style="font-size:12px">Nota, precio unitario</span><span class="uso">+1 óptico</span></div>
+          <div class="escala-fila"><span class="px">14px</span><span style="font-size:14px">Cuerpo</span><span class="uso">base</span></div>
+          <div class="escala-fila"><span class="px">16px</span><span style="font-size:16px">Énfasis, botón</span><span class="uso">×1.14</span></div>
+          <div class="escala-fila"><span class="px">20px</span><span style="font-size:20px;font-family:'Space Grotesk';font-weight:600">Dato de panel</span><span class="uso">×1.25 <b>nuevo</b></span></div>
+          <div class="escala-fila"><span class="px">24px</span><span style="font-size:24px;font-family:'Space Grotesk';font-weight:600">Título</span><span class="uso">×1.2</span></div>
+          <div class="escala-fila" style="border:none"><span class="px">32px</span><span style="font-size:32px;font-family:'Space Grotesk';font-weight:600">$300.00</span><span class="uso">×1.33</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="zoomnote">
+    Se van <code>10px</code> (se sube a 11), <code>12.8px</code> (a 12) y <code>30px</code> (a 32). Entra <b>20px</b>, que hoy no existe
+    y es justo el escalón que falta para los datos de panel — hoy tienen que elegir entre verse como cuerpo (14) o como título (24).
+    <b>11 y 12 conviven a propósito:</b> la etiqueta mono va siempre en mayúsculas, que ópticamente pesan más, así que a 11px
+    se lee del mismo tamaño que el texto normal a 12.
+  </p>
+
+  <!-- ===== 3. PESOS ===== -->
+  <h2>3 · La jerarquía casi no usa el peso tipográfico</h2>
+  <p class="sub">
+    Conteo real en pantalla: <span class="num">400 ×252</span> · <span class="num">500 ×118</span> · <span class="num">600 ×4</span>.
+    El semibold prácticamente no existe. <code>Sistema_de_Diseno.md §6</code> pide "jerarquía tipográfica fuerte y variada
+    (tamaños/pesos deliberados)" — hoy el trabajo lo cargan el color y el cambio mono/sans, casi nada el peso.
+  </p>
+  <table class="t">
+    <tr><th style="width:14%">Peso</th><th style="width:43%">Su trabajo (propuesta)</th><th>Ejemplos</th></tr>
+    <tr><td class="num">400</td><td>Texto corrido y datos secundarios</td><td>Descripciones, notas, precio unitario</td></tr>
+    <tr><td class="num">500</td><td>Etiquetas y elementos accionables</td><td>Nombre de producto en el ticket, encabezados de tabla, botones</td></tr>
+    <tr><td class="num">600</td><td><b>Lo que se lee de reojo</b> — hoy desperdiciado</td><td>Títulos de pantalla y panel, y <b>toda cifra de dinero ≥20px</b> (el total, el efectivo esperado, la diferencia del corte)</td></tr>
+  </table>
+
+  <!-- ===== 4. FEEDBACK ===== -->
+  <h2>4 · Nada confirma que el producto entró al ticket</h2>
+  <p class="sub">
+    Revisado en el código: al agregar un producto no hay sonido, ni resalte del renglón nuevo, ni animación. El único
+    feedback es que la fila aparece y el total cambia. <b>El matiz que importa:</b> el beep del escáner confirma que
+    <i>leyó el código de barras</i>, no que <i>el POS encontró el producto</i>. Un código desconocido también hace beep —
+    y en pantalla solo sale una línea de texto rojo chico bajo el campo, que se pierde si el cajero está mirando el producto
+    y no el monitor. Eleventa, el sistema que el papá ya conoce, sí distingue esos dos casos con sonido.
+  </p>
+
+  <div class="grid2">
+    <div>
+      <span class="lbl lbl-bad">Hoy — los dos casos se ven casi igual</span>
+      <div class="app" style="padding:16px">
+        <div class="panel" style="padding:12px">
+          <div style="border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--muted-fg);margin-bottom:8px"><i class="ti ti-scan"></i> &nbsp;7501086801046</div>
+          <div class="row hoy" style="margin-bottom:8px"><div class="nom"><b>Agua de litro Epura</b><small>$14.00 c/u</small></div>
+            <div class="stepper"><span class="btn44">−</span><span class="mono" style="width:22px;text-align:center">1</span><span class="btn44">+</span></div><span class="imp">$14.00</span></div>
+          <div style="font-size:11px;color:var(--destructive)"><i class="ti ti-alert-circle"></i> No se encontró "7501073830000" en el catálogo.</div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl lbl-good">Propuesta — el éxito y el fallo se distinguen sin mirar</span>
+      <div class="app" style="padding:16px">
+        <div class="panel" style="padding:12px">
+          <div style="border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--muted-fg);margin-bottom:8px"><i class="ti ti-scan"></i> &nbsp;7501086801046</div>
+          <div class="row hoy" style="margin-bottom:8px;background:#eef5ee;box-shadow:6px 7px 14px rgba(150,128,92,.32),inset 0 0 0 2px rgba(35,122,60,.45)">
+            <div class="nom"><b>Agua de litro Epura</b><small>$14.00 c/u</small></div>
+            <div class="stepper"><span class="btn44">−</span><span class="mono" style="width:22px;text-align:center">1</span><span class="btn44">+</span></div><span class="imp">$14.00</span></div>
+          <div style="background:#f7e2df;border:1px solid #e0b3ae;border-radius:8px;padding:9px 11px;display:flex;align-items:center;gap:8px">
+            <i class="ti ti-volume" style="color:var(--destructive);font-size:17px"></i>
+            <span style="font-size:13px;color:#8e2f2a"><b>Código no encontrado.</b> <span class="mono" style="font-size:12px">7501073830000</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="zoomnote">
+    Dos cosas, ninguna decorativa: <b>(1)</b> el renglón recién agregado se resalta ~600ms (borde verde) para que el ojo lo
+    encuentre al volver a la pantalla; <b>(2)</b> el código no encontrado <b>suena</b> y sube de texto suelto a bloque visible.
+    El sonido solo para el fallo — no para cada escaneo exitoso, que sería insoportable a 200 ventas diarias.
+    Debe poder apagarse desde Configuración.
+  </p>
+
+  <!-- ===== 5. RADIO ===== -->
+  <h2>5 · Un radio fuera del sistema, usado 150 veces</h2>
+  <p class="sub">
+    <code>4px</code> aparece <b>150 veces</b> en una sola pantalla. El token más chico del sistema es
+    <code>--radius-sm</code> = <b>6px</b> (<code>calc(0.625rem * 0.6)</code>). Ese 4px es el <code>rounded</code> por default
+    de Tailwind colándose en vez del token — el mismo tipo de fuga que el <code>--popover</code> blanco que se corrigió en Sprint 16.
+    No se ve mal; el problema es que el sistema de tokens deja de ser la fuente de verdad y nadie se entera.
+  </p>
+
+  <!-- ===== LO QUE SÍ ESTÁ BIEN ===== -->
+  <h2>Lo que ya está bien hecho (verificado, no asumido)</h2>
+  <table class="t">
+    <tr><th style="width:30%">Qué</th><th>Verificación</th></tr>
+    <tr><td>Alineación del dinero</td><td>Los importes van alineados a la derecha, en mono y con <code>font-variant-numeric: tabular-nums</code>. Es exactamente lo correcto para columnas de dinero.</td></tr>
+    <tr><td>Columnas de controles</td><td>Sospeché que el chip "Auto" desalineaba los steppers entre renglones. <b>Medí y no:</b> están en la misma columna (x=712 / 792 / 940 en todas las filas). El chip es un elemento extra a la izquierda, no un corrimiento.</td></tr>
+    <tr><td>Objetivo táctil</td><td>Los cuatro botones del renglón miden <b>44×44px</b> exactos. Se respeta el mínimo, y por eso 56px es el piso del renglón.</td></tr>
+    <tr><td>Nombre de producto</td><td>Ya usa <code>truncate</code> — nombres largos se recortan con elipsis, no rompen el renglón.</td></tr>
+    <tr><td>Jerarquía del total</td><td><code>$300.00</code> a 30px es el texto más grande de toda la pantalla. En un POS eso es exactamente lo que debe ser.</td></tr>
+  </table>
+
+  <div class="banner" style="margin-top:30px">
+    <b>Lo que NO propongo:</b> ni tocar el claymorphism (quedó bien), ni el grano (quedó bien), ni rediseñar el flujo de cobro.
+    Esto es afinar el instrumento: que quepa lo que el cajero necesita ver, que la jerarquía se sostenga a escala,
+    y que el sistema conteste cuando le hablas.
+  </div>
+
+</div>
+</body>
+</html>

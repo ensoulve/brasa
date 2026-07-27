@@ -1,6 +1,6 @@
 # Mapa de teclas y accesibilidad — decisiones
 
-*Ficha de decisiones. Fecha: 8 de julio de 2026.* 📝 **BORRADOR — pendiente OK final de Jesús.**
+*Ficha de decisiones. Fecha: 8 de julio de 2026.* 📝 **BORRADOR — pendiente OK final de Abraham.**
 **Para qué:** la fuente única de las decisiones de teclado/accesibilidad, para que Code y cualquier sesión futura no las contradigan ni las reinventen. El **código** que las implementa vive en `src/lib/cobro/atajos.ts` y en los componentes; esta ficha es el *por qué*.
 
 ---
@@ -9,9 +9,9 @@
 
 > **Operador primero: el sistema funciona 100% con escáner + botones grandes + clic. Los atajos son un acelerador OPCIONAL, nunca obligatorio.**
 >
-> **Y a la vez, requisito de calidad (decisión de Jesús, 8-jul): el sistema debe ser 100% operable SIN mouse — completo por teclado.** Los dos caminos —teclado y mouse/táctil— tienen que estar **completos de punta a punta**; ninguno es obligatorio para el usuario, pero ambos deben funcionar. **Es criterio de aceptación**, verificado pantalla por pantalla: completar una venta, un ajuste de inventario, un abono… **sin tocar el mouse**.
+> **Y a la vez, requisito de calidad (decisión de Abraham, 8-jul): el sistema debe ser 100% operable SIN mouse — completo por teclado.** Los dos caminos —teclado y mouse/táctil— tienen que estar **completos de punta a punta**; ninguno es obligatorio para el usuario, pero ambos deben funcionar. **Es criterio de aceptación**, verificado pantalla por pantalla: completar una venta, un ajuste de inventario, un abono… **sin tocar el mouse**.
 
-Viene de la realidad de la tienda (retro de la hermana de Jesús, 8-jul): las cajeras son de poca tecnología y apenas le entienden a Eleventa. Nadie debe tener que memorizar nada para cobrar. Ventaja buscada: **ser más fácil que Eleventa**, no igual de denso. Pero eso no baja el estándar: aunque usen el mouse, todo debe poderse hacer también solo con teclado.
+Viene de la realidad de la tienda (retro de la hermana de Abraham, 8-jul): las cajeras son de poca tecnología y apenas le entienden a Eleventa. Nadie debe tener que memorizar nada para cobrar. Ventaja buscada: **ser más fácil que Eleventa**, no igual de denso. Pero eso no baja el estándar: aunque usen el mouse, todo debe poderse hacer también solo con teclado.
 
 ---
 
@@ -62,7 +62,7 @@ Sin ninguna F-key.
 
 ## Funciones futuras — también con botones, no F-keys
 
-Cuando se construyan, van con **botón/toggle**, no con la tecla de Eleventa: **Mayoreo** (Sprint 9 — ⚠️ su plan mencionaba "F11 para forzar"; cambiar a botón), **Verificador** (S13), **Entradas/Salidas de efectivo** (S12), **Pendientes** (S11). Automatismos que no necesitan tecla (p. ej. mayoreo por cantidad-umbral) son ideales.
+Van con **botón/toggle**, no con la tecla de Eleventa: **Mayoreo** (Sprint 9, ✅ construido — su plan mencionaba "F11 para forzar"; se cambió a botón), **Pendientes** (Sprint 12, ✅ construido), **Entradas/Salidas de efectivo** (Sprint 13, ✅ construido), **Verificador de precios** (Sprint 14, en plan — [detalle](../06-entrega/Sprint_14_Producto_Comun_Verificador_Precios.md)). *(Corrección 20-jul-2026: los números de sprint de esta lista habían quedado desfasados del backlog real.)* Automatismos que no necesitan tecla (p. ej. mayoreo por cantidad-umbral) son ideales.
 
 ---
 

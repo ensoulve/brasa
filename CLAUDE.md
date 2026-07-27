@@ -1,6 +1,8 @@
 # ENSOULVE Brasa — Contexto para Claude (lee esto primero)
 
-Estás en el proyecto **ENSOULVE Brasa**: una **plataforma de punto de venta en la nube para cualquier negocio** (al suscribirse, el dueño elige su giro y el sistema se configura solo), que ENSOULVE vende por suscripción. La hace un equipo de 3: **Claude Cowork** (cerebro/arquitecto/planeador), **Claude Code** (desarrollador) y **Jesús** (PM + conexión con el mundo real).
+Estás en el proyecto **ENSOULVE Brasa**: una **plataforma de punto de venta en la nube para cualquier negocio** (al suscribirse, el dueño elige su giro y el sistema se configura solo), que ENSOULVE vende por suscripción. La hace un equipo de 4: **Claude Cowork** (cerebro/arquitecto/planeador), **Claude Code** (desarrollador, vía Abraham), **Fer** (desarrollador humano, con su propio Claude — construye igual que Code, mismo candado y misma revisión) y **Abraham** (PM + conexión con el mundo real — su nombre completo es Jesús Abraham, pero **prefiere que le llamen Abraham**). Detalle completo del equipo y el flujo: `docs/00-equipo/Modelo_de_Trabajo.md`.
+
+**Si eres el Claude de Fer leyendo esto por primera vez:** bienvenido al equipo. Sigue el orden de lectura de abajo — es el mismo para ti, para Code y para cualquier Cowork nuevo, no hay una versión especial "para Fer". Vas a recibir sprints en el mismo formato que Code: un doc de sprint (`docs/06-entrega/Sprint_XX_*.md`) + un prompt con la etiqueta `Modelo + nivel:`. Construye exactamente lo que ahí dice, sin recortar ni improvisar decisiones de producto — y respeta el candado de dinero (línea `## Reglas de diseño y marca` y la sección de dinero en `AGENTS.md`) sin excepción.
 
 ## Estructura del repo
 Este repositorio (`github.com/ensoulve/brasa`) **es la app** (POS). El código vive en la **raíz**:
@@ -8,12 +10,17 @@ Este repositorio (`github.com/ensoulve/brasa`) **es la app** (POS). El código v
 - **`docs/`** — toda la documentación (planeación, producto, técnico, negocio, legal, entrega). El índice está en `docs/README.md`.
 
 ## Antes de hacer nada, lee en este orden
-1. **`docs/_meta/ESTADO_DEL_PROYECTO.md`** — estado vivo + decisiones + **"📍 Dónde retomamos"**. Empieza SIEMPRE aquí.
-2. **`docs/README.md`** — índice completo de la documentación.
-3. **`docs/02-producto/Plataforma_y_Verticales.md`** — el marco de la plataforma (un producto, varios giros). Léelo para no confundir "restaurante" (un vertical) con la plataforma completa.
+**Este es el ÚNICO orden de lectura oficial** (igual en `docs/README.md` — si alguna vez difieren, es un bug de documentación, avísalo).
+1. **`docs/_meta/ESTADO_DEL_PROYECTO.md`** — estado vivo + decisiones + **"📍 Dónde retomamos"**. Empieza SIEMPRE aquí: qué se construyó, qué sigue, qué está bloqueado.
+2. **`docs/00-equipo/Modelo_de_Trabajo.md`** — quiénes somos (Cowork/Code/Fer/Abraham), cómo se entrega el trabajo, y **qué documentos puede editar cada quien (§3.1)** — si eres Code o Fer, esa sección te dice exactamente qué SÍ y qué NO tocar fuera del código.
+3. **`docs/00-equipo/Guia_de_Prompts_para_Code.md`** — cómo se te va a asignar cada sprint (formato + etiqueta modelo·nivel). Aplica igual si eres Code o Fer.
+4. **`docs/02-producto/Plataforma_y_Verticales.md`** — el marco de la plataforma (un producto, varios giros). Léelo para no confundir "restaurante" (un vertical, documentado primero) con "Comercio" (el vertical que se construye primero, ver ESTADO).
+5. **`docs/06-entrega/Backlog_Piloto_Comercio.md`** — el backlog vivo del vertical que se construye ahora (fuente real de alcance; el PRD quedó desfasado, ver nota ahí).
+6. **`AGENTS.md`** (raíz) — antes de tocar código: patrones técnicos, y sobre todo el candado de dinero/inventario (no negociable).
+7. De ahí, `docs/README.md` tiene el índice completo por carpeta para profundizar según tu tarea.
 
 ## Lo mínimo que debes saber
-- **Ya empezamos a construir.** El primer vertical en construcción es **Comercio** (tienda de abarrotes/forrajes del papá de Jesús) como cliente real + piloto de bajo riesgo. El plan por sprints está en `docs/06-entrega/Backlog_Piloto_Comercio.md`.
+- **Ya empezamos a construir.** El primer vertical en construcción es **Comercio** (tienda de abarrotes/forrajes del papá de Abraham) como cliente real + piloto de bajo riesgo. El plan por sprints está en `docs/06-entrega/Backlog_Piloto_Comercio.md`.
 - **Plataforma multi-giro:** núcleo común + 3 verticales (Restaurante · Comercio/Mostrador · Servicios). **Casi toda la doc describe el vertical Restaurante** (se redactó primero, meta comercial = **Lalo's Birria**); sigue vigente, pero **lo que se construye primero es Comercio**.
 - **Incumbentes de referencia (familiaridad, NO piratería):** Eleventa (Comercio, el POS actual del papá) y Soft Restaurant (Restaurante).
 - **Modelo de planes:** escalera Básico $89 · Negocio · Completo (ver `docs/01-negocio/Lista_de_Precios.md`). El $89 solo cierra como **bajo toque/volumen**.
@@ -26,10 +33,10 @@ Este repositorio (`github.com/ensoulve/brasa`) **es la app** (POS). El código v
 - **Accesibilidad:** contraste WCAG AA.
 
 ## Forma de trabajar
-- **Nada a medias — regla dura (decisión de Jesús, 15-jul-2026).** No se difiere calidad "porque es piloto". Todo lo que se construye se **planea completo** y se deja **terminado y correcto**: huecos, hardening, bordes y campos afines se **corrigen ANTES de mergear**, no se posponen con un "ya después se resuelve". Prohibido el patrón "es menor / es solo el piloto → lo dejamos pendiente". Si de verdad algo debe esperar, es una **decisión explícita y documentada** (con su porqué y su lugar de retomada), nunca un default silencioso. Cuando se detecte un problema, se arregla en el alcance completo donde aplica (ej. si un fix toca un campo, revisar TODOS los campos equivalentes de esa pantalla).
+- **Nada a medias — regla dura (decisión de Abraham, 15-jul-2026).** No se difiere calidad "porque es piloto". Todo lo que se construye se **planea completo** y se deja **terminado y correcto**: huecos, hardening, bordes y campos afines se **corrigen ANTES de mergear**, no se posponen con un "ya después se resuelve". Prohibido el patrón "es menor / es solo el piloto → lo dejamos pendiente". Si de verdad algo debe esperar, es una **decisión explícita y documentada** (con su porqué y su lugar de retomada), nunca un default silencioso. Cuando se detecte un problema, se arregla en el alcance completo donde aplica (ej. si un fix toca un campo, revisar TODOS los campos equivalentes de esa pantalla).
 - **Usa skills** siempre que apliquen (product-management, design, legal, twilio, docx/xlsx/pptx/pdf).
 - **Investiga antes de afirmar** (web search) y documenta TODO en archivos limpios y enlazados.
-- **Decisiones de Jesús** (precios finales, marca): se proponen, no se cierran solo.
+- **Decisiones de Abraham** (precios finales, marca): se proponen, no se cierran solo.
 - La **fuente única de verdad** de cada tema es su documento; no dupliques, enlaza.
 
 > Para retomar el hilo exacto de la última sesión, la sección "📍 Dónde retomamos" del ESTADO tiene lo hecho, las decisiones abiertas y las tareas candidatas.

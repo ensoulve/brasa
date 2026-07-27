@@ -2,7 +2,7 @@
 
 Plataforma de **punto de venta en la nube** multi-giro. Este repositorio **es la
 app** (el POS). El primer vertical en construcción es **Comercio** (piloto: la
-tienda de abarrotes del papá de Jesús).
+tienda de abarrotes del papá de Abraham).
 
 > Documentación completa en **[`docs/`](docs/)** — empieza por
 > [`docs/_meta/ESTADO_DEL_PROYECTO.md`](docs/_meta/ESTADO_DEL_PROYECTO.md).

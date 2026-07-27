@@ -3,7 +3,7 @@
 *Cierra la brecha I3. Fecha: 25 de junio de 2026.*
 **Para qué:** que lo que **toca dinero** se construya y se pruebe sin ambigüedad. Formato **Dado / Cuando / Entonces**. Estos son los casos que **deben pasar** antes de mergear o salir a producción.
 
-> Regla de oro: ninguna función de esta lista llega a producción sin sus criterios verdes + revisión de Jesús.
+> Regla de oro: ninguna función de esta lista llega a producción sin sus criterios verdes + revisión de Abraham.
 
 ---
 
@@ -127,7 +127,7 @@
 ## Cómo se usan estos criterios
 - **Claude Code:** los toma como definición de "terminado" de cada función (parte del DoD en [../06-entrega/Backlog_y_Sprints.md](../06-entrega/Backlog_y_Sprints.md)).
 - **QA:** se convierten en pruebas (manuales y automatizadas).
-- **Jesús:** los revisa en lo crítico (cobro, corte, offline) antes de producción.
+- **Abraham:** los revisa en lo crítico (cobro, corte, offline) antes de producción.
 
 ---
 

@@ -1,7 +1,9 @@
 # PRD — Vertical Comercio (MVP del piloto) 🛒
 
-*Especificación del primer vertical que se construye. Fecha: 28 de junio de 2026.*
-**Para qué:** define el **alcance del MVP de mostrador** para el **piloto en la tienda del papá de Jesús** (abarrotes/forrajes, hoy en Eleventa). Es el primer producto que ENSOULVE Brasa construye, sobre el **núcleo común** + el vertical **Comercio**.
+*Especificación del primer vertical que se construye. Fecha: 28 de junio de 2026 · nota de vigencia añadida 20-jul-2026.*
+**Para qué:** define el **alcance del MVP de mostrador** para el **piloto en la tienda del papá de Abraham** (abarrotes/forrajes, hoy en Eleventa). Es el primer producto que ENSOULVE Brasa construye, sobre el **núcleo común** + el vertical **Comercio**.
+
+> ⚠️ **Vigencia (20-jul-2026): este documento describe el alcance del v1/v1.1 tal como se pensó el 28-jun-2026 y ya quedó atrás.** Desde entonces se construyeron y mergearon 5 sprints más allá de este alcance (mayoreo automático, devoluciones/notas de crédito, agente de impresión con auto-actualización, ventas en espera, movimientos de caja) — ver el detalle real en [../06-entrega/Backlog_Piloto_Comercio.md](../06-entrega/Backlog_Piloto_Comercio.md) y en [../_meta/ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md). **El backlog es la fuente de alcance vigente; este PRD queda como el razonamiento original (problema, objetivos, historias) — sigue siendo válido como marco, pero su §3/§8 (no-objetivos y fases) ya NO reflejan qué está construido.**
 
 > **Contexto de decisión (28-jun-2026):** el orden de construcción se invirtió — **Comercio primero**, con el papá como **cliente real + piloto de bajo riesgo**; Restaurante/Lalo's pasa a segundo (sigue siendo la meta comercial). Ver [../_meta/ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md) y [Plataforma_y_Verticales.md](Plataforma_y_Verticales.md) §8.
 >
@@ -58,7 +60,7 @@ La tienda del papá opera hoy en **Eleventa**: software de **escritorio para Win
 - Como **dueño**, quiero que **mi información esté respaldada** para no perder el negocio si se daña la PC.
 - Como **dueño**, quiero **saber qué se está acabando** (stock bajo) para resurtir a tiempo.
 
-**Administrador / alta (Jesús al instalar)**
+**Administrador / alta (Abraham al instalar)**
 - Como quien instala, quiero **un catálogo precargado** para que la tienda venda desde el día 1.
 - Como quien instala, quiero **dar de alta un producto nuevo escaneando su código** para sumar lo que no venga precargado.
 
@@ -146,31 +148,31 @@ La tienda del papá opera hoy en **Eleventa**: software de **escritorio para Win
 - **Primeros referidos de tenderos** (la mina de oro del vertical Comercio).
 - **Lista de aprendizajes** convertida en mejoras de producto antes del lanzamiento comercial.
 
-*Medición: telemetría de producto (ver [../03-tecnico/Telemetria_y_DevOps.md](../03-tecnico/Telemetria_y_DevOps.md)) + observación en sitio de Jesús.*
+*Medición: telemetría de producto (ver [../03-tecnico/Telemetria_y_DevOps.md](../03-tecnico/Telemetria_y_DevOps.md)) + observación en sitio de Abraham.*
 
 ---
 
 ## 7. Preguntas abiertas
 
-**Respuestas del levantamiento (28-jun-2026, vía Jesús → su papá):**
+**Respuestas del levantamiento (28-jun-2026, vía Abraham → su papá):**
 - ✅ **IVA:** los precios de la tienda **ya incluyen IVA**. → El cobro y el ticket trabajan en modo **IVA incluido** (configurable por tenant para otros giros).
 - ✅ **Catálogo:** maneja **1000+ productos** (registrados con el tiempo, no todos en uso). **Ya tiene un archivo exportado** de Eleventa, pero **no sabe el formato** → nosotros lo ayudamos a importar (detectar formato, mapear columnas, marcar inactivos los que no use). Cargamos **su catálogo real**, no uno genérico. *(1000+ productos caben de sobra en Supabase Free.)*
 - ✅ **Impresora de tickets:** **sí tiene, conectada por cable** → falta confirmar si es **USB o red (Ethernet)** (pedir foto de la etiqueta). No bloquea Sprints 1–3.
 - ✅ **CFDI / factura:** **se la piden muy rara vez** y cuando pasa la hace **directo en el portal del SAT**; **no quiere pagar timbres**. → **CFDI queda FUERA del piloto** (ni v1 ni fast-follow para esta tienda). La capacidad sigue en la plataforma para otros clientes que sí la quieran.
 - ✅ **Internet:** **estable**. → El modo offline se construye igual (es barato y diferenciador), pero la criticidad inmediata es menor.
 
-**Respuestas del 30-jun-2026 (vía Jesús):**
+**Respuestas del 30-jun-2026 (vía Abraham):**
 - ✅ **Precio/trato del piloto:** **gratis mientras dure el periodo de pruebas** con la tienda del papá. El precio (fundador vs. estándar Comercio) se retoma cuando el piloto pase a operación real / cliente de paga.
-- 🟡 **Impresora:** Jesús **cree que es USB**, sin confirmar al 100% (sigue faltando la foto de la etiqueta). Como no se descarta que sea de red, el Sprint 6 **debe soportar ambos casos** — el diseño del puente de impresión ya lo contempla (habla ESC-POS por USB o por IP según la impresora), no es trabajo adicional. Ver [Hardware_Perifericos_e_Impresion.md](../03-tecnico/Hardware_Perifericos_e_Impresion.md) §3.
+- 🟡 **Impresora:** Abraham **cree que es USB**, sin confirmar al 100% (sigue faltando la foto de la etiqueta). Como no se descarta que sea de red, el Sprint 6 **debe soportar ambos casos** — el diseño del puente de impresión ya lo contempla (habla ESC-POS por USB o por IP según la impresora), no es trabajo adicional. Ver [Hardware_Perifericos_e_Impresion.md](../03-tecnico/Hardware_Perifericos_e_Impresion.md) §3.
 
 **Sigue pendiente:**
 
 | Pregunta | Quién responde | ¿Bloquea? |
 |---|---|---|
-| Confirmar al 100% si la impresora es **USB o red** (foto de la etiqueta) | Jesús | No (Sprint 6 ya diseña para ambos) |
-| Modelo/protocolo de la **báscula** (para el fast-follow de peso) | Jesús + Ingeniería | No (es P1) |
-| **Proveedor de recargas/servicios** para v2 (cuál, condiciones) | Jesús (comercial) | No |
-| Conseguir el **archivo de productos** del papá (para importarlo) | Jesús — *cuando esté a bordo* | **Ya NO bloquea**: el piloto arranca con la semilla de Open Food Facts (5.1); el import del papá es posterior |
+| Confirmar al 100% si la impresora es **USB o red** (foto de la etiqueta) | Abraham | No (Sprint 6 ya diseña para ambos) |
+| Modelo/protocolo de la **báscula** (para el fast-follow de peso) | Abraham + Ingeniería | No (es P1) |
+| **Proveedor de recargas/servicios** para v2 (cuál, condiciones) | Abraham (comercial) | No |
+| Conseguir el **archivo de productos** del papá (para importarlo) | Abraham — *cuando esté a bordo* | **Ya NO bloquea**: el piloto arranca con la semilla de Open Food Facts (5.1); el import del papá es posterior |
 
 ---
 

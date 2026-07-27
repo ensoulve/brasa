@@ -25,10 +25,10 @@
 <div class="wrap">
 
   <div class="banner">
-    <b>Objetivo visual congelado del Sprint 11 (rediseño).</b> Este archivo es la referencia exacta que el rediseño debe reproducir: <b>claymorphism</b> en superficies de deleite (onboarding), <b>plano</b> en operación (cobro), con la paleta <b>brasa</b>. Aprobado por Jesús el 7-jul-2026. La receta (colores, sombras, radios) está en <b>Rediseno_Claymorphism_Spec.md</b>; la regla de alcance en <b>Anti_Look_IA.md §1.1</b>. Abre este HTML en el navegador para ver el objetivo tal cual.
+    <b>Objetivo visual congelado (Sprint 15).</b> Este archivo es la referencia exacta que el rediseño debe reproducir: <b>claymorphism completo</b> en superficies de deleite (onboarding, incluido el botón), <b>plano</b> en operación (cobro, incluido su botón), con la paleta <b>brasa</b>. Aprobado por Abraham el 7-jul-2026. <b>20-jul-2026:</b> se probó suavizar el botón "Comenzar" (quitarle el brillo interior) para que se pareciera más al de cobro — <b>se revirtió el 22-jul-2026</b>: el botón vuelve a llevar la plastilina completa, igual que el resto del onboarding. La separación entre los dos mundos es completa y sin medias tintas: si es deleite, todo lleva clay (tiles, insignia y botón); si es operación, nada lo lleva. La receta exacta está en <b>Rediseno_Claymorphism_Spec.md</b>; la regla de alcance en <b>Anti_Look_IA.md §1.1</b>. Abre este HTML en el navegador para ver el objetivo tal cual.
   </div>
 
-  <!-- ===================== MODO CLARO (el que aprobó Jesús) ===================== -->
+  <!-- ===================== MODO CLARO (el que aprobó Abraham) ===================== -->
   <h2>Modo claro — la versión aprobada</h2>
   <div class="board" style="background:#efe8da;">
     <div class="grid">
@@ -124,6 +124,110 @@
       </div>
 
     </div>
+  </div>
+
+  <!-- ===================== ESTADO VACÍO — el destino real del acento en Sprint 15 ===================== -->
+  <h2>Estado vacío (Sprint 15, Parte B) — lo que de verdad cambia, antes / después</h2>
+  <div class="banner">
+    Esta es la comparación real: el <b>"Elige tu giro"</b> de arriba es una referencia para el futuro (esa pantalla no existe todavía). Lo que Sprint 15 sí construye es este acento en los <b>estados vacíos reales</b> del producto (catálogo, clientes, proveedores, ventas, pendientes…), hoy duplicados 8 veces con el círculo plano de la izquierda.
+  </div>
+  <div class="board" style="background:#efe8da;">
+    <div class="grid">
+
+      <!-- Antes: círculo plano actual -->
+      <div>
+        <span class="chip" style="background:#e2d9c8; color:#6b6254;"><i class="ti ti-photo" aria-hidden="true"></i>Antes (hoy, en las 8 pantallas)</span>
+        <div style="background:#f8f3e9; border:1px solid #e2d9c8; border-radius:12px; padding:32px 16px; text-align:center;">
+          <div style="width:48px; height:48px; border-radius:50%; border:1px solid #e2d9c8; margin:0 auto 12px; display:flex; align-items:center; justify-content:center; color:#6b6254; font-size:20px;"><i class="ti ti-package" aria-hidden="true"></i></div>
+          <div style="font-size:13px; color:#6b6254;">El catálogo está vacío.</div>
+        </div>
+      </div>
+
+      <!-- Después: círculo con acento clay -->
+      <div>
+        <span class="chip" style="background:#efe3ce; color:#7a4a12;"><i class="ti ti-sparkles" aria-hidden="true"></i>Después (con el acento de Sprint 15)</span>
+        <div style="background:#f8f3e9; border:1px solid #e2d9c8; border-radius:12px; padding:32px 16px; text-align:center;">
+          <div style="width:48px; height:48px; border-radius:50%; margin:0 auto 12px; display:flex; align-items:center; justify-content:center; background:#94591a; color:#ffffff; font-size:20px; box-shadow:5px 6px 14px rgba(120,80,20,0.4), inset -3px -3px 7px rgba(0,0,0,0.18), inset 3px 3px 7px rgba(255,255,255,0.35);"><i class="ti ti-package" aria-hidden="true"></i></div>
+          <div style="font-size:13px; color:#6b6254;">El catálogo está vacío.</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+  <div class="board" style="background:#141210; margin-top:16px;">
+    <div class="grid">
+
+      <div>
+        <span class="chip" style="background:#2b2520; color:#a89d8c;"><i class="ti ti-photo" aria-hidden="true"></i>Antes (oscuro)</span>
+        <div style="background:#1c1916; border:1px solid #2b2520; border-radius:12px; padding:32px 16px; text-align:center;">
+          <div style="width:48px; height:48px; border-radius:50%; border:1px solid #2b2520; margin:0 auto 12px; display:flex; align-items:center; justify-content:center; color:#a89d8c; font-size:20px;"><i class="ti ti-package" aria-hidden="true"></i></div>
+          <div style="font-size:13px; color:#a89d8c;">El catálogo está vacío.</div>
+        </div>
+      </div>
+
+      <div>
+        <span class="chip" style="background:#2b2520; color:#d89a4b;"><i class="ti ti-sparkles" aria-hidden="true"></i>Después (oscuro)</span>
+        <div style="background:#1c1916; border:1px solid #2b2520; border-radius:12px; padding:32px 16px; text-align:center;">
+          <div style="width:48px; height:48px; border-radius:50%; margin:0 auto 12px; display:flex; align-items:center; justify-content:center; background:#d89a4b; color:#141210; font-size:20px; box-shadow:5px 6px 14px rgba(0,0,0,0.5), inset -3px -3px 7px rgba(0,0,0,0.35), inset 3px 3px 7px rgba(255,255,255,0.14);"><i class="ti ti-package" aria-hidden="true"></i></div>
+          <div style="font-size:13px; color:#f2ede3;">El catálogo está vacío.</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ===================== OPERACIÓN — Parte A: qué NO cambia dramáticamente ===================== -->
+  <h2>Pantallas operativas (Sprint 15, Parte A) — la idea es que casi no notes el cambio</h2>
+  <div class="banner">
+    Parte A <b>no es un rediseño</b>: cobro, turno, catálogo, panel, etc. van a seguir viéndose como el tablero "Cobro · plano" de arriba (así ya deben verse hoy). Es una auditoría de consistencia — radios, hairlines, jerarquía, estados de presión — no un cambio de look.
+  </div>
+
+  <!-- ===================== POR QUÉ NO EN TODA LA PANTALLA — la prueba con un carrito real ===================== -->
+  <h2>¿Por qué no cobro también con clay? — el mismo carrito, con más renglones (hora pico)</h2>
+  <div class="banner">
+    No es una regla arbitraria — es lo que encontró la investigación de julio (fuentes al pie de <b>Anti_Look_IA.md §1.1</b>): Creative Navy (16 factores de UX de POS) y Smashing Magazine coinciden en que la plastilina <b>estorba en pantallas densas y rápidas</b>, y en un mostrador real hay <b>reflejo/sol</b> que apaga justo el brillo interior que le da su textura. Compara los dos abajo con 5 renglones (una venta real, no las 3 de arriba) y fíjate qué tan rápido encuentras el total.
+  </div>
+  <div class="board" style="background:#efe8da;">
+    <div class="grid">
+
+      <!-- Cobro con clay completo (la prueba) -->
+      <div>
+        <span class="chip" style="background:#f0d9b8; color:#8a4a12;"><i class="ti ti-alert-triangle" aria-hidden="true"></i>Si cobro también llevara clay</span>
+        <div style="background:#efe8da; border-radius:18px; padding:15px;">
+          <div style="background:#f8f3e9; border-radius:14px; padding:14px; box-shadow:5px 6px 14px rgba(150,128,92,0.25);">
+            <div class="row" style="margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid #e2d9c8;"><span style="font-size:13px; color:#6b6254;">Mi tienda</span><span style="width:28px; height:28px; border-radius:8px; background:#efe3ce; color:#6b6254; display:flex; align-items:center; justify-content:center;"><i class="ti ti-user" aria-hidden="true"></i></span></div>
+            <div class="tile" style="background:#f3ecdb; box-shadow:3px 4px 9px rgba(150,128,92,0.28), inset -2px -2px 5px rgba(150,128,92,0.16), inset 2px 2px 5px rgba(255,255,255,0.55); padding:8px 10px;"><span style="font-size:13px; color:#221e18;">Coca-Cola 600ml ×2</span><span class="nums" style="font-size:13px; color:#221e18;">$36.00</span></div>
+            <div class="tile" style="background:#f3ecdb; box-shadow:3px 4px 9px rgba(150,128,92,0.28), inset -2px -2px 5px rgba(150,128,92,0.16), inset 2px 2px 5px rgba(255,255,255,0.55); padding:8px 10px;"><span style="font-size:13px; color:#221e18;">Sabritas 45g ×1</span><span class="nums" style="font-size:13px; color:#221e18;">$18.50</span></div>
+            <div class="tile" style="background:#f3ecdb; box-shadow:3px 4px 9px rgba(150,128,92,0.28), inset -2px -2px 5px rgba(150,128,92,0.16), inset 2px 2px 5px rgba(255,255,255,0.55); padding:8px 10px;"><span style="font-size:13px; color:#221e18;">Pan Bimbo grande ×1</span><span class="nums" style="font-size:13px; color:#221e18;">$42.00</span></div>
+            <div class="tile" style="background:#f3ecdb; box-shadow:3px 4px 9px rgba(150,128,92,0.28), inset -2px -2px 5px rgba(150,128,92,0.16), inset 2px 2px 5px rgba(255,255,255,0.55); padding:8px 10px;"><span style="font-size:13px; color:#221e18;">Leche Lala 1L ×3</span><span class="nums" style="font-size:13px; color:#221e18;">$76.50</span></div>
+            <div class="tile" style="background:#f3ecdb; box-shadow:3px 4px 9px rgba(150,128,92,0.28), inset -2px -2px 5px rgba(150,128,92,0.16), inset 2px 2px 5px rgba(255,255,255,0.55); padding:8px 10px; margin-bottom:12px;"><span style="font-size:13px; color:#221e18;">Huevo 30 pz ×1</span><span class="nums" style="font-size:13px; color:#221e18;">$68.00</span></div>
+            <div class="row" style="margin-bottom:12px;"><span style="font-size:13px; color:#6b6254;">Total</span><span class="nums" style="font-size:26px; font-weight:600; color:#221e18;">$241.00</span></div>
+            <div style="text-align:center; background:#94591a; border-radius:16px; padding:13px; font-size:15px; font-weight:600; color:#ffffff; box-shadow:5px 7px 15px rgba(120,80,20,0.5), inset -3px -3px 7px rgba(0,0,0,0.2), inset 3px 3px 7px rgba(255,255,255,0.3);">Cobrar &nbsp;·&nbsp; F12</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cobro plano real (lo que se construye) -->
+      <div>
+        <span class="chip" style="background:#dcecdd; color:#237a3c;"><i class="ti ti-check" aria-hidden="true"></i>Cobro real (plano, lo que se construye)</span>
+        <div style="background:#efe8da; border-radius:18px; padding:15px;">
+          <div style="background:#f8f3e9; border:1px solid #e2d9c8; border-radius:12px; padding:14px;">
+            <div class="row" style="margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid #e2d9c8;"><span style="font-size:13px; color:#6b6254;">Mi tienda</span><span style="width:28px; height:28px; border-radius:8px; background:#efe3ce; color:#6b6254; display:flex; align-items:center; justify-content:center;"><i class="ti ti-user" aria-hidden="true"></i></span></div>
+            <div class="row" style="padding:6px 0; border-bottom:1px solid #e2d9c8;"><span style="font-size:13px; color:#221e18;">Coca-Cola 600ml ×2</span><span class="nums" style="font-size:13px; color:#221e18;">$36.00</span></div>
+            <div class="row" style="padding:6px 0; border-bottom:1px solid #e2d9c8;"><span style="font-size:13px; color:#221e18;">Sabritas 45g ×1</span><span class="nums" style="font-size:13px; color:#221e18;">$18.50</span></div>
+            <div class="row" style="padding:6px 0; border-bottom:1px solid #e2d9c8;"><span style="font-size:13px; color:#221e18;">Pan Bimbo grande ×1</span><span class="nums" style="font-size:13px; color:#221e18;">$42.00</span></div>
+            <div class="row" style="padding:6px 0; border-bottom:1px solid #e2d9c8;"><span style="font-size:13px; color:#221e18;">Leche Lala 1L ×3</span><span class="nums" style="font-size:13px; color:#221e18;">$76.50</span></div>
+            <div class="row" style="padding:6px 0; margin-bottom:12px;"><span style="font-size:13px; color:#221e18;">Huevo 30 pz ×1</span><span class="nums" style="font-size:13px; color:#221e18;">$68.00</span></div>
+            <div class="row" style="margin-bottom:12px;"><span style="font-size:13px; color:#6b6254;">Total</span><span class="nums" style="font-size:26px; font-weight:600; color:#221e18;">$241.00</span></div>
+            <div style="text-align:center; background:#94591a; border-radius:8px; padding:12px; font-size:15px; font-weight:600; color:#ffffff;">Cobrar &nbsp;·&nbsp; F12</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+  <div class="banner" style="margin-top:16px;">
+    <b>Lo que pasa con más renglones:</b> cada línea del carrito compite por atención (6 sombras distintas en la misma tarjeta), el total grande ya no es lo único que "salta" a la vista, y bajo el reflejo de un mostrador con sol el brillo interior se apaga y solo queda ruido visual. La cajera necesita leer <b>total y botón</b> en menos de un segundo, muchas veces por hora — no es el mismo trabajo que "dar la bienvenida una vez". Por eso la investigación separa los dos casos en vez de aplicar un solo estilo a todo.
   </div>
 
 </div>

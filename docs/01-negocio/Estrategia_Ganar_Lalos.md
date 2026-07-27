@@ -8,7 +8,7 @@
 ## 1. Por qué Lalo's es especial (no es "un cliente más")
 
 - **Segundo cliente de ENSOULVE** (tras SunSave) y **el primero que nos contrata como marca consolidada.** Es nuestra carta de presentación.
-- El **dueño de Lalo's** (papá de una amiga cercana de Jesús) **conoce a muchísimos dueños de negocios.** Si lo ganamos y queda feliz → **mina de oro de referidos.**
+- El **dueño de Lalo's** (papá de una amiga cercana de Abraham) **conoce a muchísimos dueños de negocios.** Si lo ganamos y queda feliz → **mina de oro de referidos.**
 - Tenemos **la puerta abierta** (la conexión personal). Esa oportunidad **no se desperdicia.**
 
 > **El verdadero producto que estamos vendiendo aquí no es la suscripción de Lalo's: son los 10–20 restaurantes que Lalo's puede recomendarnos.** Por eso ganarlos vale incluso con ganancia mínima.
@@ -63,14 +63,14 @@ Una vez ganado el trato, el sistema **que maneja dinero real** sí se construye 
 ## 5. Precio para ganar (estrategia)
 
 - **Lalo's = precio fundador, mínimo.** El valor para nosotros está en los **referidos**, no en su mensualidad. Damos un trato irresistible (incluso por debajo del estándar) a cambio de su recomendación y su testimonio.
-- **Precio estándar (otros restaurantes): por debajo de Parrot.** Parrot cobra **$1,800–$2,800/mes**; un restaurante full va en nuestro **plan Completo (~$890–1,090/mes)**, claramente abajo y con todo incluido. **Lalo's = plan Completo a precio fundador $1,090.** Desde junio 2026 el modelo es una **escalera de planes** (Básico/Negocio/Completo) — fuente única de verdad: [Lista_de_Precios.md](Lista_de_Precios.md). *(Montos finales: decisión de Jesús.)*
+- **Precio estándar (otros restaurantes): por debajo de Parrot.** Parrot cobra **$1,800–$2,800/mes**; un restaurante full va en nuestro **plan Completo (~$890–1,090/mes)**, claramente abajo y con todo incluido. **Lalo's = plan Completo a precio fundador $1,090.** Desde junio 2026 el modelo es una **escalera de planes** (Básico/Negocio/Completo) — fuente única de verdad: [Lista_de_Precios.md](Lista_de_Precios.md). *(Montos finales: decisión de Abraham.)*
 - **Regla:** a Lalo's se le cuida el precio; al mercado se le cobra valor (siempre debajo de Parrot).
 
 ---
 
 ## 6. Alcance que SÍ entra por la competencia (Parrot)
 
-Como Parrot ya trae **integración con Rappi, Uber Eats y Didi Food**, **nosotros también la incluimos** para no quedar atrás. *(Nota técnica: estas integraciones requieren acuerdos/credenciales con cada app — Jesús gestiona el lado real; se planifica en [Plan_de_Integraciones.md](../03-tecnico/Plan_de_Integraciones.md).)* Lo mismo aplica a facturación, inventarios y reportes: **paridad** en lo que ellos tienen, **y nuestros diferenciadores encima** (IA de voz, local, a la medida).
+Como Parrot ya trae **integración con Rappi, Uber Eats y Didi Food**, **nosotros también la incluimos** para no quedar atrás. *(Nota técnica: estas integraciones requieren acuerdos/credenciales con cada app — Abraham gestiona el lado real; se planifica en [Plan_de_Integraciones.md](../03-tecnico/Plan_de_Integraciones.md).)* Lo mismo aplica a facturación, inventarios y reportes: **paridad** en lo que ellos tienen, **y nuestros diferenciadores encima** (IA de voz, local, a la medida).
 
 ---
 
@@ -90,12 +90,12 @@ Ganarlos es el inicio; **explotar los referidos** es el premio:
 | Etapa | Qué | Tiempo objetivo |
 |---|---|---|
 | **Demo Ganador** | Demo funcional con menú/branding de Lalo's + IA de voz de muestra | **~1–2 semanas** |
-| **Cierre** | Presentar, negociar, anticipo | depende de Jesús/cliente |
+| **Cierre** | Presentar, negociar, anticipo | depende de Abraham/cliente |
 | **Producción MVP-Core** | Sistema real corriendo la caja (con rigor de dinero/offline) | **~3–6 semanas** tras cerrar |
 | **Domicilio + IA de voz reales + delivery apps** | Diferenciadores en producción | **en paralelo/enseguida** |
 
 **Lo que marca el ritmo NO es escribir código** (la IA es rápida) **sino:**
-- Las **horas de Jesús** (medio tiempo) para dirigir, revisar lo de dinero y tratar con el cliente.
+- Las **horas de Abraham** (medio tiempo) para dirigir, revisar lo de dinero y tratar con el cliente.
 - Las **pruebas con hardware real** (impresoras, red del restaurante) — solo en sitio.
 - Los **trámites del mundo real** (número telefónico para la IA, cuentas de delivery apps, pasarela).
 
@@ -109,7 +109,7 @@ Ganarlos es el inicio; **explotar los referidos** es el premio:
 | Llegar con un demo "a medias" que no impresione | El demo debe verse **terminado y bonito** con su menú real; mejor pulir 5 pantallas que enseñar 20 feas |
 | Prometer producción ya y no cumplir | Separar claramente demo (rápido) de producción (con rigor); ser honestos con el cliente |
 | Que el dueño no perciba el valor de la IA de voz | Demostrarla **en vivo** (que llame y la oiga tomar el pedido) |
-| Tiempo de Jesús limitado | Cowork y Code avanzan en paralelo; Jesús se enfoca en cliente + decisiones |
+| Tiempo de Abraham limitado | Cowork y Code avanzan en paralelo; Abraham se enfoca en cliente + decisiones |
 | Referidos no llegan solos | Pedirlos activamente + incentivo + testimonio |
 
 ---

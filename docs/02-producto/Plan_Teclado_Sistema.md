@@ -1,7 +1,7 @@
 # Plan de teclado y operación sin mouse — sistema completo
 
 *Plan de accesibilidad. Fecha: 8 de julio de 2026. Estándar: WCAG 2.1 AA.* ✅ **Spec de implementación EJECUTADO (9-jul-2026)** — ver "Barrido sin mouse — resultado" al final del documento.
-**Para qué:** el criterio de Jesús es que **todo el sistema se pueda operar 100% sin mouse**, más fácil que Eleventa. Este plan audita cada pantalla contra WCAG y lista lo que falta para lograrlo. Las **decisiones de teclas** viven en [Mapa_de_Teclas_Decisiones.md](Mapa_de_Teclas_Decisiones.md).
+**Para qué:** el criterio de Abraham es que **todo el sistema se pueda operar 100% sin mouse**, más fácil que Eleventa. Este plan audita cada pantalla contra WCAG y lista lo que falta para lograrlo. Las **decisiones de teclas** viven en [Mapa_de_Teclas_Decisiones.md](Mapa_de_Teclas_Decisiones.md).
 
 ---
 
@@ -73,15 +73,15 @@
 
 **5. Foco visible parejo.** `Button` e `Input` ya traen `focus-visible:ring-3 focus-visible:ring-ring/50` ✅. Falta revisar los elementos interactivos que NO son Button/Input: los `<Link>` del nav (punto 1), los `<button>` de resultados de los dropdowns (cobro y recibir mercancía) y los renglones del carrito — donde falte el anillo, agrégale las mismas clases `focus-visible:ring-3 focus-visible:ring-ring/50`.
 
-**6. Barrido de verificación (Code reporta, Jesús confirma en la PWA).** Recorrer cada pantalla y completar una tarea **sin mouse**; reportar cualquier control que se atore (foco no visible, no alcanzable, o sin equivalente de teclado).
+**6. Barrido de verificación (Code reporta, Abraham confirma en la PWA).** Recorrer cada pantalla y completar una tarea **sin mouse**; reportar cualquier control que se atore (foco no visible, no alcanzable, o sin equivalente de teclado).
 
 *(La eliminación de F-keys + Cobrar = Enter ya va en la rama `feat/teclado-etiquetas`; esto se suma en el mismo branch, un solo prompt consolidado.)*
 
 ---
 
-## Verificación — los dos (decisión de Jesús)
+## Verificación — los dos (decisión de Abraham)
 - **Cowork:** auditoría "sin mouse" pantalla por pantalla contra los criterios de arriba (intentar hacer todo solo con teclado; reportar cualquier control que se atore).
-- **Jesús:** prueba física en la **PWA instalada** — el juez final.
+- **Abraham:** prueba física en la **PWA instalada** — el juez final.
 
 ## Fuentes
 - [W3C WAI-ARIA Authoring Practices — Keyboard Interface / Menubar](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/) · [WCAG 2.1 — Operable](https://www.w3.org/WAI/WCAG21/quickref/#operable)
@@ -90,7 +90,7 @@
 
 ## Barrido sin mouse — resultado (Code, 9-jul-2026)
 
-Construido en `feat/teclado-etiquetas` junto con la eliminación de F-keys (Cobrar = Enter, ver [Mapa_de_Teclas_Decisiones.md](Mapa_de_Teclas_Decisiones.md)). Los 6 puntos del spec de implementación quedaron aplicados tal cual estaban especificados (menú menubar con roving tabindex en `app-shell.tsx`, dropdown de recibir mercancía con ↑/↓/Enter/Esc igual que `/cobro`, autoFocus en proveedores y login, anillo de foco parejo en los dropdowns de cobro/recibir mercancía y en el selector de periodo de Reportes — éste último no estaba en el spec pero se detectó durante el barrido). Verificado por **lectura de código** (AGENTS.md: la lógica se prueba leyendo/con pruebas, no a fotografiazos); falta la prueba física de Jesús en la PWA instalada.
+Construido en `feat/teclado-etiquetas` junto con la eliminación de F-keys (Cobrar = Enter, ver [Mapa_de_Teclas_Decisiones.md](Mapa_de_Teclas_Decisiones.md)). Los 6 puntos del spec de implementación quedaron aplicados tal cual estaban especificados (menú menubar con roving tabindex en `app-shell.tsx`, dropdown de recibir mercancía con ↑/↓/Enter/Esc igual que `/cobro`, autoFocus en proveedores y login, anillo de foco parejo en los dropdowns de cobro/recibir mercancía y en el selector de periodo de Reportes — éste último no estaba en el spec pero se detectó durante el barrido). Verificado por **lectura de código** (AGENTS.md: la lógica se prueba leyendo/con pruebas, no a fotografiazos); falta la prueba física de Abraham en la PWA instalada.
 
 | Pantalla | Resultado | Nota |
 |---|---|---|
@@ -110,4 +110,4 @@ Construido en `feat/teclado-etiquetas` junto con la eliminación de F-keys (Cobr
 
 **Global:** menú = Tab (una sola parada) → ←/→/Home/End mueven el foco real entre secciones (roving tabindex, patrón *menubar* APG) → Enter/clic siguen el link; el tab-stop arranca en la sección activa y se resincroniza en cada navegación. Orden de Tab lógico (izquierda→derecha, arriba→abajo) confirmado por lectura en todas las pantallas de la tabla.
 
-**Pendiente:** prueba física de Jesús en la PWA instalada (juez final, ver "Verificación" arriba).
+**Pendiente:** prueba física de Abraham en la PWA instalada (juez final, ver "Verificación" arriba).

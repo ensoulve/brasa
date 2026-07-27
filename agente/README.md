@@ -215,7 +215,7 @@ curl -s -X POST http://127.0.0.1:9430/imprimir \
 
 El mock imprimirá en su consola el contenido del ticket recibido.
 
-### Manual, con impresora de RED real (pendiente — para Jesús)
+### Manual, con impresora de RED real (pendiente — para Abraham)
 
 Cierra el "primer hito físico" del plan por red. No requiere cambios de código:
 
@@ -231,7 +231,7 @@ Cierra el "primer hito físico" del plan por red. No requiere cambios de código
 5. Repite con `"abrirCajon": false` (o un pago con tarjeta) y confirma que el
    cajón **no** se abre.
 
-### Manual, con impresora USB real (pendiente — para Jesús / "mañana")
+### Manual, con impresora USB real (pendiente — para Abraham / "mañana")
 
 La impresión USB se probó **sin hardware** hasta el nombre de la impresora
 (stub del envío RAW) y se confirmó en esta máquina Windows que el mecanismo

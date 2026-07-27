@@ -165,7 +165,7 @@ begin
     raise exception 'Sin tenant en la sesión.';
   end if;
 
-  -- Rol: SOLO dueño-admin (decisión de Jesús, 11-jul). Regresar efectivo del
+  -- Rol: SOLO dueño-admin (decisión de Abraham, 11-jul). Regresar efectivo del
   -- cajón es acción financiera, no de mostrador — mismo gate que
   -- ajustar_inventario/marcar_compra_pagada/revertir_abono.
   if not public.has_rol('dueno_admin') then

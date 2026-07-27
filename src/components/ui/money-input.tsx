@@ -12,7 +12,7 @@
 // contacto (usuario, contraseña, teléfono, correo), no a un monto genérico, y
 // no hay evidencia de que un campo de dinero dispare el popover. Es además un
 // componente compartido (/cobro Y /turno) — convertirlo a contenteditable
-// sin evidencia concreta del problema sería sobre-ingeniería. Si Jesús ve el
+// sin evidencia concreta del problema sería sobre-ingeniería. Si Abraham ve el
 // popover aparecer en cualquiera de sus usos, se aplica el mismo patrón de
 // CampoBusqueda (src/app/(app)/cobro/_components/campo-busqueda.tsx) aquí.
 

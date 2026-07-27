@@ -1,7 +1,7 @@
 # ENSOULVE Brasa — Glosario
 
 *Cierra la brecha M6. Fecha: 25 de junio de 2026.*
-**Para qué:** que todos (Cowork, Code, Jesús, quien entre) usemos los mismos términos. Mezclamos el **vocabulario de Soft Restaurant** (familiaridad) con los términos técnicos del proyecto.
+**Para qué:** que todos (Cowork, Code, Abraham, quien entre) usemos los mismos términos. Mezclamos el **vocabulario de Soft Restaurant** (familiaridad) con los términos técnicos del proyecto.
 
 ---
 
@@ -57,7 +57,7 @@
 ## El equipo
 - **Cowork:** Claude Cowork — cerebro/arquitecto (planea, documenta).
 - **Code:** Claude Code — desarrollador.
-- **PM:** Jesús — project manager y conexión con el mundo real.
+- **PM:** Abraham — project manager y conexión con el mundo real.
 
 ---
 

@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Identidad y consistencia — antes / después · brasa (Sprint 17)</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.30.0/tabler-icons.min.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#efe8da; --fg:#221e18; --card:#f8f3e9; --primary:#94591a; --pfg:#fff;
+    --muted-fg:#6b6254; --accent:#efe3ce; --border:#e2d9c8; --amber:#8a5a1e;
+    --destructive:#b23b36; --success:#237a3c; --info:#2f66b0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:30px 24px 60px;font-family:"Inter",system-ui,sans-serif;background:#33302b;color:#e9e2d4;}
+  .wrap{max-width:1180px;margin:0 auto}
+  .banner{background:#26221d;border:1px solid #4a4237;border-radius:10px;padding:15px 17px;margin-bottom:26px;font-size:14px;line-height:1.65;color:#d8cfbe}
+  .banner b{color:#f2ede3}
+  .banner code{font-family:"IBM Plex Mono",monospace;font-size:12.5px;background:#181512;padding:1px 5px;border-radius:4px;color:#e0c79a}
+  h2{font-family:"Space Grotesk",sans-serif;font-size:17px;font-weight:600;margin:40px 0 6px;color:#f2ede3;padding-top:22px;border-top:1px solid #4a4237}
+  h2:first-of-type{border-top:none;padding-top:0}
+  .sub{font-size:13.5px;color:#a89d8c;margin:0 0 16px;line-height:1.6;max-width:860px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+  .lbl{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.09em;text-transform:uppercase;margin-bottom:8px;display:inline-block;padding:3px 9px;border-radius:999px}
+  .lbl-bad{background:#4a2b28;color:#e8a49e}
+  .lbl-good{background:#25402c;color:#9fd6ae}
+
+  /* ---------- lienzo de app ---------- */
+  .app{background:var(--bg);color:var(--fg);border-radius:14px;overflow:hidden;position:relative;
+       font-family:"Inter",system-ui,sans-serif;border:1px solid #564e42}
+  .heading{font-family:"Space Grotesk",sans-serif}
+  .mono{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+  .mlabel{font-family:"IBM Plex Mono",monospace;letter-spacing:.09em;text-transform:uppercase;font-size:10px;color:var(--muted-fg)}
+  .card{background:var(--card);border-radius:12px;position:relative}
+  .clay{box-shadow:9px 11px 22px rgba(150,128,92,.38),
+                   inset -3px -3px 7px rgba(150,128,92,.16),
+                   inset 3px 3px 7px rgba(255,255,255,.65)}
+
+  /* ---------- GRANO (la capa que nunca se construyó) ---------- */
+  .grain::after{
+    content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity:.085;mix-blend-mode:multiply;
+  }
+
+  .pagehead{padding:18px 22px 0}
+  .h1{font-family:"Space Grotesk",sans-serif;font-size:21px;font-weight:600;margin:2px 0 0}
+  .body{padding:14px 22px 22px}
+
+  /* guía de desalineación */
+  .guide{position:absolute;top:0;bottom:0;width:1px;background:repeating-linear-gradient(to bottom,#c0392b 0 5px,transparent 5px 10px);z-index:5}
+  .gap-note{position:absolute;top:52px;font-family:"IBM Plex Mono",monospace;font-size:10px;color:#c0392b;background:#fff;padding:1px 5px;border-radius:3px;white-space:nowrap;z-index:6;border:1px solid #c0392b}
+
+  .kv{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;padding:5px 0}
+  .kv .k{color:var(--muted-fg)}
+  .big{font-family:"Space Grotesk",sans-serif;font-size:27px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+  .amber{color:var(--amber)}
+  .red{color:var(--destructive)}
+  .hair{height:1px;background:var(--border);margin:10px 0}
+
+  .badge{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;padding:3px 8px;border-radius:6px;font-family:"IBM Plex Mono",monospace;letter-spacing:.05em}
+  .b-warn{background:#f6e4d8;color:#9a3f18;border:1px solid #e3bfa6}
+  .b-neutral{background:var(--accent);color:var(--muted-fg)}
+
+  .empty-dashed{border:1px dashed var(--border);border-radius:12px;padding:30px 16px;text-align:center;font-size:12.5px;color:var(--muted-fg)}
+  .empty-ok{display:flex;flex-direction:column;align-items:center;gap:9px;padding:22px 16px;text-align:center}
+  .badge-clay{width:42px;height:42px;border-radius:999px;background:var(--primary);color:var(--pfg);display:flex;align-items:center;justify-content:center;font-size:19px;
+    box-shadow:5px 6px 14px rgba(120,80,20,.4),inset -3px -3px 7px rgba(0,0,0,.18),inset 3px 3px 7px rgba(255,255,255,.35)}
+
+  .zoomnote{font-size:12px;color:#a89d8c;margin-top:9px;font-style:italic}
+  table.cmp{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+  table.cmp td,table.cmp th{border:1px solid #4a4237;padding:8px 11px;text-align:left;vertical-align:top}
+  table.cmp th{background:#26221d;font-weight:600;color:#f2ede3;font-size:12px}
+  table.cmp td{color:#d8cfbe}
+  table.cmp code{font-family:"IBM Plex Mono",monospace;font-size:12px;color:#e0c79a}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="banner">
+    <b>Qué es esto.</b> Revisión de diseño del sistema ya construido (post-Sprint 16), hecha mirando la app real en el navegador — no el mockup.
+    Cada bloque muestra <b>lo que hay hoy</b> contra <b>la corrección propuesta</b>, en las mismas condiciones.
+    <br><br>
+    <b>Importante:</b> nada de esto es "más claymorphism". El clay ya quedó donde debía. Lo que falta es la
+    <b>capa de identidad</b> (el grano, documentado desde el 25-jun y nunca construido) y la <b>consistencia</b>
+    (un solo estado vacío, un solo uso del ámbar, un solo encabezado). Propuesta de alcance para el <b>Sprint 17</b>.
+  </div>
+
+  <!-- ============ 1. PANEL DESALINEADO ============ -->
+  <h2>1 · El Panel está desalineado — no es gusto, es un error medible</h2>
+  <p class="sub">
+    En la app real (medido con <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">getBoundingClientRect</code>):
+    el <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">&lt;h1&gt;</code> "Hoy" arranca en <b>x=152</b> y mide 1216px de ancho,
+    pero las tarjetas están en <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">max-w-xl mx-auto</code> y arrancan en <b>x=472</b>.
+    El título no se alinea con su propio contenido. Además, el tablero principal del negocio es una columna de 576px en una pantalla de 1536 — ~950px muertos.
+    <b>Reportes ya está bien resuelto</b> (rejilla, ancho completo); Panel es el único que quedó así.
+  </p>
+
+  <div class="grid2">
+    <div>
+      <span class="lbl lbl-bad">Hoy — desalineado</span>
+      <div class="app grain" style="height:330px">
+        <div class="guide" style="left:22px"></div>
+        <div class="guide" style="left:112px"></div>
+        <div class="gap-note" style="left:26px">título aquí →</div>
+        <div class="gap-note" style="left:116px;top:70px">← contenido aquí (320px de desfase)</div>
+        <div class="pagehead">
+          <div class="mlabel">Panel · Tienda Piloto (Comercio)</div>
+          <div class="h1">Hoy</div>
+        </div>
+        <div class="body" style="padding-left:112px;padding-right:112px">
+          <div class="card clay" style="padding:13px 15px;margin-bottom:10px">
+            <div class="kv"><span class="k">Vendido hoy</span></div>
+            <div class="big">$0.00</div>
+            <div class="kv"><span class="k">Ventas</span><span class="mono">0</span></div>
+          </div>
+          <div class="card clay" style="padding:13px 15px">
+            <div class="mlabel" style="margin-bottom:6px">Turno actual</div>
+            <div class="kv"><span class="k">Cajero</span><span>Dueño Piloto</span></div>
+            <div class="kv"><span class="k">Fondo inicial</span><span class="mono">$500.00</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <span class="lbl lbl-good">Hoy — alineado + rejilla</span>
+      <div class="app grain" style="height:330px">
+        <div class="guide" style="left:22px;background:repeating-linear-gradient(to bottom,#237a3c 0 5px,transparent 5px 10px)"></div>
+        <div class="pagehead">
+          <div class="mlabel">Tienda Piloto · Comercio</div>
+          <div class="h1">Hoy</div>
+        </div>
+        <div class="body">
+          <div class="card clay" style="padding:14px 16px;margin-bottom:10px">
+            <div style="display:flex;justify-content:space-between;align-items:flex-end">
+              <div>
+                <div class="kv"><span class="k">Vendido hoy</span></div>
+                <div class="big">$0.00</div>
+              </div>
+              <div style="text-align:right">
+                <div class="mlabel">Tickets</div>
+                <div class="mono" style="font-size:17px">0</div>
+              </div>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="card clay" style="padding:13px 15px">
+              <div class="mlabel" style="margin-bottom:6px">Turno actual</div>
+              <div class="kv"><span class="k">Cajero</span><span>Dueño Piloto</span></div>
+              <div class="kv"><span class="k">Fondo</span><span class="mono">$500.00</span></div>
+              <div class="kv"><span class="k">Esperado</span><span class="mono">$500.00</span></div>
+            </div>
+            <div class="card clay" style="padding:13px 15px">
+              <div class="mlabel" style="margin-bottom:6px">Cuentas por cobrar</div>
+              <div class="big amber" style="font-size:22px">$18.50</div>
+              <div class="kv"><span class="k">Cliente Prueba</span><span class="mono">$18.50</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="zoomnote">La línea punteada marca el borde izquierdo del contenido. Izquierda: dos bordes distintos. Derecha: uno solo, y el espacio muerto se convierte en información útil.</p>
+
+
+  <!-- ============ 2. GRANO ============ -->
+  <h2>2 · El grano — la promesa de junio que nunca se construyó</h2>
+  <p class="sub">
+    <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">Sistema_de_Diseno.md §103</code> lo pide desde el 25-jun:
+    <i>"textura real: grano sutil para calidez tipo papel/brasa — eso da vida sin glow"</i>. Y
+    <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">Anti_Look_IA.md</code> lo lista literal en su tabla de sustituciones como
+    <b>el reemplazo del glow</b> ("Glow ámbar detrás de todo → calor por <b>grano</b> + color sólido + buena tipografía").
+    Búsqueda en el código: <b>0 apariciones</b>. Es la única capa de identidad de marca que quedó sin construir — y es
+    exactamente la que hace que el sistema se sienta "sencillo" sin que la culpa sea de la sombra.
+  </p>
+
+  <div class="grid2">
+    <div>
+      <span class="lbl lbl-bad">Sin grano — lo que hay hoy</span>
+      <div class="app" style="padding:26px">
+        <div class="card clay" style="padding:20px 22px">
+          <div class="mlabel" style="margin-bottom:8px">Resumen del periodo</div>
+          <div class="kv"><span class="k">Ventas (ingreso)</span></div>
+          <div class="big">$4,280.00</div>
+          <div class="hair"></div>
+          <div class="kv"><span class="k">Cobrado en efectivo</span><span class="mono" style="font-size:15px">$3,910.00</span></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl lbl-good">Con grano — papel / brasa</span>
+      <div class="app grain" style="padding:26px">
+        <div class="card clay grain" style="padding:20px 22px">
+          <div class="mlabel" style="margin-bottom:8px">Resumen del periodo</div>
+          <div class="kv"><span class="k">Ventas (ingreso)</span></div>
+          <div class="big">$4,280.00</div>
+          <div class="hair"></div>
+          <div class="kv"><span class="k">Cobrado en efectivo</span><span class="mono" style="font-size:15px">$3,910.00</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="zoomnote">
+    Acércate a la pantalla (o haz zoom del navegador al 200%) para verlo bien — el grano está calibrado para notarse
+    de cerca y solo <i>sentirse</i> de lejos. Es 1 pseudo-elemento con ruido SVG, sin imágenes, sin peso de red,
+    y <b>no toca el contraste del texto</b> (va detrás, en <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">multiply</code> al 8.5%).
+  </p>
+
+
+  <!-- ============ 3. ESTADOS VACÍOS ============ -->
+  <h2>3 · Hay dos idiomas de estado vacío conviviendo</h2>
+  <p class="sub">
+    El componente <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">EstadoVacio</code> (insignia clay + ícono + mensaje) se usa en 7 pantallas.
+    Pero <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">ventas-client.tsx:581</code> tiene el suyo aparte, con
+    <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">border-dashed</code> y sin ícono. El punteado además es convención de
+    <i>placeholder</i> en herramientas de diseño — se lee como algo a medio hacer.
+  </p>
+
+  <div class="grid2">
+    <div>
+      <span class="lbl lbl-bad">/ventas hoy — punteado, sin ícono</span>
+      <div class="app grain" style="padding:24px">
+        <div class="empty-dashed">Aún no hay ventas en este periodo.</div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl lbl-good">Mismo componente que las otras 7</span>
+      <div class="app grain" style="padding:24px">
+        <div class="card" style="padding:4px">
+          <div class="empty-ok">
+            <div class="badge-clay"><i class="ti ti-receipt"></i></div>
+            <div style="font-size:13px;color:var(--muted-fg);max-width:230px">Aún no hay ventas en este periodo.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ============ 4. TIPOGRAFÍA ============ -->
+  <h2>4 · La mono-mayúscula perdió su trabajo</h2>
+  <p class="sub">
+    Es un buen recurso de identidad, pero está en <b>todo</b> lo chico: TICKET, 0 ARTÍCULOS, AGENTE CONECTADO, ? AYUDA, CAJA 1,
+    RESUMEN DEL PERIODO, FLUJO REAL DE CAJA…, EXACTA: COSTO DEL MOMENTO…, 1 CLIENTE (dos veces en la misma pantalla).
+    Cuando todo grita, nada se oye. Y el <i>eyebrow</i> repite el título: en Reportes dice <b>"REPORTES"</b> y justo abajo <b>"Reportes"</b>.
+  </p>
+
+  <div class="grid2">
+    <div>
+      <span class="lbl lbl-bad">Encabezado de hoy</span>
+      <div class="app grain" style="padding:20px 22px">
+        <div class="mlabel">Reportes · Tienda Piloto (Comercio)</div>
+        <div class="h1">Reportes</div>
+        <div style="margin-top:16px" class="card clay">
+          <div style="padding:14px 16px">
+            <div class="mlabel" style="margin-bottom:8px">Resumen del periodo</div>
+            <div class="kv"><span class="k">Ventas (ingreso)</span></div>
+            <div class="big">$0.00</div>
+            <div class="mlabel" style="margin-top:8px">Flujo real de caja — no incluye crédito</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl lbl-good">Un solo nivel de micro-etiqueta</span>
+      <div class="app grain" style="padding:20px 22px">
+        <div class="mlabel">Tienda Piloto · Comercio</div>
+        <div class="h1">Reportes</div>
+        <div style="margin-top:16px" class="card clay">
+          <div style="padding:14px 16px">
+            <div class="mlabel" style="margin-bottom:8px">Resumen del periodo</div>
+            <div class="kv"><span class="k">Ventas (ingreso)</span></div>
+            <div class="big">$0.00</div>
+            <div style="font-size:11.5px;color:var(--muted-fg);margin-top:7px">Flujo real de caja — no incluye crédito</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="zoomnote">Regla propuesta: la mono-mayúscula se reserva para <b>títulos de sección</b> y <b>datos tabulares</b>. Las notas al pie y aclaraciones van en texto normal chico — se leen mejor y dejan de competir.</p>
+
+
+  <!-- ============ 5. COLOR SEMÁNTICO ============ -->
+  <h2>5 · El ámbar hace dos trabajos a la vez</h2>
+  <p class="sub">
+    En Reportes, el mismo ámbar marca el <b>número destacado</b> ($18.50 por cobrar) y el <b>texto de advertencia</b>
+    ("1 producto con existencia sin costo capturado"). Y el $564.00 de inventario va en negro mientras los otros dos
+    van en ámbar, sin razón semántica. Los tokens <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">--warning</code>,
+    <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">--destructive</code> y
+    <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">--success</code> <b>ya existen</b> en
+    <code style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:#e0c79a">globals.css</code> — solo no se están usando.
+  </p>
+
+  <div class="grid2">
+    <div>
+      <span class="lbl lbl-bad">Hoy — ámbar para todo</span>
+      <div class="app grain" style="padding:20px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="card clay" style="padding:13px 15px">
+            <div class="mlabel" style="margin-bottom:7px">Inventario</div>
+            <div class="big" style="font-size:21px">$564.00</div>
+            <div class="mlabel amber" style="margin-top:7px;line-height:1.5">1 producto con existencia sin costo capturado</div>
+          </div>
+          <div class="card clay" style="padding:13px 15px">
+            <div class="mlabel" style="margin-bottom:7px">Cuentas por cobrar</div>
+            <div class="big amber" style="font-size:21px">$18.50</div>
+            <div class="mlabel" style="margin-top:7px">Saldo total a crédito</div>
+          </div>
+        </div>
+        <div class="card clay" style="padding:11px 15px;margin-top:10px">
+          <div class="mlabel" style="margin-bottom:6px">Catálogo</div>
+          <div class="kv"><span>100% Whole Wheat Bread</span><span class="mono">-3</span></div>
+          <div class="kv"><span>100% Avocado Oil</span><span class="mono">11</span></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl lbl-good">Cada color con un solo trabajo</span>
+      <div class="app grain" style="padding:20px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="card clay" style="padding:13px 15px">
+            <div class="mlabel" style="margin-bottom:7px">Inventario</div>
+            <div class="big amber" style="font-size:21px">$564.00</div>
+            <div style="margin-top:8px"><span class="badge b-warn"><i class="ti ti-alert-triangle"></i> 1 sin costo</span></div>
+          </div>
+          <div class="card clay" style="padding:13px 15px">
+            <div class="mlabel" style="margin-bottom:7px">Cuentas por cobrar</div>
+            <div class="big amber" style="font-size:21px">$18.50</div>
+            <div style="font-size:11.5px;color:var(--muted-fg);margin-top:8px">Saldo total a crédito</div>
+          </div>
+        </div>
+        <div class="card clay" style="padding:11px 15px;margin-top:10px">
+          <div class="mlabel" style="margin-bottom:6px">Catálogo</div>
+          <div class="kv"><span>100% Whole Wheat Bread</span><span class="mono red" style="font-weight:600">-3 &nbsp;<i class="ti ti-alert-triangle" style="font-size:12px"></i></span></div>
+          <div class="kv"><span>100% Avocado Oil</span><span class="mono">11</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="zoomnote">
+    Regla propuesta: <b>ámbar = dinero</b> (siempre, en los tres). <b>Rojo/destructive = requiere acción</b> (existencia negativa, sobregiro).
+    <b>Advertencia = pastilla, no texto suelto</b> — así se ve que es un aviso y no una nota más.
+    Bonus real: hoy una existencia de <b>-3</b> se ve exactamente igual que un 11, y es un error operativo que nadie va a notar.
+  </p>
+
+
+  <!-- ============ 6. FEEDBACK LEJOS ============ -->
+  <h2>6 · El error sale a 700px de donde lo causaste</h2>
+  <p class="sub">
+    Escribí algo inexistente en el buscador de Cobro (izquierda de la pantalla) y el mensaje
+    <i>"No se encontró … en el catálogo"</i> apareció <b>bajo el total, en el panel derecho</b>. Mientras el cajero mira el
+    campo donde escribió, el sistema le contesta en diagonal, al otro lado. En mostrador, con prisa, eso es un error que no se ve.
+  </p>
+
+  <div class="grid2">
+    <div>
+      <span class="lbl lbl-bad">Hoy</span>
+      <div class="app grain" style="padding:18px;display:grid;grid-template-columns:1.35fr 1fr;gap:14px">
+        <div>
+          <div class="card" style="border:1px solid var(--border);padding:10px 12px;font-size:12.5px;color:var(--muted-fg)">
+            <i class="ti ti-scan"></i> &nbsp;aguaaceite
+          </div>
+          <div style="height:60px"></div>
+        </div>
+        <div>
+          <div class="card clay" style="background:var(--accent);padding:10px 12px;margin-bottom:9px">
+            <div style="display:flex;justify-content:space-between;align-items:baseline">
+              <span class="mlabel">Total</span><span class="big" style="font-size:20px">$200.00</span>
+            </div>
+          </div>
+          <div style="border:1px solid #e3bfa6;background:#f9ece4;color:#9a3f18;border-radius:8px;padding:7px 9px;font-size:11px;line-height:1.45">
+            No se encontró "aguaaceite" en el catálogo.
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="lbl lbl-good">Pegado al campo que lo causó</span>
+      <div class="app grain" style="padding:18px;display:grid;grid-template-columns:1.35fr 1fr;gap:14px">
+        <div>
+          <div class="card" style="border:1px solid var(--destructive);padding:10px 12px;font-size:12.5px;color:var(--muted-fg)">
+            <i class="ti ti-scan"></i> &nbsp;aguaaceite
+          </div>
+          <div style="margin-top:7px;color:var(--destructive);font-size:11.5px;display:flex;gap:5px;align-items:center">
+            <i class="ti ti-alert-circle" style="font-size:13px"></i> No se encontró "aguaaceite" en el catálogo.
+          </div>
+          <div style="height:36px"></div>
+        </div>
+        <div>
+          <div class="card clay" style="background:var(--accent);padding:10px 12px">
+            <div style="display:flex;justify-content:space-between;align-items:baseline">
+              <span class="mlabel">Total</span><span class="big" style="font-size:20px">$200.00</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ============ RESUMEN ============ -->
+  <h2>Resumen del alcance propuesto (Sprint 17)</h2>
+  <table class="cmp">
+    <tr><th style="width:26%">Qué</th><th style="width:37%">Por qué</th><th>Tipo</th></tr>
+    <tr><td><b>Panel: alinear + rejilla</b></td><td>El <code>h1</code> y su contenido tienen bordes izquierdos distintos (152 vs 472px). Reportes ya resuelto — copiar ese patrón.</td><td>Error objetivo</td></tr>
+    <tr><td><b>Estado vacío único</b></td><td><code>ventas-client.tsx:581</code> es el único con <code>border-dashed</code> y sin ícono, contra 7 que usan <code>EstadoVacio</code>.</td><td>Error objetivo</td></tr>
+    <tr><td><b>Error junto al campo</b></td><td>El mensaje de "no se encontró" vive en el panel del total, no bajo el buscador.</td><td>Error objetivo</td></tr>
+    <tr><td><b>Grano</b></td><td>Documentado desde el 25-jun en dos docs, 0 apariciones en el código. Es la capa de identidad que falta.</td><td>Promesa incumplida</td></tr>
+    <tr><td><b>Limpieza tipográfica</b></td><td>Eyebrow que repite el <code>h1</code>; mono-mayúscula en todo; "1 CLIENTE" duplicado.</td><td>Consistencia</td></tr>
+    <tr><td><b>Color semántico</b></td><td>Ámbar hace de acento y de advertencia; <code>--warning</code>/<code>--destructive</code> ya existen sin usarse. Existencia negativa sin señal.</td><td>Consistencia + producto</td></tr>
+  </table>
+
+  <div class="banner" style="margin-top:26px">
+    <b>Lo que NO propongo:</b> subirle sombra a nada, meter gradientes, animaciones de entrada, ni otra vuelta de calibración clay.
+    El clay ya está donde debe. Esto es oficio: alinear, unificar y darle a la marca la textura que su propia documentación pide desde junio.
+  </div>
+
+</div>
+</body>
+</html>

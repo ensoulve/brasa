@@ -4,10 +4,10 @@
 // escriben la tecla o la descripción como string suelto — así ninguno de
 // los tres se desincroniza de la tecla que de verdad dispara la acción.
 //
-// Decisión de Jesús (9-jul-2026): NI COMBOS NI F-KEYS — solo teclas
+// Decisión de Abraham (9-jul-2026): NI COMBOS NI F-KEYS — solo teclas
 // universales (Enter/Esc/flechas/+−/Supr/"?") + botones. Ver
 // docs/02-producto/Mapa_de_Teclas_Decisiones.md para el porqué completo
-// (retro de la hermana de Jesús: las cajeras son de poca tecnología, F1/F3
+// (retro de la hermana de Abraham: las cajeras son de poca tecnología, F1/F3
 // además los bloquea el navegador incluso en la PWA instalada, y perseguir
 // el F-map de Eleventa tecla por tecla agregaba fragilidad sin agregar
 // facilidad). Esto reemplaza el mapa F12/F8/F2/F4/F7 que se usó en Sprint 8/9

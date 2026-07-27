@@ -1,6 +1,6 @@
 # ENSOULVE Brasa — Lista de Precios (propuesta)
 
-*Fecha: 26 de junio de 2026 · MXN.* **Decisión final: de Jesús.** Propuesta basada en el competitivo ([Brief_Competitivo.md](Brief_Competitivo.md), [../04-investigacion/Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md)) y en [Economia_Unitaria.md](Economia_Unitaria.md).
+*Fecha: 26 de junio de 2026 · MXN.* **Decisión final: de Abraham.** Propuesta basada en el competitivo ([Brief_Competitivo.md](Brief_Competitivo.md), [../04-investigacion/Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md)) y en [Economia_Unitaria.md](Economia_Unitaria.md).
 
 > **Cambio de modelo (26-jun-2026):** pasamos de **un solo plan "Todo Incluido"** a una **escalera de 3 planes por funciones** (Básico → Negocio → Completo). Razón: al volvernos **plataforma multi-giro** ([../02-producto/Plataforma_y_Verticales.md](../02-producto/Plataforma_y_Verticales.md)), un mismo precio no puede servir a un **abarrote** y a un **restaurante con IA de voz**. El antiguo "Todo Incluido" pasa a ser el plan **Completo** (el de arriba). Técnicamente, **cada plan es un paquete de los `modulos_activos`** que ya existen en el modelo de datos.
 
@@ -14,7 +14,7 @@
 
 ---
 
-## 2. Los 3 planes (precios de partida — a validar/cerrar por Jesús)
+## 2. Los 3 planes (precios de partida — a validar/cerrar por Abraham)
 
 | | **Básico** | **Negocio** | **Completo** |
 |---|---|---|---|
@@ -70,9 +70,9 @@ Timbres CFDI, minutos de IA de voz, conversaciones de WhatsApp, comisión de pas
 Plan **Completo** a **precio fundador $1,090/mes**, primer mes gratis, instalación $2,500 (anticipo 50%), permanencia 6 meses. Su valor real = **referidos** (ver [Estrategia_Ganar_Lalos.md](Estrategia_Ganar_Lalos.md)).
 
 ## 6. Incentivo de referidos
-Por cada negocio referido que contrate, **un mes de descuento** (o equivalente) para quien refiere. Términos: Jesús.
+Por cada negocio referido que contrate, **un mes de descuento** (o equivalente) para quien refiere. Términos: Abraham.
 
-## 7. A definir por Jesús
+## 7. A definir por Abraham
 - Precio final de **Negocio** y **Completo** (rango propuesto arriba).
 - IVA: ¿precios + IVA o IVA incluido?
 - Si el **Básico** lleva permanencia o es libre (recomendado: anual con descuento como ancla de permanencia).

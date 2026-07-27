@@ -1,7 +1,7 @@
 # Investigación — Eleventa (el incumbente del vertical Comercio)
 
 *Investigación de mercado. Fecha: 26 de junio de 2026.*
-**Para qué:** Eleventa es el **Soft Restaurant de las tiendas**. Es el sistema que usa el **papá de Jesús** (abarrotes y forrajes) y el más popular en abarrotes de México. Este documento es al **vertical Comercio** lo que `Investigacion_Soft_Restaurant.md` es al vertical Restaurante: la **referencia de familiaridad** (qué ya saben usar) y el **mapa de huecos** (dónde ganamos). Marco: [../02-producto/Plataforma_y_Verticales.md](../02-producto/Plataforma_y_Verticales.md).
+**Para qué:** Eleventa es el **Soft Restaurant de las tiendas**. Es el sistema que usa el **papá de Abraham** (abarrotes y forrajes) y el más popular en abarrotes de México. Este documento es al **vertical Comercio** lo que `Investigacion_Soft_Restaurant.md` es al vertical Restaurante: la **referencia de familiaridad** (qué ya saben usar) y el **mapa de huecos** (dónde ganamos). Marco: [../02-producto/Plataforma_y_Verticales.md](../02-producto/Plataforma_y_Verticales.md).
 
 > **No es para copiarlo ni piratearlo.** Es para que nuestro POS de tiendas se sienta **igual de familiar** (cero curva) pero sea **nuevo, en la nube, móvil y con soporte local** — la misma jugada que con Soft Restaurant.
 
@@ -99,7 +99,7 @@ El abarrotero está acostumbrado a **pagar una sola vez** (~$1,499). Nuestra sus
 
 - **Modelo de datos:** todo esto ya está contemplado en [../03-tecnico/Modelo_de_Datos.md](../03-tecnico/Modelo_de_Datos.md) **§12 (vertical Comercio)** — producto con `codigo_barras`/`unidad_venta`, `cuenta_credito`/`fiado`, `lote`/caducidad, proveedor, báscula.
 - **Funciones extra a sumar al backlog del vertical Comercio:** catálogo precargado de arranque, **recargas electrónicas** y **pago de servicios** (vía proveedor/integración), venta por peso con báscula.
-- **Orden:** se construye **después** del vertical Restaurante (Lalo's), con el papá de Jesús como **cliente ancla** del vertical Comercio.
+- **Orden:** se construye **después** del vertical Restaurante (Lalo's), con el papá de Abraham como **cliente ancla** del vertical Comercio.
 
 ---
 
@@ -107,7 +107,7 @@ El abarrotero está acostumbrado a **pagar una sola vez** (~$1,499). Nuestra sus
 
 ## 9. Anexo — Paridad para producción (operación por teclado, devoluciones, matriz)
 
-*Añadido el 7-jul-2026. **Para qué:** el criterio de Jesús para pasar a producción real es que su papá **no sienta que se fue para atrás** desde Eleventa — que tenga lo que ya usa y se sienta igual de rápido (o mejor). Esto es el detalle función-por-función que el §3 no tenía. Fuente: manual oficial de Eleventa (`eleventa.com/aprender`).*
+*Añadido el 7-jul-2026. **Para qué:** el criterio de Abraham para pasar a producción real es que su papá **no sienta que se fue para atrás** desde Eleventa — que tenga lo que ya usa y se sienta igual de rápido (o mejor). Esto es el detalle función-por-función que el §3 no tenía. Fuente: manual oficial de Eleventa (`eleventa.com/aprender`).*
 
 ### 9.1 Operación por teclado — la especificación de "se siente igual"
 
@@ -166,7 +166,7 @@ Estado: ✅ tenemos · ⚠️ parcial · ❌ falta · ⛔ fuera de alcance (deci
 | **Entradas / salidas de efectivo** (F7/F8) | ❌ **gap real (foto tienda)** | Meter/sacar dinero del cajón fuera de ventas; afecta el corte |
 | **Verificador de precios** (F9) | ❌ **gap real (foto tienda)** | Consultar precio sin agregar a la venta |
 | **Reimprimir último ticket** | ❌ **gap real (foto tienda)** | Reimpresión rápida del último comprobante |
-| Descuentos (CTRL+D) | ⚠️ | No marcado como crítico por Jesús; evaluar |
+| Descuentos (CTRL+D) | ⚠️ | No marcado como crítico por Abraham; evaluar |
 | Catálogo precargado grande (~7,500) | ⚠️ | 200 semilla OFF; se resuelve importando el catálogo real del papá |
 | Actualizador masivo de precios | ⚠️ | Tenemos edición de precio en lote en `/catalogo` |
 | Recargas electrónicas / pago de servicios / tarjetas virtuales | ⛔ | **El papá no las usa** (confirmado). Requerirían integración con proveedor; fuera del piloto |
@@ -177,7 +177,7 @@ Estado: ✅ tenemos · ⚠️ parcial · ❌ falta · ⛔ fuera de alcance (deci
 
 > **Fuente primaria (8-jul-2026): foto de la Eleventa REAL de la tienda del papá.** Aprendizaje clave: la **densidad** de Eleventa (todo a la vista, con su tecla) **es una función, no ruido** — en un POS, la descubribilidad y la velocidad pesan más que la minimalidad. Conservamos nuestra estética limpia, pero en las pantallas de operación adoptamos una **barra de acciones visible y etiquetada**, y cerramos los gaps de función de arriba antes del arranque. Esto valida por qué la **visita a la tienda** importa: ver la pantalla real muestra lo que el manual no.
 
-> **Cómo funciona el mayoreo en Eleventa (re-investigado 7-jul-2026, doc oficial) — y por qué lo superamos.** Eleventa tiene **un solo segundo precio** por producto ("Precio al mayoreo"), activado **solo a mano con F11** (la línea se resalta en amarillo), **sin umbral automático por cantidad**. Dos cosas que su propia gente exige y Eleventa **no** tiene: (1) **varios niveles** (menudeo/medio mayoreo/mayoreo — de las peticiones más votadas en su foro), y (2) **que baje solo por cantidad** (por caja/saco). **Decisión de Jesús (7-jul):** no copiamos, superamos donde hay demanda real → el [Sprint 9](../06-entrega/Sprint_9_Precio_Mayoreo.md) construye **N niveles definibles por el dueño + automático por cantidad-umbral + F11 para forzar**, aplicando también a peso (forrajes del papá). Fuente: [Descuentos y precios de mayoreo — eleventa.com](https://eleventa.com/aprender/descuentos-precio-mayoreo) · [foro: "más niveles de precio"](https://puntodeventa.uservoice.com/forums/13335-sugerencias-para-eleventa-punto-de-venta/suggestions/296969-manejar-mas-niveles-de-precio-menudeo-medio-mayo).
+> **Cómo funciona el mayoreo en Eleventa (re-investigado 7-jul-2026, doc oficial) — y por qué lo superamos.** Eleventa tiene **un solo segundo precio** por producto ("Precio al mayoreo"), activado **solo a mano con F11** (la línea se resalta en amarillo), **sin umbral automático por cantidad**. Dos cosas que su propia gente exige y Eleventa **no** tiene: (1) **varios niveles** (menudeo/medio mayoreo/mayoreo — de las peticiones más votadas en su foro), y (2) **que baje solo por cantidad** (por caja/saco). **Decisión de Abraham (7-jul):** no copiamos, superamos donde hay demanda real → el [Sprint 9](../06-entrega/Sprint_9_Precio_Mayoreo.md) construye **N niveles definibles por el dueño + automático por cantidad-umbral + F11 para forzar**, aplicando también a peso (forrajes del papá). Fuente: [Descuentos y precios de mayoreo — eleventa.com](https://eleventa.com/aprender/descuentos-precio-mayoreo) · [foro: "más niveles de precio"](https://puntodeventa.uservoice.com/forums/13335-sugerencias-para-eleventa-punto-de-venta/suggestions/296969-manejar-mas-niveles-de-precio-menudeo-medio-mayo).
 
 ---
 

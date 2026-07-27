@@ -101,7 +101,7 @@ Sin confirmación explícita del cliente, **no** se crea el pedido.
 ## 9. Pendientes para afinar con datos reales
 - **Acento/modismos** de Mazatlán: ajustar tras escuchar llamadas reales.
 - **Velocidad de voz** y pausas (que no suene robótica ni atropellada).
-- **Menú de birria específico** (presentaciones, extras típicos) — lo aporta Jesús/Lalo's.
+- **Menú de birria específico** (presentaciones, extras típicos) — lo aporta Abraham/Lalo's.
 
 ---
 

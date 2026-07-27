@@ -9,7 +9,7 @@
 
 ## 0. Cómo leer este plan
 
-> ⚠️ **Nota de consistencia (importante):** las semanas de este documento son la **línea base de ALCANCE** (qué módulo va en qué fase y su tamaño relativo), calculadas con el supuesto inicial de "un desarrollador full-time". **NO son el cronograma comprometido.** El **cronograma vigente** —equipo real (Jesús medio tiempo + Claude Code/Cowork), **demo primero** y **velocidad IA**— manda y está en [../01-negocio/Estrategia_Ganar_Lalos.md](../01-negocio/Estrategia_Ganar_Lalos.md) §8 y [../00-equipo/Equipo_y_Cronograma_Real.md](../00-equipo/Equipo_y_Cronograma_Real.md). Usa este doc para **qué se construye y en qué orden**; usa esos para **cuándo**.
+> ⚠️ **Nota de consistencia (importante):** las semanas de este documento son la **línea base de ALCANCE** (qué módulo va en qué fase y su tamaño relativo), calculadas con el supuesto inicial de "un desarrollador full-time". **NO son el cronograma comprometido.** El **cronograma vigente** —equipo real (Abraham medio tiempo + Claude Code/Cowork), **demo primero** y **velocidad IA**— manda y está en [../01-negocio/Estrategia_Ganar_Lalos.md](../01-negocio/Estrategia_Ganar_Lalos.md) §8 y [../00-equipo/Equipo_y_Cronograma_Real.md](../00-equipo/Equipo_y_Cronograma_Real.md). Usa este doc para **qué se construye y en qué orden**; usa esos para **cuándo**.
 
 - **Todo el alcance ya está cerrado** y entra en la suscripción (ver `../01-negocio/ENSOULVE_Plan_Todo_Incluido.md`). Lo que aquí se reparte es el **orden de entrega** (los tiempos exactos los gobiernan los docs de estrategia/equipo).
 - Cada módulo replica una parte real de **Soft Restaurant** (con su mismo vocabulario) y la mejora. Las referencias entre paréntesis apuntan a `ENSOULVE_Especificacion_Funcional.md`.

@@ -1,7 +1,7 @@
 # ENSOULVE Brasa — Documentación del Proyecto
 
 > **ENSOULVE Brasa** es una **plataforma de punto de venta en la nube para cualquier negocio**: al suscribirse, el dueño **elige su tipo de negocio (giro)** y el sistema se configura solo. Un núcleo común + **3 verticales** (🍽️ Restaurante · 🛒 Comercio/Mostrador · 💈 Servicios/Citas) que cubren 30+ giros. Se vende por suscripción y **se siente como Soft Restaurant** (lo que casi todos ya usan) pero es **nuevo, más bonito, más barato que Parrot y con soporte local en Mazatlán.**
-> **Primer vertical que se construye (decisión 28-jun-2026): Comercio/Mostrador**, para el **negocio del papá de Jesús** (abarrotes/forrajes, hoy en Eleventa) — entra como **cliente real + piloto de bajo riesgo** para pulir el producto en operación real. El **vertical Restaurante**, para **Lalo's Birria**, pasa a **segundo**: sigue siendo la **meta comercial** y la **mina de oro de referidos**, solo que después del piloto.
+> **Primer vertical que se construye (decisión 28-jun-2026): Comercio/Mostrador**, para el **negocio del papá de Abraham** (abarrotes/forrajes, hoy en Eleventa) — entra como **cliente real + piloto de bajo riesgo** para pulir el producto en operación real. El **vertical Restaurante**, para **Lalo's Birria**, pasa a **segundo**: sigue siendo la **meta comercial** y la **mina de oro de referidos**, solo que después del piloto.
 >
 > 📐 **Importante para no confundirse:** casi toda esta documentación describe el **vertical de Restaurante** (se redactó primero), que **sigue siendo válido pero ya NO es lo primero que se construye**. Lo primero es **Comercio** (menos detallado aún; es el siguiente bloque de planeación). El marco de la plataforma y el orden de construcción están en **[02-producto/Plataforma_y_Verticales.md](02-producto/Plataforma_y_Verticales.md)** §8 — léelo primero si vienes nuevo.
 
@@ -11,25 +11,26 @@
 
 ## 🧭 Cómo usar esta documentación
 
-Esta carpeta es la **fuente única de verdad** del proyecto. Está hecha para que **cualquier integrante del equipo** —hoy o en el futuro— entienda todo sin tener que preguntar. Si eres nuevo (otro Cowork, otro Claude Code, un desarrollador, o tú mismo retomando), **lee en este orden:**
+Esta carpeta es la **fuente única de verdad** del proyecto. Está hecha para que **cualquier integrante del equipo** —hoy o en el futuro— entienda todo sin tener que preguntar. Si eres nuevo (otro Cowork, Claude Code, Fer, u otro desarrollador), **lee en este orden** (idéntico al de `CLAUDE.md` — si alguna vez difieren, es un bug de documentación):
 
 1. **[_meta/ESTADO_DEL_PROYECTO.md](_meta/ESTADO_DEL_PROYECTO.md)** — dónde vamos hoy, decisiones cerradas, qué sigue. **Empieza aquí siempre.**
-2. **[00-equipo/Hoja_de_Ruta.md](00-equipo/Hoja_de_Ruta.md)** — el **orden de operaciones** (qué va primero y después). Si dudas "¿esto va ahora?", míralo aquí.
-3. **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Trabajo.md)** — quiénes somos y cómo trabajamos (los 3 integrantes).
-3. **[01-negocio/Estrategia_Ganar_Lalos.md](01-negocio/Estrategia_Ganar_Lalos.md)** — el objetivo #1 y cómo lo logramos.
-4. **[02-producto/Plataforma_y_Verticales.md](02-producto/Plataforma_y_Verticales.md)** — **el marco de la plataforma:** un producto, varios giros. Léelo para no confundir "restaurante" (un vertical) con la plataforma completa.
-5. **[02-producto/PRD_ENSOULVE_Brasa.md](02-producto/PRD_ENSOULVE_Brasa.md)** — qué es el producto y su MVP.
-6. De ahí, lo técnico (`03-tecnico/`) y de entrega (`06-entrega/`) según tu rol.
+2. **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Trabajo.md)** — quiénes somos (los 4 integrantes) y cómo trabajamos.
+3. **[00-equipo/Guia_de_Prompts_para_Code.md](00-equipo/Guia_de_Prompts_para_Code.md)** — cómo se te asigna cada sprint (formato + etiqueta modelo·nivel). Aplica igual a Code y a Fer.
+4. **[02-producto/Plataforma_y_Verticales.md](02-producto/Plataforma_y_Verticales.md)** — **el marco de la plataforma:** un producto, varios giros. Léelo para no confundir "restaurante" (un vertical, documentado primero) con **Comercio** (el vertical que se construye primero — ver ESTADO).
+5. **[06-entrega/Backlog_Piloto_Comercio.md](06-entrega/Backlog_Piloto_Comercio.md)** — el **backlog vivo** del vertical que se construye ahora (fuente real de alcance; el PRD original quedó desfasado, ver nota en [PRD_Vertical_Comercio.md](02-producto/PRD_Vertical_Comercio.md)).
+6. **`AGENTS.md`** (raíz del repo) — antes de tocar código: patrones técnicos, y sobre todo el **candado de dinero/inventario** (no negociable).
+7. De ahí, lo técnico (`03-tecnico/`) y de entrega (`06-entrega/`) según tu rol. **[00-equipo/Hoja_de_Ruta.md](00-equipo/Hoja_de_Ruta.md)** da el mapa de fases a más alto nivel (útil para ubicar el proyecto completo, no imprescindible para arrancar un sprint).
 
 ---
 
-## 👥 El equipo (3 integrantes)
+## 👥 El equipo (4 integrantes)
 
 | Integrante | Rol | |
 |---|---|---|
 | **Claude Cowork** | 🧠 Cerebro / arquitecto: planea, investiga, documenta, diseña | "el genio que planea" |
-| **Claude Code** | 💻 Desarrollador: construye, investiga y piensa también | "el que ejecuta el código" |
-| **Jesús (humano)** | 📋 Project Manager + **conexión con el mundo real** | "el que da seguimiento y trae la realidad" |
+| **Claude Code** | 💻 Desarrollador (vía Abraham): construye, investiga y piensa también | "el que ejecuta el código" |
+| **Fer** | 👨‍💻 Desarrollador humano, con su propio Claude: construye igual que Code | "el otro que ejecuta el código" |
+| **Abraham (humano)** | 📋 Project Manager + **conexión con el mundo real** | "el que da seguimiento y trae la realidad" |
 
 Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Trabajo.md)**.
 
@@ -60,9 +61,14 @@ Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Traba
 - [Anti_Look_IA.md](02-producto/Anti_Look_IA.md) — **principio de marca:** cómo NO vernos genéricos/"hechos con IA" (clichés prohibidos).
 - [Critica_de_Diseno.md](02-producto/Critica_de_Diseno.md) — crítica de diseño profesional de las pantallas.
 - [Norte_Visual_Cobro.html](02-producto/Norte_Visual_Cobro.html) — **norte visual** del diseño (cobro con oficio, interactivo).
+- [Cobro.jsx](02-producto/Cobro.jsx) — prototipo visual de referencia de la pantalla de cobro (componente React independiente, no es parte de la app).
+- [Comparativa_SR_vs_ENSOULVE.html](02-producto/Comparativa_SR_vs_ENSOULVE.html) — comparativa visual lado a lado vs. Soft Restaurant.
 - [Criterios_de_Aceptacion.md](02-producto/Criterios_de_Aceptacion.md) — Dado/Cuando/Entonces de los flujos que tocan dinero.
 - [Catalogo_Reportes_y_Notificaciones.md](02-producto/Catalogo_Reportes_y_Notificaciones.md) — los 50+ reportes y las plantillas de WhatsApp.
 - [Pantallas_Clave_Mockups.html](02-producto/Pantallas_Clave_Mockups.html) — mockups visuales (abrir en navegador).
+- [Mapa_de_Teclas_Decisiones.md](02-producto/Mapa_de_Teclas_Decisiones.md) — **decisiones de teclado/accesibilidad** (por qué NO hay F-keys ni combos; el porqué detrás de `src/lib/cobro/atajos.ts`).
+- [Plan_Teclado_Sistema.md](02-producto/Plan_Teclado_Sistema.md) — plan de operación 100% por teclado para TODAS las pantallas (no solo cobro), spec de implementación.
+- [Rediseno_Claymorphism_Referencia.html](02-producto/Rediseno_Claymorphism_Referencia.html) / [_Spec.md](02-producto/Rediseno_Claymorphism_Spec.md) — objetivo visual del Sprint 15 (pulido + acento claymorphism), aprobado por Abraham — reproducir tal cual, no interpretar.
 
 ### `03-tecnico/` — Arquitectura e ingeniería
 - [Setup_y_Despliegue.md](03-tecnico/Setup_y_Despliegue.md) — **runbook de la app construida** (Sprint 1): estructura, env, base de datos (migrar/probar/seed), deploy a Cloudflare, decisiones y seguridad. **En vivo.**
@@ -81,7 +87,7 @@ Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Traba
 
 ### `04-investigacion/` — Investigación de mercado
 - [Investigacion_Soft_Restaurant.md](04-investigacion/Investigacion_Soft_Restaurant.md) — el incumbente del vertical **Restaurante**, pantalla por pantalla.
-- [Investigacion_Eleventa.md](04-investigacion/Investigacion_Eleventa.md) — el incumbente del vertical **Comercio** (el POS que usa el papá de Jesús): funciones, precios, huecos y nuestra jugada.
+- [Investigacion_Eleventa.md](04-investigacion/Investigacion_Eleventa.md) — el incumbente del vertical **Comercio** (el POS que usa el papá de Abraham): funciones, precios, huecos y nuestra jugada.
 - [Comparativa_PACs_Facturacion.md](04-investigacion/Comparativa_PACs_Facturacion.md) — Facturapi vs Facturama vs Finkok.
 
 ### `05-legal/` — Legal *(borradores del equipo, base LFPDPPP 2025; revisar con abogado si hay presupuesto)*
@@ -94,11 +100,12 @@ Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Traba
 ### `06-entrega/` — Entrega y ejecución
 - [Plan_de_Fases_y_Tiempos.md](06-entrega/Plan_de_Fases_y_Tiempos.md) — fases y cronograma.
 - [Backlog_y_Sprints.md](06-entrega/Backlog_y_Sprints.md) — épicas, sprints, DoD del vertical **Restaurante** (aún no arranca — ver nota al inicio del documento).
-- [Backlog_Piloto_Comercio.md](06-entrega/Backlog_Piloto_Comercio.md) — 🛒 **plan de construcción del piloto v1** (épicas → sprints → DoD) para Claude Code. Sprints 1–7 del MVP + la ola fast-follow (Crédito, Reportes, Proveedores/Compras) **ya mergeados y en producción**.
+- [Backlog_Piloto_Comercio.md](06-entrega/Backlog_Piloto_Comercio.md) — 🛒 **plan de construcción del piloto, fuente viva de alcance** (épicas → sprints → DoD). Sprints 1–13 **ya mergeados y en producción**; Sprint 14 en adelante se moldean aquí antes de construirse.
 - [Levantamiento_Tienda_Piloto.md](06-entrega/Levantamiento_Tienda_Piloto.md) — 🛒 **checklist de visita** a la tienda del papá (responde las preguntas abiertas del PRD de Comercio).
 - [Operacion_GTM_QA_Riesgos.md](06-entrega/Operacion_GTM_QA_Riesgos.md) — onboarding, go-to-market, QA, riesgos.
 - [Migracion_desde_SR.md](06-entrega/Migracion_desde_SR.md) — pasar a un cliente de Soft Restaurant sin dolor.
 - [Operacion_Detalles.md](06-entrega/Operacion_Detalles.md) — IVA/fiscal, runbooks de fallas, capacitación.
+- **Docs de sprint individuales** (detalle de construcción de un sprint específico, cuando el backlog no basta): [Sprint_9_Precio_Mayoreo.md](06-entrega/Sprint_9_Precio_Mayoreo.md) · [Sprint_9A_Prompt_Code.md](06-entrega/Sprint_9A_Prompt_Code.md) · [Sprint_10_Devoluciones.md](06-entrega/Sprint_10_Devoluciones.md) · [Sprint_11_Agente_Sin_Friccion.md](06-entrega/Sprint_11_Agente_Sin_Friccion.md) · [Sprint_13_Entradas_Salidas_Caja.md](06-entrega/Sprint_13_Entradas_Salidas_Caja.md). *(Sprint 12 y otros se moldearon directo en el backlog, sin doc aparte — no todos los sprints tienen uno.)*
 
 ### `07-cotizaciones/` — Cotizaciones para el cliente
 - Cotización Lalo's Birria: [PDF oscuro](07-cotizaciones/Cotizacion_Lalos_Birria_ENSOULVE.pdf) · [PDF claro](07-cotizaciones/Cotizacion_Lalos_Birria_ENSOULVE_CLARO.pdf) · [Word](07-cotizaciones/Cotizacion_Lalos_Birria_ENSOULVE.docx).
@@ -108,6 +115,7 @@ Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Traba
 - [Analisis_de_Brechas.md](_meta/Analisis_de_Brechas.md) — auditoría de qué falta y su estado (todas las brechas **cerradas**).
 - [Revision_de_Calidad.md](_meta/Revision_de_Calidad.md) — revisión de consistencia + cumplimiento legal; veredicto de la planeación.
 - [Glosario.md](_meta/Glosario.md) — términos del negocio, técnicos, legales y del equipo.
+- [Auditoria_Codex_Resumen.md](_meta/Auditoria_Codex_Resumen.md) — resumen de una auditoría de seguridad externa (hallazgos reales: fuga de backup en git, bypass de rol en Server Actions, RPC sin validar rol, script de seed sin guarda de producción) y qué se corrigió.
 
 ---
 
@@ -122,4 +130,4 @@ Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Traba
 
 ---
 
-*Última actualización del índice: 7 de julio de 2026 (ola fast-follow de Comercio — Crédito, Reportes, Proveedores/Compras — mergeada a `main` y en producción; ver [ESTADO_DEL_PROYECTO.md](_meta/ESTADO_DEL_PROYECTO.md)).*
+*Última actualización del índice: 20 de julio de 2026 (se unificó el orden de lectura con `CLAUDE.md`, se sumó a Fer al equipo, se indexaron documentos huérfanos y se corrigió `Hoja_de_Ruta.md`; ver [ESTADO_DEL_PROYECTO.md](_meta/ESTADO_DEL_PROYECTO.md)).*

@@ -77,7 +77,7 @@ Ya está planeado y no cambia entre giros: **cobro, formas de pago, corte de caj
 
 ## 6. Lo específico de **Comercio** (el PRIMER vertical a construir — abarrotes/forrajes del papá)
 
-> **Referencia del vertical Comercio:** [../04-investigacion/Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md) — análisis de **Eleventa**, el POS que usa el papá de Jesús (el "Soft Restaurant de las tiendas"). De ahí sale la lista de familiaridad a respetar y los huecos a aprovechar (recargas, pago de servicios, catálogo precargado, fiado con recordatorios).
+> **Referencia del vertical Comercio:** [../04-investigacion/Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md) — análisis de **Eleventa**, el POS que usa el papá de Abraham (el "Soft Restaurant de las tiendas"). De ahí sale la lista de familiaridad a respetar y los huecos a aprovechar (recargas, pago de servicios, catálogo precargado, fiado con recordatorios).
 
 Esto es lo que NO tiene el vertical de restaurante y hay que sumar para tiendas:
 - **Lector de código de barras** y **checkout rápido** (muchos artículos por venta).
@@ -103,9 +103,9 @@ Esto es lo que NO tiene el vertical de restaurante y hay que sumar para tiendas:
 
 ## 8. Orden de construcción (decisión 28-jun-2026 — Comercio primero)
 
-> **Cambio importante:** este orden se **invirtió** el 28-jun-2026. Antes era "Restaurante primero"; ahora se construye **Comercio primero**, con el negocio del papá de Jesús como cliente real + piloto. Registro en [../_meta/ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md).
+> **Cambio importante:** este orden se **invirtió** el 28-jun-2026. Antes era "Restaurante primero"; ahora se construye **Comercio primero**, con el negocio del papá de Abraham como cliente real + piloto. Registro en [../_meta/ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md).
 
-1. **Vertical Comercio primero** — ancla y piloto: **el negocio del papá de Jesús** (abarrotes/forrajes, hoy en Eleventa). Entra como **cliente real + piloto de bajo riesgo**: lo usa a diario y nos deja pulir el producto en operación real (cobro, inventario, fiado, offline) sin riesgo reputacional. Referencia del incumbente: [../04-investigacion/Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md).
+1. **Vertical Comercio primero** — ancla y piloto: **el negocio del papá de Abraham** (abarrotes/forrajes, hoy en Eleventa). Entra como **cliente real + piloto de bajo riesgo**: lo usa a diario y nos deja pulir el producto en operación real (cobro, inventario, fiado, offline) sin riesgo reputacional. Referencia del incumbente: [../04-investigacion/Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md).
 2. **Diseñar el núcleo y los datos extensibles desde ya** (con `tipo_negocio`), para que Restaurante se enchufe después sin rehacer. El núcleo común (~70%) se construye una sola vez.
 3. **Vertical Restaurante segundo** — es **Lalo's**, que **sigue siendo la meta comercial y la mina de oro de referidos** (mundo restaurantero). Toda la doc de "restaurante" ya está lista para cuando se retome. Estrategia: [../01-negocio/Estrategia_Ganar_Lalos.md](../01-negocio/Estrategia_Ganar_Lalos.md).
 4. **Vertical Servicios** — cuando llegue un cliente de ese giro.

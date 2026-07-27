@@ -1,7 +1,7 @@
 # Levantamiento de la tienda piloto (visita al negocio del papá) 🛒
 
 *Checklist de campo. Fecha: 28 de junio de 2026.*
-**Para qué:** lo que Jesús confirma **en la tienda** para responder las **preguntas abiertas** del [PRD_Vertical_Comercio.md](../02-producto/PRD_Vertical_Comercio.md) §7 y dejar el MVP listo para construir. Llévalo en el celular y ve llenando. Cada sección dice **a qué decisión del PRD alimenta**.
+**Para qué:** lo que Abraham confirma **en la tienda** para responder las **preguntas abiertas** del [PRD_Vertical_Comercio.md](../02-producto/PRD_Vertical_Comercio.md) §7 y dejar el MVP listo para construir. Llévalo en el celular y ve llenando. Cada sección dice **a qué decisión del PRD alimenta**.
 
 > Tip: además de llenar esto, **toma fotos** del equipo (impresora, escáner, báscula, etiquetas de modelo) y **graba un video corto** de una venta real en Eleventa — es el "antes" del piloto (como hicimos con Soft Restaurant).
 
@@ -57,7 +57,7 @@
 - [ ] ¿Qué tan cómodo es con tecnología? (define qué tan guiado debe ser): ____________________
 - [ ] ¿Qué lo haría decir "esto es mejor que Eleventa"?: ____________________
 
-## 8. Acuerdos del piloto  → *(alimenta decisión de precio/trato, pendiente de Jesús)*
+## 8. Acuerdos del piloto  → *(alimenta decisión de precio/trato, pendiente de Abraham)*
 - [ ] ¿Cómo se plantea el trato? (gratis durante piloto / precio fundador / estándar): ____________________
 - [ ] ¿Fecha tentativa para arrancar el piloto?: ____________________
 - [ ] ¿Acepta que usemos su tienda como **caso/testimonio** y para referidos?: ____________________

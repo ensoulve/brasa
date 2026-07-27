@@ -3,7 +3,7 @@
 *Cierra la decisión abierta de [Arquitectura_Tecnica.md](Arquitectura_Tecnica.md) §11. Fecha: 28 de junio de 2026.*
 **Para qué:** elegir sobre qué base construir el **piloto de Comercio** (tienda del papá) sin rehacer después.
 
-> ✅ **DECIDIDO (28-jun-2026): Supabase (plan Pro + add-on PITR).** Jesús delegó la decisión técnica al equipo (Cowork/Code); queda cerrada. El único compromiso de Jesús es el **gasto base** (~$25 USD/mes/proyecto + PITR).
+> ✅ **DECIDIDO (28-jun-2026): Supabase (plan Pro + add-on PITR).** Abraham delegó la decisión técnica al equipo (Cowork/Code); queda cerrada. El único compromiso de Abraham es el **gasto base** (~$25 USD/mes/proyecto + PITR).
 
 > **Por qué: Supabase (plan Pro + add-on PITR) para el piloto y el MVP comercial.** Es PostgreSQL administrado con **RLS, Realtime, Auth y Storage** de fábrica, y su **PITR (respaldo del WAL cada ~2 min)** cumple nuestra promesa de **RPO ≤ 5 min** sin construir infraestructura de respaldo. Como es Postgres estándar, **no nos amarra**: si algún día conviene, se migra a Postgres propio.
 
@@ -99,7 +99,7 @@ Mientras tanto, **Supabase es la vía correcta** para llegar rápido a un piloto
 
 ## 7. Decisión
 
-- **Decidido:** Supabase **Pro + PITR** para piloto y MVP comercial; producción en Pro, dev/staging en Free. Jesús delegó la decisión técnica; su único compromiso es el gasto base (~$25/mes + PITR).
+- **Decidido:** Supabase **Pro + PITR** para piloto y MVP comercial; producción en Pro, dev/staging en Free. Abraham delegó la decisión técnica; su único compromiso es el gasto base (~$25/mes + PITR).
 - **Otras decisiones técnicas que siguen abiertas** (no las cierra este doc): forma del **puente de impresión** (Raspberry Pi vs. app de escritorio) y **pasarela de pago** MX (Fase 2). Ver [Arquitectura_Tecnica.md](Arquitectura_Tecnica.md) §11.
 - **Acción al arrancar (piloto, $0):** crear el proyecto en Supabase (**Free**), montar el **`pg_dump` horario a Cloudflare R2** (respaldo offsite) + ping diario anti-pausa. **Subir a Pro + PITR** al llegar el 2º cliente de paga o al hacer la promesa formal de RPO ≤ 5 min.
 
