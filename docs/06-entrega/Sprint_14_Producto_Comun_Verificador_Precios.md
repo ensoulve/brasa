@@ -1,7 +1,7 @@
 # Sprint 14 — Producto común ("Varios") + Verificador de precios (paridad Eleventa)
 
 *Plan de construcción para Code o Fer. Planeación: 20 de julio de 2026 (Cowork + Abraham).*
-**Estado:** 📝 **PLANEADO — listo para construir.** Dos funciones independientes, con perfil de riesgo distinto — por eso van como **dos partes con DoD y prompt separados** (se pueden asignar a builders distintos, o al mismo en dos tandas):
+**Estado:** ✅ **MERGEADO a `main`** ([PR #57](https://github.com/ensoulve/brasa/pull/57), 27-jul-2026). Dos funciones independientes, con perfil de riesgo distinto — por eso se construyeron como **dos partes** (mismo prompt, un solo PR):
 - **Parte A — Producto común:** toca dinero (nueva forma de línea de venta, precio libre sin catálogo). Candado de por medio.
 - **Parte B — Verificador de precios:** solo lectura, no escribe nada. Bajo riesgo.
 
@@ -129,10 +129,11 @@ Reglas: sin F-keys ni combos (botón + clic, patrón del proyecto), touch target
 ---
 
 ## Definition of Done
-- [ ] **Parte A:** migración con `crear_venta` extendido (líneas genéricas) + `registrar_devolucion` corregido (no truena con `producto_id null`), botón + modal de producto común, server action, 7 bloques de aserciones nuevos en `rls_isolation.sql`, prueba de reportes confirmando `lineasSinCosto`.
-- [ ] **Parte B:** botón + modal de verificador de precios sobre `CampoBusqueda` (no `<input>` nativo), muestra precio de mayoreo si aplica, "Agregar a la venta" funcional, cero escrituras.
-- [ ] `tsc` + `build` + `db:test` verdes en ambas partes; caminos felices en navegador; `graphify update .`.
-- [ ] Rama(s) del sprint; **sin push/merge a `main` sin OK de Abraham**.
+- [x] **Parte A:** migración con `crear_venta` extendido (líneas genéricas) + `registrar_devolucion` corregido (no truena con `producto_id null`), botón + modal de producto común, server action, 7 bloques de aserciones nuevos en `rls_isolation.sql`, prueba de reportes confirmando `lineasSinCosto`.
+- [x] **Parte B:** botón + modal de verificador de precios sobre `CampoBusqueda` (no `<input>` nativo), muestra precio de mayoreo si aplica, "Agregar a la venta" funcional, cero escrituras.
+- [x] `tsc` + `build` + `db:test` verdes en ambas partes; caminos felices en navegador (venta con línea libre → reportes "sin costo" → devolución sin tronar; verificador busca → muestra niveles → agrega); `graphify update .`.
+- [x] Autorevisión antes de pedir revisión: encontró y corrigió 2 hallazgos reales en el Verificador (touch-target de 36px, foco perdido al elegir un resultado), verificados en vivo.
+- [x] Rama `feat/sprint-14-producto-comun-verificador`; **mergeado a `main` con OK de Abraham** ([PR #57](https://github.com/ensoulve/brasa/pull/57)).
 
 ---
 
