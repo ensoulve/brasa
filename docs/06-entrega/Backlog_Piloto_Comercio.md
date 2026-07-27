@@ -203,21 +203,21 @@ Dos partes, ninguna tocó dinero: **Parte A** — pulido plano en operación (au
 
 ---
 
-## Sprint 16 — Claymorphism completo en pantallas operativas  → 📝 **PLANEADO** ([Sprint_16_Clay_Completo_Operacion.md](Sprint_16_Clay_Completo_Operacion.md), 23-jul-2026)
+## Sprint 16 — Claymorphism completo en pantallas operativas  → ✅ **MERGEADO** ([PR #49](https://github.com/ensoulve/brasa/pull/49)/[#50](https://github.com/ensoulve/brasa/pull/50) addendum, 23/25-jul-2026 · plan [Sprint_16_Clay_Completo_Operacion.md](Sprint_16_Clay_Completo_Operacion.md))
 > 🎯 **Decisión final de Abraham (23-jul-2026):** el claymorphism se extiende a TODO el sistema — ya no hay separación deleite/operación. Historial completo y criterio de reversión (hipótesis a validar con el piloto) en [Anti_Look_IA.md §1.1](../02-producto/Anti_Look_IA.md). Objetivo visual: [Pulido_Operacion_Referencia.html](../02-producto/Pulido_Operacion_Referencia.html). Receta: [Rediseno_Claymorphism_Spec.md](../02-producto/Rediseno_Claymorphism_Spec.md).
 
 Aplica la receta clay (panel/renglón/CTA/menú) a las mismas ~10 pantallas + login que Sprint 15 Parte A dejó en plano. Incluye subir el botón "Abrir turno" (PR #48) de la versión suavizada a clay completo, y corregir un bug real de layout (nombre de producto se encima con el precio en renglones angostos). Sonnet 5·Extra.
 
 ---
 
-## Sprint 17 — Identidad y consistencia (el grano + limpieza de oficio)  → ✅ **CONSTRUIDO Y VERIFICADO**, pendiente de merge ([Sprint_17_Identidad_y_Consistencia.md](Sprint_17_Identidad_y_Consistencia.md), 25-jul-2026)
+## Sprint 17 — Identidad y consistencia (el grano + limpieza de oficio)  → ✅ **MERGEADO** ([PR #51](https://github.com/ensoulve/brasa/pull/51), 25-jul-2026 · plan [Sprint_17_Identidad_y_Consistencia.md](Sprint_17_Identidad_y_Consistencia.md))
 > 🎯 **No es más claymorphism.** Revisión de diseño hecha en la app real corriendo (25-jul), tras cerrar Sprint 16. Objetivo visual aprobado por Abraham: [Identidad_y_Consistencia_Referencia.html](../02-producto/Identidad_y_Consistencia_Referencia.html).
 
 Tres partes. **A — errores objetivos:** el Panel está desalineado 320px con su propio `h1` (medido con `getBoundingClientRect`) y es una columna angosta en pantalla ancha; `/ventas` es el único estado vacío que no usa `EstadoVacio` (usa `border-dashed`, convención de placeholder); el error de "no se encontró" en Cobro sale a ~700px del campo que lo causó. **B — identidad:** construir el **grano**, documentado desde el 25-jun en `Sistema_de_Diseno.md` y listado en `Anti_Look_IA.md` como el reemplazo del glow, con **0 apariciones en el código** — es la única capa de marca que quedó sin construir. **C — consistencia:** la mono-mayúscula está en todo lo chico y dejó de ser señal (+ el eyebrow repite el `h1`: "REPORTES" sobre "Reportes"); el ámbar hace de acento y de advertencia a la vez mientras `--warning`/`--destructive` existen sin usarse; y una existencia negativa (`-3`) se ve idéntica a un `11`, que es un error operativo invisible. Sonnet 5·Extra.
 
 ---
 
-## Sprint 18 — Densidad, escala y confirmación  → 📝 **PLANEADO** ([Sprint_18_Densidad_y_Escala.md](Sprint_18_Densidad_y_Escala.md), 25-jul-2026)
+## Sprint 18 — Densidad, escala y confirmación  → ✅ **MERGEADO** ([PR #52](https://github.com/ensoulve/brasa/pull/52), 26-jul-2026 · plan [Sprint_18_Densidad_y_Escala.md](Sprint_18_Densidad_y_Escala.md))
 > 🎯 **Segunda ronda de revisión de diseño**, ésta de *comportamiento bajo uso real* (la del Sprint 17 fue de superficie). Todo medido en la app corriendo. Objetivo visual: [Densidad_y_Escala_Referencia.html](../02-producto/Densidad_y_Escala_Referencia.html).
 
 **A — Densidad (lo más importante):** el ticket de `/cobro` muestra **3 artículos** (lista de 228px ÷ renglón de 68px) mientras sobran **165px de pantalla vacía** debajo, porque el panel tiene alto fijo. Una canasta de abarrotes son 5–15 artículos. Meta: **≥6 renglones a 1366×768**, bajando el renglón a 56px (= 44px de botón táctil + 6+6 de padding; el botón no se toca) y haciendo que los paneles crezcan con la ventana. **B — Escala:** hay 8 tamaños de texto en uso, cinco apretados entre 10 y 14 (1px de diferencia no es jerarquía) y un hueco entre 16 y 24; se adopta `11·12·14·16·20·24·32` y se le da trabajo al peso 600 (hoy 4 usos). **C — Confirmación:** nada avisa que el producto entró; el beep del escáner confirma la *lectura*, no que el POS *encontró* el producto — resalte del renglón nuevo + sonido solo en fallo, apagable. **D:** `4px` de radio usado 150 veces fuera del sistema de tokens. Sonnet 5·Extra.

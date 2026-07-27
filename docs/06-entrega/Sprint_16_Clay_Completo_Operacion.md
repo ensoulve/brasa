@@ -1,7 +1,7 @@
 # Sprint 16 — Claymorphism completo en pantallas operativas
 
 *Plan de construcción para Code o Fer. Planeación: 23 de julio de 2026 (Cowork + Abraham).*
-**Estado:** 📝 **PLANEADO — listo para construir.** **No toca dinero ni inventario** — es CSS/componentes, cero migraciones/RPCs. Depende del cierre de Sprint 15 (ya construido, PR #48 mergeado) — este sprint **extiende** ese trabajo, no lo rehace desde cero.
+**Estado:** ✅ **MERGEADO a `main`** ([PR #49](https://github.com/ensoulve/brasa/pull/49) + [PR #50](https://github.com/ensoulve/brasa/pull/50) addendum de login/input, 23 y 25-jul-2026). **No toca dinero ni inventario** — es CSS/componentes, cero migraciones/RPCs. Depende del cierre de Sprint 15 (ya construido, PR #48 mergeado) — este sprint **extiende** ese trabajo, no lo rehace desde cero.
 
 ## 0. Por qué existe este sprint (la vuelta completa de la decisión)
 

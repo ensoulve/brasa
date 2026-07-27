@@ -1,7 +1,7 @@
 # Sprint 18 — Densidad, escala y confirmación (que el instrumento afine)
 
 *Plan de construcción para Code o Fer. Planeación: 25 de julio de 2026 (Cowork + Abraham).*
-**Estado:** ✅ **CONSTRUIDO Y VERIFICADO** — rama `feat/sprint-18-densidad-escala`, commit `e5f0cd4` (22 archivos). Revisado por Cowork con `git diff` completo + medición en vivo (`getBoundingClientRect`/`getComputedStyle`) + navegación real en los dos temas. **Un hallazgo de calibración de la meta (no un defecto de código) — ver addendum.** **No toca dinero ni inventario** — layout, tokens y una señal sonora; cero migraciones/RPCs.
+**Estado:** ✅ **MERGEADO a `main`** ([PR #52](https://github.com/ensoulve/brasa/pull/52), 26-jul-2026) — rama `feat/sprint-18-densidad-escala`, commit `e5f0cd4` (22 archivos). Revisado por Cowork con `git diff` completo + medición en vivo (`getBoundingClientRect`/`getComputedStyle`) + navegación real en los dos temas. **Un hallazgo de calibración de la meta sigue abierto (no es un defecto de código) — ver addendum:** confirmar con Abraham si la PC de mostrador corre en modo kiosco. **No toca dinero ni inventario** — layout, tokens y una señal sonora; cero migraciones/RPCs.
 
 > **Objetivo visual:** [Densidad_y_Escala_Referencia.html](../02-producto/Densidad_y_Escala_Referencia.html) — cinco bloques antes/después, todos con medición real de la app corriendo.
 

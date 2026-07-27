@@ -1,7 +1,7 @@
 # Sprint 17 — Identidad y consistencia (el grano + limpieza de oficio)
 
 *Plan de construcción para Code o Fer. Planeación: 25 de julio de 2026 (Cowork + Abraham).*
-**Estado:** ✅ **CONSTRUIDO Y VERIFICADO** — rama `feat/sprint-17-identidad-consistencia`, 4 commits (`e2130b7` sprint · `6ca098d` grano corregido · `7808fa9` /turno alineado · `7d0b125` botón). Revisado por Cowork con `git diff` + medición de contraste propia + navegación real en los dos temas. **Sin pendientes — listo para que Abraham revise y mergee.** **No toca dinero ni inventario** — es CSS/componentes/tokens, cero migraciones/RPCs. Depende del cierre de Sprint 16 (clay completo, construido y verificado, pendiente de merge).
+**Estado:** ✅ **MERGEADO a `main`** ([PR #51](https://github.com/ensoulve/brasa/pull/51), 25-jul-2026) — rama `feat/sprint-17-identidad-consistencia`, 4 commits (`e2130b7` sprint · `6ca098d` grano corregido · `7808fa9` /turno alineado · `7d0b125` botón). Revisado por Cowork con `git diff` + medición de contraste propia + navegación real en los dos temas. **No toca dinero ni inventario** — es CSS/componentes/tokens, cero migraciones/RPCs. Depende del cierre de Sprint 16 (clay completo, mergeado — [PR #49](https://github.com/ensoulve/brasa/pull/49)/[#50](https://github.com/ensoulve/brasa/pull/50)).
 
 > **Objetivo visual (apruébalo antes de construir):** [Identidad_y_Consistencia_Referencia.html](../02-producto/Identidad_y_Consistencia_Referencia.html) — seis bloques antes/después lado a lado. **Aprobado por Abraham el 25-jul-2026.**
 
