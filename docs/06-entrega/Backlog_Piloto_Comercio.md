@@ -224,7 +224,12 @@ Tres partes. **A — errores objetivos:** el Panel está desalineado 320px con s
 
 ---
 
-## Sprint 19 — Catálogo real + Observabilidad (cierra E1 y E7)  → 📝 título (re-secuenciado tras paridad + rediseño)
+## Sprint 19 — Navbar: separar operación de administración  → 📋 planeado ([Sprint_19_Navbar_Administracion.md](Sprint_19_Navbar_Administracion.md))
+Los 9 botones del navbar de dueño-admin le dan el mismo peso visual a lo que se usa cada 30 segundos (Cobro, Turno) que a lo que se usa de vez en cuando (Ventas, Panel, Reportes, Configuración) — ni Eleventa ni los POS web modernos revisados (Shopify, Lightspeed, Clover, Loyverse, Toast) hacen eso (ver [Investigacion_Eleventa.md §9.5](../04-investigacion/Investigacion_Eleventa.md)). **Decisión de Abraham (27-jul-2026), tras ver el mockup [Navbar_Referencia.html](../02-producto/Navbar_Referencia.html):** Opción B — la fila baja a 6 botones (los 5 de operación sin cambio + un botón nuevo "Administración"), con Ventas/Panel/Reportes/Configuración dentro de un menú desplegable. El cajero no nota ningún cambio (nunca vio esos 4). Sonnet 5·Medio.
+
+---
+
+## Sprint 20 — Catálogo real + Observabilidad (cierra E1 y E7)  → 📝 título (re-secuenciado tras paridad + rediseño + navbar)
 Ya no es lo primero: para que el papá opere necesita **sentirlo como Eleventa** (paridad) antes que **cargarle sus 1000+ productos**. Contenido (a detallar al llegar):
 - **Importador del catálogo real de Eleventa** (`scripts/import-eleventa.mjs`): upsert idempotente por `codigo_barras`, dry-run + `--apply`, reporte; maneja productos a granel y carga costos (habilita la ganancia real en `/reportes`). *Depende del export que saque Abraham en la tienda.*
 - **Observabilidad** (cierra los 2 pendientes del Sprint 7): health-check + alerta a Abraham si se cae; captura de errores (Sentry); telemetría mínima (tiempo de cobro, ventas offline sincronizadas).

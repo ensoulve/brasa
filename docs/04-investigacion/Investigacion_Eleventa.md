@@ -179,6 +179,18 @@ Estado: ✅ tenemos · ⚠️ parcial · ❌ falta · ⛔ fuera de alcance (deci
 
 > **Cómo funciona el mayoreo en Eleventa (re-investigado 7-jul-2026, doc oficial) — y por qué lo superamos.** Eleventa tiene **un solo segundo precio** por producto ("Precio al mayoreo"), activado **solo a mano con F11** (la línea se resalta en amarillo), **sin umbral automático por cantidad**. Dos cosas que su propia gente exige y Eleventa **no** tiene: (1) **varios niveles** (menudeo/medio mayoreo/mayoreo — de las peticiones más votadas en su foro), y (2) **que baje solo por cantidad** (por caja/saco). **Decisión de Abraham (7-jul):** no copiamos, superamos donde hay demanda real → el [Sprint 9](../06-entrega/Sprint_9_Precio_Mayoreo.md) construye **N niveles definibles por el dueño + automático por cantidad-umbral + F11 para forzar**, aplicando también a peso (forrajes del papá). Fuente: [Descuentos y precios de mayoreo — eleventa.com](https://eleventa.com/aprender/descuentos-precio-mayoreo) · [foro: "más niveles de precio"](https://puntodeventa.uservoice.com/forums/13335-sugerencias-para-eleventa-punto-de-venta/suggestions/296969-manejar-mas-niveles-de-precio-menudeo-medio-mayo).
 
+### 9.5 Navegación visual — la barra de botones, más allá de las teclas
+
+*Añadido el 27-jul-2026, para fundamentar el rediseño del navbar propio ([Sprint 19](../06-entrega/Sprint_19_Navbar_Administracion.md)). Fuente: [Conociendo Eleventa — eleventa.com](https://eleventa.com/aprender/conociendo-eleventa).*
+
+Eleventa muestra una fila plana de botones etiquetados: **Ventas · Inventario · Reportes · Clientes · Configuración**. De ésos, 4 tienen una tecla F asociada de uso constante (F1 Ventas, F2 Clientes/crédito, F3 Productos, F4 Inventario — ver §9.1); **Configuración, Corte y Facturación se alcanzan solo con clic, sin F-key**. No usa menús de Windows tradicionales ni un sidebar — es una ventana con chrome propio (minimizar/cerrar personalizados).
+
+**El patrón real:** Eleventa ya separa por frecuencia de uso, solo que lo hace con la tecla (F-key vs. solo-clic) en vez de con jerarquía visual — los 9 botones de nuestro navbar actual, en cambio, no hacen ninguna distinción, ni por tecla ni por peso visual.
+
+**Comparación con POS web modernos** (no es paridad con Eleventa — es de escritorio y no resuelve esto — sino contexto para diseñar bien un navbar *web*): Shopify POS v10 usa una barra lateral con solo 3 ítems sueltos (Órdenes, Productos, Clientes) y el resto (Analítica, Caja, Personal, Configuración, Soporte, Conectividad, Bloquear pantalla) detrás de un botón "More". Lightspeed Retail S-Series y Clover usan un solo botón de menú principal que despliega categorías. Loyverse deja la pantalla de venta casi sin nav (un botón de menú en la esquina). Toast hace su navegación contextual a la mesa/área de servicio activa, no una barra fija.
+
+Esto fundamentó la Opción B del [Sprint 19](../06-entrega/Sprint_19_Navbar_Administracion.md) (elegida por Abraham): agrupar Ventas/Panel/Reportes/Configuración detrás de un único punto de entrada ("Administración"), separando lo operativo (uso constante) de lo administrativo (uso ocasional) — mismo espíritu que el F-key/solo-clic de Eleventa, llevado a jerarquía visual en vez de atajo de teclado.
+
 ---
 
 ## Documentos relacionados
