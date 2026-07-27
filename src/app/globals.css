@@ -262,39 +262,39 @@ html {
     background-blend-mode: multiply;
   }
   /*
-    Oscuro: multiply sobre casi-negro sigue sin servir (oscurece lo que ya es
-    casi negro = nada). overlay contra --card/--background oscuros, probado a
-    ojo en vivo (mismo permiso de ajuste que las sombras clay) — se ve como
-    grano tenue sin ensuciar el panel ni pisar el contraste del texto. La
-    opacity del SVG es mayor que la del claro (.3 vs .12) porque overlay
-    contra un fondo casi negro se mueve mucho menos que multiply contra uno
-    claro — a igual opacity el oscuro se sentía plano; re-verificado que el
-    margen de contraste AA se mantiene sano a este valor (ver §7 del Sistema
-    de Diseño).
+    Oscuro: SIN grano (decisión final, 27-jul-2026 — revierte los dos
+    intentos anteriores de calibrar opacity/color en este mismo bloque).
+    Reportado por Abraham: "no me gusta el fondo gris en modo oscuro".
 
-    Corrección (26-jul-2026, reportado por Abraham: "no me gusta el fondo
-    gris en modo oscuro"): a opacity .3 el grano se ve como estática GRIS
-    encima de un fondo que apenas tiene 3-4 unidades de calidez (--background
-    #141210 es casi negro puro), mientras que en claro el fondo tiene 21
-    unidades de separación entre canales y absorbe la misma textura sin
-    problema. Verificado en vivo con Claude-in-Chrome (A/B del mismo panel):
-    la hipótesis inicial (que feTurbulence genera ruido con canales R/G/B no
-    correlacionados y por eso "compite" con el tono cálido) se probó con un
-    promedio de color por Canvas 2D — desaturar el ruido (feColorMatrix
-    saturate=0) cambia el promedio en <0.1 unidades, o sea NO es la causa.
-    La causa real es la INTENSIDAD: opacity .3 hace que cualquier textura de
-    alto contraste se lea como "estática de TV", sin importar el tono. Bajado
-    a **.2** (antes .3) — visualmente limpio y cálido en A/B directo, y baja
-    el riesgo de contraste en vez de subirlo (menos varianza de ruido = más
-    cerca del `--background` plano ya medido en §7, nunca peor). Se deja el
-    feColorMatrix (desaturar) de todas formas — no es la causa dominante,
-    pero es más correcto (grano acromático real en vez de "nieve" de color)
-    y no tiene costo. No se tocó el claro (no mostraba el problema).
+    Se probaron dos hipótesis y las dos fallaron contra el mismo problema
+    de raíz: --background/--card en oscuro son casi negro puro (apenas 3-4
+    unidades de separación entre canales R/G/B; en claro son 21). (1) Bajar
+    opacity de .3 a .2 + desaturar el ruido — se veía "menos intenso" en
+    capturas automatizadas, pero Abraham lo revisó en producción con sus
+    propios ojos y seguía leyéndose gris. (2) Teñir el ruido de ámbar con un
+    feColorMatrix a medida (probado incluso con un tinte agresivo, R:G:B ≈
+    1:0.5:0.1) — sin cambio perceptible. Confirmado con Canvas 2D que ni
+    siquiera el promedio de color cambia de forma significativa: a una
+    luminancia tan baja (fondo ~20/255) la resolución de 8 bits por canal ya
+    no alcanza para que un matiz se perciba — cualquier textura de alto
+    contraste ahí se lee como estática gris sin importar de qué color sea
+    el ruido. No es un bug de implementación, es un límite perceptual del
+    propio fondo.
+
+    Decisión (con Abraham, 27-jul-2026): en vez de perseguir una calibración
+    que no puede funcionar, oscuro se queda SIN grano — la textura de
+    profundidad la sigue dando la sombra clay de 3 capas de `.clay-panel`
+    (ver abajo), que no depende de que el ojo perciba matiz. Claro conserva
+    su grano (§ arriba, .12 multiply) — ahí sí funciona porque el fondo
+    tiene margen de color de sobra. Si en el futuro se sube la calidez base
+    de --background/--card en oscuro (cambio de paleta más grande, no solo
+    de esta receta), se puede reintentar grano ahí — hasta entonces, no
+    reintroducir background-image en .dark .grano/.dark .clay-panel sin
+    antes subir esa calidez base.
   */
   .dark .grano,
   .dark .clay-panel {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.2'/%3E%3C/svg%3E");
-    background-blend-mode: overlay;
+    background-image: none;
   }
 
   .clay-panel {
