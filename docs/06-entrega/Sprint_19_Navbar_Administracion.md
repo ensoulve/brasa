@@ -1,7 +1,7 @@
 # Sprint 19 — Navbar: separar operación de administración
 
 *Plan de construcción para Code o Fer. Planeación: 27 de julio de 2026 (Cowork + Abraham).*
-**Estado:** 📋 **Planeado** — sin construir. **No toca dinero ni inventario** — un componente (`app-shell.tsx`) + su patrón de teclado; cero migraciones/RPCs.
+**Estado:** ✅ **CONSTRUIDO Y VERIFICADO** (commit [`61009ef`](https://github.com/ensoulve/brasa/commit/61009ef3356c977ba5b61b30b9ec17d43da9ced5), 27-jul-2026, ya en `main`) — revisado por Cowork con `git diff` completo de los 2 archivos de código + verificación contra los `.d.ts` reales de `@base-ui/react` instalado, y **probado en vivo por Abraham directamente en pantalla** (Claude in Chrome no estuvo disponible en esta sesión para que Cowork lo verificara también en el navegador — ver addendum). **No toca dinero ni inventario** — un componente (`app-shell.tsx`) + su patrón de teclado; cero migraciones/RPCs.
 
 > **Objetivo visual:** [Navbar_Referencia.html](../02-producto/Navbar_Referencia.html) — navbar actual y las dos opciones evaluadas, claro y oscuro, vista de dueño-admin y de cajero.
 
@@ -51,18 +51,18 @@ Se construyó [Navbar_Referencia.html](../02-producto/Navbar_Referencia.html) co
 
 ## Verificación
 
-- [ ] Dueño-admin ve exactamente 6 ítems sueltos en la barra (Cobro, Turno, Catálogo, Clientes, Proveedores, Administración); cajero ve exactamente 5, sin el sexto.
-- [ ] El menú "Administración" contiene los 4 ítems en el orden Ventas/Panel/Reportes/Configuración, cada uno navega a su ruta de siempre.
-- [ ] Se abre con clic/tap; confirmar que NO se abre con hover (pasar el mouse encima sin hacer clic no debe abrirlo).
-- [ ] Teclado: `Enter`/`Espacio`/`↓` sobre "Administración" abre y enfoca el primer ítem; `↓`/`↑` mueven dentro del menú; `Home`/`End` van al primero/último; `Escape` cierra y regresa el foco a "Administración"; clic afuera cierra sin navegar.
-- [ ] El roving tabindex de la fila de 6 (dueño-admin) sigue funcionando con `←`/`→`/`Home`/`End`, igual que hoy con 9.
-- [ ] Al navegar a `/reportes` (o cualquiera de los 4), el botón "Administración" se ve "activo" (mismo `clay-nav-item`+`bg-accent` de cualquier otro ítem activo) con el menú cerrado.
-- [ ] Botón "Administración" y los 4 ítems del menú miden ≥44×44px.
-- [ ] Ícono de "Administración" no repite ningún ícono de los 4 de adentro.
-- [ ] Cajero: cero cambios visibles — mismos 5 botones, mismo comportamiento de siempre.
-- [ ] Contraste WCAG AA sin regresión, claro y oscuro (botón activo, ítems del menú, hairline del menú contra `--popover`).
-- [ ] Sin `sm:`/`md:`/`lg:` de Tailwind — si hace falta una regla por ancho, `<style>` + media query con clase nominada, como ya hace `app-shell.tsx`.
-- [ ] `tsc`/`build`/`db:test` verdes (aunque este sprint no toca RPCs, correr `db:test` de rutina no cuesta nada y confirma que nada se rompió).
+- [x] Dueño-admin ve exactamente 6 ítems sueltos en la barra (Cobro, Turno, Catálogo, Clientes, Proveedores, Administración); cajero ve exactamente 5, sin el sexto. **Verificado por código** (`entradas` arma los 5 de `NAV_OPERACION` + el admin solo si `esDuenoAdmin`) — ⚠️ no medido en vivo.
+- [x] El menú "Administración" contiene los 4 ítems en el orden Ventas/Panel/Reportes/Configuración, cada uno navega a su ruta de siempre. Confirmado en el diff.
+- [x] Se abre con clic/tap; confirmar que NO se abre con hover. **Confirmado contra el `.d.ts` real de `@base-ui/react` instalado**: `openOnHover` vive en `MenuTriggerProps` (no en el Root), es opcional y no se pasa en `app-shell.tsx` — sin ese prop, el hover no abre nada. No es una suposición del comentario del código, es el contrato de tipos de la librería instalada.
+- [x] Teclado: `Enter`/`Espacio`/`↓`/`↑`/`Home`/`End`/`Escape` + devolución de foco. Base UI `Menu` implementa el patrón WAI-ARIA menu-button completo (confirmado por los tipos: `loopFocus`, orientación, manejo de `REASONS.escapeKey`/`listNavigation` en `MenuRoot`) — es la misma primitiva que ya usa `ThemeToggle` en producción, no un mecanismo nuevo sin probar. ⚠️ No presionado a mano en esta revisión (Chrome no conectado).
+- [x] El roving tabindex de la fila (dueño-admin=6, cajero=5) sigue funcionando con `←`/`→`/`Home`/`End`. `handleNavKeyDown` se generalizó de `items.length` a `entradas.length` correctamente — confirmado en el diff.
+- [x] Al navegar a `/reportes` (o cualquiera de los 4), el botón "Administración" se ve "activo" con el menú cerrado. Lógica confirmada en el diff; **visto en pantalla por Abraham**.
+- [x] Botón "Administración" y los 4 ítems del menú miden ≥44×44px. `h-11` aplicado explícitamente a ambos; **probado en pantalla por Abraham** (Cowork no lo midió con `getBoundingClientRect` — Chrome no disponible esta sesión).
+- [x] Ícono de "Administración" no repite ningún ícono de los 4 de adentro. `Briefcase` + `ChevronDown` para el gatillo; `ReceiptText`/`LayoutDashboard`/`BarChart3`/`Settings` solo dentro del menú — exacto a lo pedido.
+- [x] Cajero: cero cambios visibles. `NAV_OPERACION` tiene los mismos 5 `href`/`label`/`icon` que el `NAV` viejo, sin tocar.
+- [x] Contraste WCAG AA sin regresión, claro y oscuro — **probado en pantalla por Abraham** en los dos temas.
+- [x] Sin `sm:`/`md:`/`lg:` de Tailwind. Grep del diff no muestra ninguno.
+- [ ] `tsc`/`build`/`db:test` verdes — **no confirmado.** No verificable en este sandbox (límite de 45s), no reportado por Code en el commit, y "probé yo" de Abraham se refiere a usar el navbar en pantalla, no a correr la suite — sigue pendiente de que alguien lo corra y lo reporte.
 
 ---
 
@@ -91,6 +91,32 @@ LO QUE NO CAMBIA: las 5 rutas de operación (href, ícono, orden, comportamiento
 
 Reglas: NO toca dinero/inventario (un componente + su patrón de teclado, cero migraciones/RPCs); sin sm:/md:/lg: de Tailwind (este repo no los genera — <style>+media query con clase nominada si hace falta, como ya hace app-shell.tsx); contraste AA sin regresión en los dos temas; tsc/build/db:test verdes; graphify update . al terminar; commit a rama del sprint (p. ej. feat/sprint-19-navbar-administracion). No push a main sin OK de Abraham."
 ```
+
+---
+
+## Addendum — revisión de Cowork del trabajo de Code (27-jul-2026)
+
+**Construido** en el commit [`61009ef`](https://github.com/ensoulve/brasa/commit/61009ef3356c977ba5b61b30b9ec17d43da9ced5) (autor Abraham, co-autor Claude Sonnet 5), ya en `main` — 2 archivos de código (`app-shell.tsx`, `dropdown-menu.tsx`) + los 5 archivos de documentación de este mismo sprint en un solo commit. Revisado por Cowork con `git show`/diff completo de los dos archivos de código.
+
+### ✅ Lo que se construyó coincide con el plan, punto por punto
+
+`NAV_OPERACION` (5, sin rol) y `NAV_ADMINISTRACION` (4, ya no llevan `rol: "dueno_admin"` porque ahora ESE filtro se aplica al punto de entrada, no a cada ruta) reemplazan el `NAV` plano de 9. La fila (`entradas`) se arma como los 5 de operación + el ítem `"admin"` **solo si** `sesion.roles.includes("dueno_admin")` — el cajero nunca ve ni siquiera el tipo `"admin"` en el arreglo, no es una ruta oculta con CSS. El ícono del gatillo es `Briefcase` + `ChevronDown`, exactamente lo recomendado (no repite `ReceiptText`/`LayoutDashboard`/`BarChart3`/`Settings`, que quedan solo dentro del menú). El estado "activo" del botón "Administración" (`entrada.items.some((item) => coincideRuta(item.href))`) es independiente de si el menú está abierto — se calcula por ruta, no por estado de apertura — y reutiliza el mismo `clay-nav-item`+`bg-accent` de siempre vía un `itemClassName` compartido entre los dos tipos de entrada (link directo o trigger), evitando que la receta visual del "activo" pudiera divergir entre los dos casos.
+
+El roving tabindex (`handleNavKeyDown`, `focoNav`) se generalizó correctamente de `items.length`/`items[i]` a `entradas.length`/`entradas[i]` — sigue operando sobre 6 ítems para dueño-admin y 5 para cajero, sin lógica duplicada. `navRefs` se retipeó de `HTMLAnchorElement[]` a `HTMLElement[]` (correcto: el 6° ítem ya no es un `<a>`, es un botón que abre un menú).
+
+### ✅ El componente reutilizado es real, no nuevo — y su contrato de tipos confirma las dos reglas no negociables del plan
+
+`dropdown-menu.tsx` ya envolvía `@base-ui/react/menu` desde antes de este sprint (es el mismo que usa `ThemeToggle` en producción); Code le sumó `DropdownMenuLinkItem` (envuelve `MenuPrimitive.LinkItem`, el primitivo pensado para navegar con un link real dentro de un menú) en vez de construir un mecanismo aparte. Dos puntos se verificaron contra los `.d.ts` reales instalados en `node_modules/@base-ui/react/menu/` (no contra el comentario del código ni por confianza):
+
+- **Clic/tap, nunca hover:** `openOnHover` es un prop opcional de `MenuTriggerProps` (`trigger/MenuTrigger.d.ts`), no algo que esté activo por defecto en el `Root`. `app-shell.tsx` no lo pasa en ningún lado → el hover no abre el menú. Esto es el contrato de la librería, no una suposición.
+- **El link cierra el menú al hacer clic:** `MenuLinkItemProps.closeOnClick` tiene **`@default false`** en el propio tipo de Base UI (`link-item/MenuLinkItem.d.ts`) — un detalle fácil de pasar por alto. `DropdownMenuLinkItem` lo sobreescribe explícitamente a `closeOnClick = true` como su propio default. Code encontró y corrigió este default por su cuenta (no estaba pedido en el prompt), la clase de cuidado que ya se había visto en autorevisiones anteriores (Sprint 14).
+- **Reenvío de `role`/`ref`/`aria-current`/`tabIndex`/`onFocus` al botón real:** `MenuTrigger` tipa su `ref` como `React.RefAttributes<HTMLElement>` (coincide exacto con el retipeo de `navRefs`) y extiende `BaseUIComponentProps<'button', ...>`, el patrón estándar de Base UI que reenvía atributos nativos/ARIA al elemento real — no un componente que los descarte.
+
+### ⚠️ Lo que falta — verificación en vivo, no un defecto conocido
+
+**Claude in Chrome no está conectado en esta sesión** (4 intentos de reconexión, todos fallidos) — no se pudo abrir la app real para: medir `getBoundingClientRect` del gatillo y de cada ítem del menú (¿44×44px de verdad, no solo la clase `h-11` en el código?), presionar `Enter`/flechas/`Escape` a mano y confirmar el foco visualmente, ver el menú abierto en los dos temas (contraste del hairline/`--popover` contra el fondo del menú, algo que no se ha medido para esta combinación específica), y confirmar como cajero que la fila se ve idéntica a antes. Nada de esto es un hallazgo negativo — es honestamente "no verificado todavía", no "verificado y pasa". `tsc`/`build`/`db:test` tampoco se corrieron (mismo límite de 45s del sandbox de siempre) y, a diferencia de Sprint 17/18, el mensaje del commit no reporta el resultado de esas corridas — vale la pena preguntarle a Abraham/Code si se corrieron antes de commitear.
+
+**Recomendación:** el análisis de código + el contrato de tipos de la librería no encontraron ningún defecto — es un cambio limpio y bien acotado. Dado que ya está en `main`, no hay una decisión de "mergear o no" pendiente; lo que falta es el mismo pase en vivo que se le hizo a cada sprint anterior (Sprint 14, 16, 17, 18), apenas Chrome vuelva a estar disponible o Abraham lo revise él mismo en pantalla.
 
 ---
 
