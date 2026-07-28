@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PinEntradaClient } from "./_components/pin-entrada-client";
+import { desactivarModoPin } from "@/lib/offline/pin";
 
 export default function LoginPage() {
   const [state, action, pending] = useActionState<LoginState, FormData>(
@@ -90,7 +91,26 @@ export default function LoginPage() {
           </div>
 
           {online ? (
-            <form action={action} className="flex flex-col gap-4">
+            <form
+              action={action}
+              onSubmit={() => {
+                // Bug 7 (autorevisión, 28-jul-2026): iniciarSesion() es un
+                // Server Action — sessionStorage no existe ahí, así que no
+                // puede limpiar "brasa-modo-pin" por su cuenta. Sin esto, un
+                // dispositivo que entró antes por PIN y luego se loguea con
+                // contraseña real se queda VIÉNDOSE como modo PIN para
+                // siempre (AppShell nunca vuelve a leer la marca sola) —
+                // un dueño-admin recién autenticado de verdad quedaba
+                // bloqueado de su propia administración. Seguro limpiarla
+                // aquí sin condicionar al resultado: este formulario SOLO
+                // se muestra cuando `online` ya se confirmó de verdad (ver
+                // el efecto de arriba), así que aunque la contraseña falle,
+                // no hay ningún flujo de PIN alcanzable desde aquí al que
+                // esta limpieza le haga falta.
+                desactivarModoPin();
+              }}
+              className="flex flex-col gap-4"
+            >
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="email">Correo</Label>
                 <Input
