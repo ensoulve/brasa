@@ -2653,6 +2653,177 @@ begin
   assert v_movs = 1, format('devolver una línea de catálogo SÍ debe generar movimiento_inventario, generó %s', v_movs);
 end $$;
 
+-- ============================================================================
+-- Sprint 20 (Parte A) — PIN local + idempotencia de turno/movimiento de caja.
+-- El candado del dinero NO se toca: toda escritura sigue pasando por las
+-- mismas RPC SECURITY DEFINER de siempre; lo nuevo aquí es (1) que
+-- perfil.pin_revocado_en queda fuera del self-edit normal (candado de
+-- columna, mismo patrón que producto.existencia) y solo se mueve por RPC, y
+-- (2) que abrir_turno()/cerrar_turno()/registrar_movimiento_caja() aceptan
+-- una clave de reintento + hora real, para poder encolarse offline sin
+-- duplicar ni perder la hora real del evento (ver
+-- docs/03-tecnico/Arquitectura_Offline_Local_First.md §5.1 y Sprint_20_
+-- Offline_Local_First.md §A.3).
+--
+-- Fixture mínimo: un perfil de Tenant B (no existía ninguno) para probar que
+-- revocar_pin_local() no cruza tenants.
+-- ============================================================================
+reset role; -- de vuelta a owner: insertar en auth.users exige ese privilegio
+insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000eb') on conflict do nothing;
+insert into public.perfil (id, tenant_id, nombre) values
+  ('00000000-0000-0000-0000-0000000000eb', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Usuario B')
+on conflict do nothing;
+
+-- ---- (A) Como CAJERO A: no puede revocar, ni saltarse el candado de columna
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+do $$
+declare v_fallo boolean := false;
+begin
+  -- Un cajero (sin dueno_admin) no puede revocar PIN de nadie, ni el propio.
+  begin
+    perform public.revocar_pin_local('00000000-0000-0000-0000-00000000000a');
+  exception when insufficient_privilege then v_fallo := true; end;
+  assert v_fallo, 'FUGA: un cajero pudo revocar un PIN local (revocar_pin_local debe ser solo dueño-admin)';
+
+  -- Candado de columna (mismo patrón que producto.existencia, AGENTS.md):
+  -- perfil_update_own deja el RENGLÓN (id = auth.uid()), pero pin_revocado_en
+  -- quedó fuera de la lista de columnas re-otorgadas — un cajero no puede
+  -- auto-revertirse una revocación por PostgREST directo.
+  v_fallo := false;
+  begin
+    update public.perfil set pin_revocado_en = now() where id = auth.uid();
+  exception when insufficient_privilege then v_fallo := true; end;
+  assert v_fallo, 'FUGA: un cajero pudo escribir perfil.pin_revocado_en directo (candado de columna roto)';
+
+  -- El resto del self-edit normal (nombre) sigue funcionando: candar la
+  -- columna nueva no debió romper lo que ya existía.
+  update public.perfil set nombre = nombre where id = auth.uid();
+end $$;
+
+-- ---- (B) Como DUEÑO-ADMIN A: sí puede revocar, nunca cruzando de tenant ----
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+do $$
+declare v_fallo boolean := false; v_revocado_en timestamptz;
+begin
+  perform public.revocar_pin_local('00000000-0000-0000-0000-00000000000a');
+  select pin_revocado_en into v_revocado_en from public.perfil where id = '00000000-0000-0000-0000-00000000000a';
+  assert v_revocado_en is not null, 'revocar_pin_local() debió marcar pin_revocado_en del cajero A';
+
+  -- Cruzar de tenant (usuario real de B) debe tronar como "no encontrado" —
+  -- NUNCA revocar/filtrar nada fuera del propio tenant.
+  begin
+    perform public.revocar_pin_local('00000000-0000-0000-0000-0000000000eb');
+  exception when raise_exception then v_fallo := true; end;
+  assert v_fallo, 'FUGA: el dueño-admin de Tienda A pudo revocar el PIN de un usuario de Tienda B';
+end $$;
+
+-- ---- (C) Como CAJERO A de nuevo: limpia su propia revocación --------------
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+do $$
+declare v_revocado_en timestamptz;
+begin
+  perform public.limpiar_revocacion_pin_propio();
+  select pin_revocado_en into v_revocado_en from public.perfil where id = auth.uid();
+  assert v_revocado_en is null, 'limpiar_revocacion_pin_propio() debió dejar pin_revocado_en en null tras establecer un PIN nuevo';
+end $$;
+
+-- ---- (D) abrir_turno()/cerrar_turno(): idempotencia + hora real -----------
+-- Mismo cajero A, sin turno abierto (el último de la sección de movimientos
+-- de caja, §6.10, ya cerró). Un reintento con la MISMA clave de idempotencia
+-- debe regresar el turno tal cual (nunca chocar contra su propio resultado
+-- anterior); un intento genuinamente distinto sigue respetando "un solo
+-- turno abierto"/"no se reabre un turno cerrado".
+do $$
+declare
+  v_idem_apertura uuid := gen_random_uuid();
+  v_creado_en     timestamptz := now() - interval '3 days';
+  v_turno1        public.turno;
+  v_turno2        public.turno;
+  v_fallo         boolean := false;
+begin
+  select * from public.abrir_turno(50000, v_idem_apertura, v_creado_en) into v_turno1;
+  assert v_turno1.estado = 'abierto', 'abrir_turno() debió regresar estado abierto';
+  assert v_turno1.apertura = v_creado_en,
+    format('apertura debió respetar _creado_en (turno abierto offline), esperado %s, fue %s', v_creado_en, v_turno1.apertura);
+
+  -- Reintento idempotente: MISMA clave -> el MISMO turno, sin tronar "ya hay
+  -- un turno abierto" (que sería justo el que este mismo reintento ya creó).
+  select * from public.abrir_turno(50000, v_idem_apertura, v_creado_en) into v_turno2;
+  assert v_turno2.id = v_turno1.id,
+    'un reintento de abrir_turno() con la MISMA idempotencia debió regresar el MISMO turno, no chocar ni crear otro';
+
+  -- Un intento GENUINAMENTE distinto (otra clave) sigue respetando el
+  -- candado de un-solo-turno-abierto — la idempotencia no lo debilita.
+  begin
+    perform public.abrir_turno(30000, gen_random_uuid());
+  exception when others then v_fallo := true; end;
+  assert v_fallo, 'FUGA: abrir_turno() con una clave DISTINTA pudo abrir un segundo turno mientras había uno abierto';
+
+  -- Cerrar con clave + hora real: cierre respeta _cerrado_en, y un reintento
+  -- con la MISMA clave regresa el mismo turno cerrado sin tronar "ya está
+  -- cerrado". Sin ventas de por medio: esperado = fondo_inicial.
+  declare
+    v_idem_cierre uuid := gen_random_uuid();
+    v_cerrado_en  timestamptz := v_creado_en + interval '10 hours';
+    v_cerrado1    public.turno;
+    v_cerrado2    public.turno;
+  begin
+    select * from public.cerrar_turno(v_turno1.id, 50000, v_idem_cierre, v_cerrado_en) into v_cerrado1;
+    assert v_cerrado1.estado = 'cerrado', 'cerrar_turno() debió dejar el turno cerrado';
+    assert v_cerrado1.cierre = v_cerrado_en,
+      format('cierre debió respetar _cerrado_en (turno cerrado offline), esperado %s, fue %s', v_cerrado_en, v_cerrado1.cierre);
+    assert v_cerrado1.efectivo_esperado = 50000,
+      format('sin ventas, efectivo_esperado debió ser el fondo (50000), fue %s', v_cerrado1.efectivo_esperado);
+
+    select * from public.cerrar_turno(v_turno1.id, 50000, v_idem_cierre, v_cerrado_en) into v_cerrado2;
+    assert v_cerrado2.cierre = v_cerrado1.cierre,
+      'un reintento de cerrar_turno() con la MISMA idempotencia de cierre debió regresar el MISMO resultado, sin tronar "ya está cerrado"';
+
+    v_fallo := false;
+    begin
+      perform public.cerrar_turno(v_turno1.id, 50000, gen_random_uuid());
+    exception when others then v_fallo := true; end;
+    assert v_fallo, 'FUGA: cerrar_turno() con una clave DISTINTA pudo volver a cerrar un turno ya cerrado';
+  end;
+end $$;
+
+-- ---- (E) registrar_movimiento_caja(): respeta _creado_en también ----------
+do $$
+declare
+  v_turno    public.turno;
+  v_creado_en timestamptz := now() - interval '2 days';
+  v_mov      public.movimiento_caja;
+begin
+  select * from public.abrir_turno(20000, gen_random_uuid()) into v_turno;
+  select * from public.registrar_movimiento_caja(v_turno.id, 'entrada', 5000, 'reposición', gen_random_uuid(), v_creado_en) into v_mov;
+  assert v_mov.created_at = v_creado_en,
+    format('registrar_movimiento_caja() debió respetar _creado_en (offline), esperado %s, fue %s', v_creado_en, v_mov.created_at);
+
+  -- Deja el turno cerrado (limpio para las secciones de más abajo).
+  perform public.cerrar_turno(v_turno.id, 25000, gen_random_uuid());
+end $$;
+
 -- ---- Como usuario del TENANT B ---------------------------------------------
 reset role;
 select set_config(

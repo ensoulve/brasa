@@ -29,6 +29,7 @@ import { buscarPorBarcode } from "@/lib/catalogo/actions";
 import { crearVenta, type LineaCarritoInput, type PagoInput } from "@/lib/cobro/actions";
 import { resolverNivelId, nivelPorId, siguienteNivelManual, type NivelManual } from "@/lib/cobro/precio-nivel";
 import { encolarVenta, esErrorDeRed } from "@/lib/offline/cola";
+import { registrarVentaLocal } from "@/lib/offline/turno-local";
 import { reproducirSonidoError } from "@/lib/cobro/sonido";
 import { imprimir } from "@/lib/impresion/imprimir";
 import { construirTicket, type LineaTicket, type PagoTicket, type TicketVenta } from "@/lib/impresion/ticket";
@@ -960,6 +961,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         clienteId: opciones.clienteId,
         permitirSobregiro: opciones.permitirSobregiro,
       });
+      // Corte local (Sprint 20 · Parte A3): esta venta cuenta para el
+      // efectivo esperado del turno aunque el servidor todavía no la vea —
+      // sin esto, cerrar turno offline sale mal (A.3 del plan).
+      await registrarVentaLocal(pagos, totalCentavos);
       setTicket({ folio: pendiente.folioLocal, total: totalCentavos, pagos: pagosTicket, aCredito, clienteNombre, saldoNuevo: saldoNuevoTicket, pendienteSync: true });
       const nuevoTicket = construirTicket({
         negocio,
@@ -993,6 +998,12 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
       try {
         const venta = await conTimeout(crearVenta(lineas, pagos, opciones), TIMEOUT_RED_MS);
+        // Corte local (Sprint 20 · Parte A3): el ledger local se alimenta de
+        // TODA venta que se complete, en línea o encolada — si solo se
+        // alimentara del camino offline, el corte local saldría corto en
+        // cuanto el turno tuviera aunque fuera una sola venta cobrada con
+        // internet antes de que este se cayera.
+        await registrarVentaLocal(pagos, venta.total);
         setTicket({ folio: venta.folio, total: venta.total, pagos: pagosTicket, aCredito, clienteNombre, saldoNuevo: saldoNuevoTicket, pendienteSync: false });
         const nuevoTicket = construirTicket({
           negocio,

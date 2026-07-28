@@ -54,6 +54,29 @@ export function esErrorDeRed(e: unknown): boolean {
   return e instanceof TypeError || (e instanceof DOMException && e.name === "AbortError");
 }
 
+// Error de sesión vencida (Sprint 20 · Parte A7 — bug real corregido: antes
+// esto caía al mismo balde que un error de negocio real y el registro se
+// quedaba en "error" para siempre, sin reintentarse). requireSesion() (la
+// primera línea de crearVenta/abrirTurno/etc.) llama redirect("/login") si no
+// hay sesión; invocada como función directa desde aquí (no un <form
+// action>), esto NO navega el navegador — se propaga como una excepción con
+// un "digest" que empieza con "NEXT_REDIRECT" (protocolo interno de Next; no
+// hay un isRedirectError() en la superficie pública de next/navigation en
+// esta versión, ver node_modules/next/dist/client/components/redirect-error.js).
+// Se trata igual que un error de red: el drenado se corta AQUÍ (no tiene
+// caso seguir intentando el resto sin sesión) y el registro NO se marca
+// "error" — sigue "pendiente", así que el próximo ciclo (o el siguiente
+// arranque tras un re-login real) lo reintenta solo.
+export function esErrorDeSesion(e: unknown): boolean {
+  return (
+    typeof e === "object" &&
+    e !== null &&
+    "digest" in e &&
+    typeof (e as { digest: unknown }).digest === "string" &&
+    (e as { digest: string }).digest.startsWith("NEXT_REDIRECT")
+  );
+}
+
 // Genera folio local + guarda la venta pendiente en una sola transacción de
 // IndexedDB (atómica entre el contador y la cola) — así dos pestañas de la
 // misma caja nunca generan el mismo folio local (localStorage no lo
@@ -132,7 +155,7 @@ export async function procesarCola(): Promise<void> {
         permitirSobregiro: registro.permitirSobregiro,
       });
     } catch (e) {
-      if (esErrorDeRed(e)) return; // seguimos sin conexión real, cortar aquí
+      if (esErrorDeRed(e) || esErrorDeSesion(e)) return; // sin red real, o sin sesión — cortar aquí, reintentable
       await guardar<VentaPendiente>(STORE_PENDIENTES, {
         ...registro,
         estado: "error",
@@ -159,7 +182,7 @@ export async function procesarColaAbonos(): Promise<void> {
         permitirSaldoAFavor: registro.permitirSaldoAFavor,
       });
     } catch (e) {
-      if (esErrorDeRed(e)) return;
+      if (esErrorDeRed(e) || esErrorDeSesion(e)) return;
       await guardar<AbonoPendiente>(STORE_ABONOS, {
         ...registro,
         estado: "error",

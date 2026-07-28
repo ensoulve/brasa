@@ -4,6 +4,15 @@
 // red caída, error de PostgREST) tira la pantalla genérica de Next — malo en
 // una caja registradora. Aquí damos una pantalla recuperable con "Reintentar".
 // error.tsx debe ser Client Component y recibe { error, reset }.
+//
+// "Reintentar" hace una navegación completa (window.location), NO reset():
+// reset() solo vuelve a pedir el payload RSC de la MISMA pantalla por fetch —
+// exactamente lo que acaba de fallar (p. ej. saltar de /turno a /cobro sin
+// conexión: la navegación cliente de Next pide el RSC de /cobro, truena, y
+// caemos aquí). Una navegación completa sí la puede interceptar el service
+// worker y servir la última copia cacheada de esta misma ruta (ver
+// public/sw.js) — reset() no tiene ese respaldo. Mismo patrón que el guardia
+// de rutas de administración en app-shell.tsx.
 
 import { useEffect } from "react";
 import { AlertTriangle } from "lucide-react";
@@ -11,7 +20,6 @@ import { Button } from "@/components/ui/button";
 
 export default function AppError({
   error,
-  reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
@@ -35,7 +43,7 @@ export default function AppError({
           conexión — vuelve a intentar. Si sigue fallando, recarga la página.
         </p>
       </div>
-      <Button onClick={reset} className="h-11">
+      <Button onClick={() => window.location.reload()} className="h-11">
         Reintentar
       </Button>
     </div>

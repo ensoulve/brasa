@@ -3,10 +3,17 @@
 // pendiente no muestra casi nada (no hay que distraer al cajero); en cuanto
 // hay una venta guardada localmente o se cae la conexión, se vuelve una
 // pastilla clara con el detalle y un botón para forzar el reintento.
+//
+// Sprint 20 · Parte A5: mientras las lecturas sigan siendo fotos congeladas
+// (hasta la Parte B), este MISMO menú también dice desde cuándo no se
+// sincroniza — no se duplica en una pastilla aparte, vive como una línea más
+// del detalle que ya existía.
 
+import { useEffect, useState } from "react";
 import { RefreshCw, WifiOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSincronizacion } from "@/lib/offline/use-sincronizacion";
+import { leerUltimaSincronizacion } from "@/lib/offline/frescura";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,12 +23,39 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export function SyncIndicator() {
-  const { online, pendientes, abonosPendientes, sincronizando, reintentarAhora } = useSincronizacion();
+function haceCuanto(iso: string, ahora: number): string {
+  const ms = ahora - new Date(iso).getTime();
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return "hace un momento";
+  if (min < 60) return `hace ${min} min`;
+  const horas = Math.floor(min / 60);
+  if (horas < 24) return `hace ${horas} h`;
+  const dias = Math.floor(horas / 24);
+  return `hace ${dias} día${dias === 1 ? "" : "s"}`;
+}
 
-  // Total pendiente = ventas + abonos (Sprint 7): un abono guardado offline
-  // también debe mantener visible el indicador aunque no haya ventas.
-  const totalPendiente = pendientes.length + abonosPendientes;
+export function SyncIndicator() {
+  const { online, pendientes, abonosPendientes, turnoPendientes, sincronizando, reintentarAhora } = useSincronizacion();
+
+  // Total pendiente = ventas + abonos + eventos de turno (Sprint 7 / 20 · A3):
+  // cualquiera de los tres debe mantener visible el indicador aunque los
+  // demás estén en cero.
+  const totalPendiente = pendientes.length + abonosPendientes + turnoPendientes.length;
+
+  // Última sincronización exitosa (Sprint 20 · Parte A5) — se relee cada
+  // 30s mientras el componente esté montado, para que "hace X" no se quede
+  // congelado si el cajero deja el menú/la pestaña abiertos largo rato.
+  const [ultimaSync, setUltimaSync] = useState<string | null>(null);
+  const [ahora, setAhora] = useState(0);
+  useEffect(() => {
+    function refrescar() {
+      setUltimaSync(leerUltimaSincronizacion());
+      setAhora(Date.now());
+    }
+    refrescar();
+    const id = setInterval(refrescar, 30_000);
+    return () => clearInterval(id);
+  }, []);
 
   if (online && totalPendiente === 0) return null;
 
@@ -94,7 +128,20 @@ export function SyncIndicator() {
             </p>
           )}
 
+          {turnoPendientes.length > 0 && (
+            <p className="px-1.5 py-2 text-xs text-muted-foreground">
+              {turnoPendientes.length} evento{turnoPendientes.length === 1 ? "" : "s"} de turno/caja por sincronizar.
+            </p>
+          )}
+
           <DropdownMenuSeparator />
+
+          {/* Frescura (Sprint 20 · Parte A5): mientras las pantallas sigan
+              siendo fotos congeladas, esto dice qué tan viejo es lo que ves. */}
+          <p className="px-1.5 py-1.5 text-[11px] text-muted-foreground">
+            {ultimaSync ? `Datos de ${haceCuanto(ultimaSync, ahora)}` : "Sin sincronizar todavía en este dispositivo"}
+          </p>
+
           <DropdownMenuItem onClick={reintentarAhora} disabled={!online || sincronizando}>
             {sincronizando ? "Sincronizando…" : "Reintentar ahora"}
           </DropdownMenuItem>
