@@ -442,6 +442,28 @@ Versión D (`693f29b8-…`) se probó a fondo, autenticado, contra la base real:
 
 **Versión D queda subida (`opennextjs-cloudflare upload`, versión `693f29b8-8ddf-6bb2ee207987`) pero NO promovida a producción** — producción sigue en el rollback (`fbc369ff`, sin el fix de `__name` ni el resto de Sprint 20A) hasta que Abraham/Cowork decidan sobre el punto anterior y autoricen la promoción (`wrangler versions deploy`).
 
+#### Cierre del incidente (29-jul-2026) — decisión de Abraham, verificación final y promoción
+
+**Decisión:** webpack de forma **universal** en `open-next.config.ts` (no condicionado por plataforma, no solo el deploy manual de Windows). Dos razones, ninguna dependiente de la otra: (1) `open-next.config.ts` solo controla el paso de build/deploy de OpenNext hacia Cloudflare — no toca `next dev` ni el día a día de desarrollo, el único costo es que el build de despliegue tarda un poco más; (2) la documentación del propio OpenNext trata el soporte de Turbopack para este adaptador como más nuevo y menos probado, y recomienda webpack en general — no es solo el bug de Windows ya documentado en `AGENTS.md`, es la opción más segura para este target independientemente de la plataforma que compile.
+
+**Cambio aplicado:** `open-next.config.ts` (el que usa `npm run deploy` manual Y `.github/workflows/deploy.yml` en `ubuntu-latest` en cada push a `main`) ganó `config.buildCommand = "next build --webpack"`, mismo patrón que ya traía `open-next.preview.config.ts`. Confirmado en el log del build: `▲ Next.js 16.2.9 (webpack)` (antes decía `(Turbopack)`).
+
+**Reverificación con la config REAL persistida (no la versión D de la prueba ad hoc con `--openNextConfigPath` manual):** build limpio otra vez (`.open-next`, `.next`, `node_modules/.cache` borrados), luego `opennextjs-cloudflare build` sin flags (exactamente el comando que corre `npm run deploy` y la CI) + `opennextjs-cloudflare upload` (nunca `deploy`) → versión `fa901602-abfd-45a4-96e0-fc27f80fabdf`, preview `https://fa901602-ensoulve-brasa.ensoulve.workers.dev`. Verificado contra esa versión, antes de tocar producción:
+- `/login` 200, `/cobro` 307, `/turno` 307 (redirecciones correctas para sesión no autenticada).
+- Con sesión real (dueño-admin): `/cobro` y `/turno` renderizan completos (`/turno` mostró el mismo turno abierto real de la prueba anterior — sigue siendo la misma base de producción).
+- Consola del navegador: cero mensajes, ni error ni warning, en las tres rutas.
+- HTML de `/login`: **0** ocurrencias de `__name(` en toda la página.
+
+**Promoción a producción:** `wrangler versions deploy fa901602-abfd-45a4-96e0-fc27f80fabdf@100` → 100% del tráfico. Verificado en `https://brasa.ensoulve.com` (dominio real, no el preview de la versión):
+- `/login` 200, `/cobro` 307, `/turno` 307.
+- `wrangler tail` contra el dominio real, las tres rutas: **`- Ok`** en las tres, sin ninguna línea de error debajo (compárese con el incidente original, donde cada `- Ok` iba seguido de `(error) ⨯ TypeError: components.ComponentMod.handler is not a function`) — la señal exacta que pedía el punto 6 antes de cerrar.
+- Consola del navegador contra `https://brasa.ensoulve.com/login` real: cero mensajes.
+- HTML de `https://brasa.ensoulve.com/login`: **0** ocurrencias de `__name(`.
+
+**Estado final:** producción corre la rama Sprint 20A completa (ciclo diario offline + PIN local + los tres hallazgos de esta autorevisión: Bugs 5/6/7, el barrido de contraste, y el fix de `__name`/Turbopack) — el primer deploy real de todo el sprint, ya sano. `wrangler.jsonc` mantiene `"keep_names": false` (confirmado necesario incluso con webpack — la fila C de la matriz de arriba prueba que webpack solo, sin `keep_names:false`, todavía dejaba `__name(` en el HTML). `open-next.config.ts` y `open-next.preview.config.ts` quedan ambos en webpack (el segundo ya lo estaba desde antes de este sprint).
+
+`tsc --noEmit` y `npm run test:unit` (43/43) verdes al cierre. **No se mergeó a `main`** — el commit de este cierre queda en `feat/sprint-20a-ciclo-diario-offline`, pendiente del merge normal del sprint.
+
 `tsc --noEmit` y `npm run test:unit` (43/43) verdes tras el diagnóstico (cambios solo en `wrangler.jsonc`, config).
 
 ### Revisión de Cowork de la autorevisión (28-jul-2026)

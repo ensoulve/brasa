@@ -15,11 +15,11 @@
   // Sprint_20_Offline_Local_First.md) — la causa real de ese crash era
   // Turbopack (confirmado: build limpio con "next build --webpack" en vez
   // de Turbopack, subido con `versions upload`, no crashea; ver el mismo
-  // addendum). Con Turbopack evitado en ese build de prueba, esta llave
-  // (keep_names:false) sí es necesaria y sí es segura ahí: vuelve a apagar
-  // el __name roto sin reintroducir el crash. OJO: open-next.config.ts (el
-  // que usa `npm run deploy` y la CI en Linux) NO se tocó todavía — sigue
-  // con Turbopack por default, pendiente de decisión (ver addendum).
+  // addendum). Con Turbopack evitado, esta llave (keep_names:false) sí es
+  // necesaria y sí es segura: vuelve a apagar el __name roto sin
+  // reintroducir el crash. Decisión de Abraham (29-jul-2026): Turbopack se
+  // apagó de forma UNIVERSAL en open-next.config.ts (no solo para el
+  // deploy manual de Windows) — ver ese archivo.
   "keep_names": false,
   "assets": {
     "directory": ".open-next/assets",
