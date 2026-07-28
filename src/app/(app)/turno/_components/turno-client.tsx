@@ -575,7 +575,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           )}
 
           {resumen && resumen.ventasSinTurno > 0 && (
-            <p className="mt-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+            <p className="mt-3 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
               {resumen.ventasSinTurno} venta{resumen.ventasSinTurno !== 1 ? "s" : ""} en este rango de tiempo sin turno asignado.
             </p>
           )}
@@ -710,7 +710,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
         </div>
 
         {ventasSinTurnoCierre > 0 && (
-          <p className="w-full rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+          <p className="w-full rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
             {ventasSinTurnoCierre} venta{ventasSinTurnoCierre !== 1 ? "s" : ""} de este turno quedaron sin asignar — revísalas.
           </p>
         )}
@@ -913,7 +913,7 @@ function MovimientosCaja({
                           type="button"
                           onClick={() => onConfirmarCancelar(m.id)}
                           disabled={movOcupado}
-                          className="h-11 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20"
+                          className="h-11 rounded-md border border-destructive/40 bg-destructive/3 px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/3"
                         >
                           Confirmar
                         </button>

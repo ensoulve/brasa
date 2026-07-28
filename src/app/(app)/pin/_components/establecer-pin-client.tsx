@@ -84,7 +84,7 @@ export function EstablecerPinClient({ usuarioId, nombre }: Props) {
   if (paso === "listo") {
     return (
       <section className="clay-panel flex w-full max-w-sm flex-col items-center gap-3 rounded-xl bg-card p-6 text-center">
-        <div className="flex size-12 items-center justify-center rounded-full border border-success/30 bg-success/10 text-success">
+        <div className="flex size-12 items-center justify-center rounded-full border border-success/30 bg-success/5 text-success">
           <Check className="size-6" />
         </div>
         <h2 className="font-heading text-base font-semibold">PIN configurado</h2>

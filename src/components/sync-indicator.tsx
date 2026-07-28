@@ -74,7 +74,7 @@ export function SyncIndicator() {
             "mono flex h-11 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[11px] transition-colors",
             online
               ? "border-primary/30 bg-primary/10 text-primary"
-              : "border-destructive/30 bg-destructive/10 text-destructive",
+              : "border-destructive/30 bg-destructive/3 text-destructive",
           )}
           aria-label={
             online

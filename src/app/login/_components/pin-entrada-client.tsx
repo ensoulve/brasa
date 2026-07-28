@@ -70,7 +70,7 @@ export function PinEntradaClient() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-center gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+      <div className="flex items-center justify-center gap-2 rounded-md border border-destructive/30 bg-destructive/3 px-3 py-2 text-sm text-destructive">
         <WifiOff className="size-4 shrink-0" />
         Sin conexión
       </div>
