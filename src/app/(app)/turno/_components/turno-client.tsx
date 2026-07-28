@@ -62,16 +62,17 @@ function resumenVacio(fondoInicial: number): ResumenTurno {
 }
 
 // Resumen calculado del estado local (Sprint 20 · Parte A3) — el que se usa
-// cuando no hay red para preguntarle al servidor. Abonos/devoluciones
-// siempre en 0: no son encolables en la Parte A (ver cabecera de
-// turno-local.ts), así que su valor real ES 0 mientras el turno transcurrió
-// sin conexión.
+// cuando no hay red para preguntarle al servidor. Devoluciones siempre en 0:
+// no son encolables en la Parte A (ver cabecera de turno-local.ts). Abonos
+// en efectivo SÍ se reflejan (corrección tras autorevisión, 27-jul-2026: ya
+// eran encolables desde el Sprint 7, antes de que este sprint existiera) —
+// solo se conoce el total agregado, no el desglose por abono individual.
 function resumenDesdeLocal(local: TurnoLocalEstado): ResumenTurno {
   return {
     numVentas: local.numVentas,
     totalVentas: local.totalVentas,
     totalesFormaPago: local.totalesFormaPago,
-    totalesAbonos: {},
+    totalesAbonos: local.abonosEfectivoAcumulados ? { efectivo: local.abonosEfectivoAcumulados } : {},
     totalDevoluciones: 0,
     totalEntradasCaja: local.entradasAcumuladas,
     totalSalidasCaja: local.salidasAcumuladas,

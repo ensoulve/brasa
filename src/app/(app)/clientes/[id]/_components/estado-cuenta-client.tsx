@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
 import { registrarAbono, revertirAbono, liquidarCuenta, type EstadoDeCuenta } from "@/lib/cliente/actions";
 import { encolarAbono, esErrorDeRed } from "@/lib/offline/cola";
+import { registrarAbonoLocal } from "@/lib/offline/turno-local";
 import type { FormaPago, MovimientoCuenta } from "@/lib/types";
 
 const TIMEOUT_RED_MS = 8_000;
@@ -168,6 +169,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
     async function encolar() {
       await encolarAbono(cliente.id, monto!, forma, { permitirSaldoAFavor: permitir });
       aplicarAbonoLocal({ ...sintetico, pendiente: true });
+      await registrarAbonoLocal(forma, monto!);
     }
 
     startTransition(async () => {
@@ -181,6 +183,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
           TIMEOUT_RED_MS,
         );
         aplicarAbonoLocal(mov as MovimientoLocal);
+        await registrarAbonoLocal(forma, monto);
       } catch (e) {
         if (esErrorDeRed(e)) {
           try { await encolar(); } catch { setError("No se pudo guardar el abono localmente."); }

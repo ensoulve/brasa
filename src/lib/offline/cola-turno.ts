@@ -19,7 +19,7 @@ import {
 } from "@/lib/turno/actions";
 import { esErrorDeRed, esErrorDeSesion } from "./cola";
 import { STORE_TURNO_PENDIENTE, eliminar, guardar, obtenerTodos } from "./db";
-import { actualizarTurnoLocalPorApertura, esIdTurnoLocal } from "./turno-local";
+import { actualizarTurnoLocalPorApertura, esIdTurnoLocal, leerEstadoTurnoLocal } from "./turno-local";
 
 type EstadoPendiente = "pendiente" | "error";
 
@@ -87,13 +87,30 @@ export async function quitarEventoTurnoPendiente(idempotencia: string): Promise<
 // sincronizadas EN ESTA MISMA CORRIDA de procesarColaTurno (la apertura,
 // siempre más vieja que su cierre/movimientos, ya se habrá procesado antes
 // por el orden cronológico de la cola).
-function resolverTurnoId(
+//
+// El mapa `resueltos` es efímero (vive solo dentro de una corrida) — si la
+// apertura sincronizó en una corrida ANTERIOR (p. ej. una conexión que
+// alcanzó para un solo request y se cayó justo entre "abrir" y "cerrar" de
+// la misma racha offline; el escenario exacto que este sprint existe para
+// cubrir), `resueltos` ya no la tiene, pero `actualizarTurnoLocalPorApertura`
+// SÍ la dejó guardada de forma durable en turno-local.ts al sincronizar —
+// se consulta ahí como respaldo antes de rendirse. Sin este respaldo, un
+// "cerrar"/"movimiento" que quedó huérfano de su "abrir" por una corrida
+// fallaba PARA SIEMPRE con "todavía no sincroniza su apertura", aunque la
+// apertura ya hubiera sincronizado hace rato (autorevisión, 27-jul-2026).
+async function resolverTurnoId(
   turnoId: string,
   aperturaIdempotencia: string | null,
   resueltos: Map<string, string>,
-): string | null {
+): Promise<string | null> {
   if (!esIdTurnoLocal(turnoId)) return turnoId;
   if (aperturaIdempotencia && resueltos.has(aperturaIdempotencia)) return resueltos.get(aperturaIdempotencia)!;
+  if (aperturaIdempotencia) {
+    const local = await leerEstadoTurnoLocal();
+    if (local.idempotenciaApertura === aperturaIdempotencia && local.turno && !esIdTurnoLocal(local.turno.id)) {
+      return local.turno.id;
+    }
+  }
   return null;
 }
 
@@ -111,14 +128,14 @@ export async function procesarColaTurno(): Promise<void> {
         resueltos.set(evento.idempotencia, turno.id);
         await actualizarTurnoLocalPorApertura(evento.idempotencia, turno);
       } else if (evento.tipo === "cerrar") {
-        const turnoId = resolverTurnoId(evento.turnoId, evento.aperturaIdempotencia, resueltos);
+        const turnoId = await resolverTurnoId(evento.turnoId, evento.aperturaIdempotencia, resueltos);
         if (!turnoId) throw new Error("El turno a cerrar todavía no sincroniza su apertura.");
         await cerrarTurno(turnoId, evento.conteoEfectivo, {
           idempotencia: evento.idempotencia,
           creadoEn: evento.creadoEn,
         });
       } else if (evento.tipo === "movimiento") {
-        const turnoId = resolverTurnoId(evento.turnoId, evento.aperturaIdempotencia, resueltos);
+        const turnoId = await resolverTurnoId(evento.turnoId, evento.aperturaIdempotencia, resueltos);
         if (!turnoId) throw new Error("El turno de este movimiento todavía no sincroniza su apertura.");
         await registrarMovimientoCaja(turnoId, evento.movTipo, evento.monto, {
           motivo: evento.motivo ?? undefined,

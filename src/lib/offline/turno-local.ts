@@ -9,15 +9,21 @@
 // vender aunque el turno "ya estuviera abierto" según /turno.
 //
 // También lleva el CORTE corriendo del turno actual, incrementado en vivo por
-// cada venta/movimiento que se complete (online o encolado) — es lo único
-// que permite calcular el corte SIN poder preguntarle al servidor (Decisión
-// 1 de la arquitectura, ya cerrada: gana el corte local).
+// cada venta/movimiento/abono que se complete (online o encolado) — es lo
+// único que permite calcular el corte SIN poder preguntarle al servidor
+// (Decisión 1 de la arquitectura, ya cerrada: gana el corte local).
 //
-// Devoluciones y abonos de crédito quedan FUERA a propósito: no son
-// encolables en la Parte A (eso es Parte C), así que su aporte real siempre
-// es 0 mientras el turno completo transcurrió offline — omitirlos aquí no es
-// una simplificación, es el cálculo correcto para lo que SÍ puede pasar sin
-// internet en esta parte del sprint.
+// Devoluciones quedan FUERA a propósito: no son encolables en la Parte A (eso
+// es Parte C), así que su aporte real siempre es 0 mientras el turno completo
+// transcurrió offline. Los ABONOS EN EFECTIVO sí entran (corrección tras
+// autorevisión, 27-jul-2026): `abonar()` en el estado de cuenta del cliente
+// ya es offline-capaz desde el Sprint 7 (`encolarAbono`/`cola.ts`), ANTES de
+// que existiera este sprint — un cajero puede cobrarle a un cliente su tab en
+// efectivo mientras la tienda no tiene internet, y ese efectivo sí entra a la
+// caja. `cerrar_turno()` en el servidor ya sumaba `v_efectivo_abonos`; omitir
+// abonos aquí habría hecho que el corte local reportara MENOS efectivo del
+// que de verdad debía haber en el cajón, justo en la pantalla donde una
+// alarma falsa importa más.
 
 import { STORE_TURNO_LOCAL, guardar, obtenerUno } from "./db";
 import type { FormaPago, MovimientoCaja, Turno } from "@/lib/types";
@@ -38,6 +44,7 @@ export interface TurnoLocalEstado {
   totalesFormaPago: Partial<Record<FormaPago, number>>; // centavos — SOLO pagos reales (nunca 'credito')
   entradasAcumuladas: number; // centavos
   salidasAcumuladas: number;  // centavos
+  abonosEfectivoAcumulados: number; // centavos — solo abonos pagados en efectivo (mismo criterio que v_efectivo_abonos del servidor)
   actualizadoEn: string;
 }
 
@@ -51,6 +58,7 @@ function vacio(): TurnoLocalEstado {
     totalesFormaPago: {},
     entradasAcumuladas: 0,
     salidasAcumuladas: 0,
+    abonosEfectivoAcumulados: 0,
     actualizadoEn: new Date().toISOString(),
   };
 }
@@ -146,6 +154,7 @@ export async function fijarTurnoLocal(turno: Turno | null, idempotenciaApertura:
     totalesFormaPago: mismoTurno ? anterior.totalesFormaPago : {},
     entradasAcumuladas: mismoTurno ? anterior.entradasAcumuladas : 0,
     salidasAcumuladas: mismoTurno ? anterior.salidasAcumuladas : 0,
+    abonosEfectivoAcumulados: mismoTurno ? (anterior.abonosEfectivoAcumulados ?? 0) : 0,
     actualizadoEn: new Date().toISOString(),
   });
 }
@@ -210,11 +219,27 @@ export async function ajustarMovimientoCajaLocal(
   });
 }
 
+// Se llama tras CUALQUIER abono que se complete (online o encolado) — mismo
+// criterio que registrarVentaLocal. Solo el efectivo mueve el corte de caja
+// (un abono con tarjeta/transferencia no toca lo que hay físicamente en el
+// cajón, igual que una venta con esas formas de pago).
+export async function registrarAbonoLocal(forma: string, monto: number): Promise<void> {
+  if (forma !== "efectivo") return;
+  const actual = await leerEstadoTurnoLocal();
+  if (!actual.turno) return; // sin turno local conocido, no hay dónde acumular
+  await guardar<TurnoLocalEstado>(STORE_TURNO_LOCAL, {
+    ...actual,
+    abonosEfectivoAcumulados: (actual.abonosEfectivoAcumulados ?? 0) + monto,
+    actualizadoEn: new Date().toISOString(),
+  });
+}
+
 // El corte local (Decisión 1 de la arquitectura, ya cerrada: gana el corte
 // local — el servidor recalcula al sincronizar y, si no coincide, registra
 // la discrepancia de forma visible, nunca corrige en silencio).
 export function calcularEfectivoEsperadoLocal(estado: TurnoLocalEstado): number {
   const fondo = estado.turno?.fondo_inicial ?? 0;
   const efectivo = estado.totalesFormaPago.efectivo ?? 0;
-  return fondo + efectivo + estado.entradasAcumuladas - estado.salidasAcumuladas;
+  const abonosEfectivo = estado.abonosEfectivoAcumulados ?? 0;
+  return fondo + efectivo + abonosEfectivo + estado.entradasAcumuladas - estado.salidasAcumuladas;
 }
