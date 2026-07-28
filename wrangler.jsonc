@@ -4,6 +4,27 @@
   "main": ".open-next/worker.js",
   "compatibility_date": "2025-09-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // keep_names: false (RAÍZ del archivo, no dentro de "build" — ese objeto
+  // solo acepta command/cwd/watch_dir, cualquier otra llave ahí truena con
+  // "Unexpected fields found in build field", confirmado en vivo). Apaga el
+  // keepNames de esbuild en el bundling propio de wrangler (default true;
+  // requiere wrangler ≥4.13.0, aquí 4.105.0). Con keepNames activo, esbuild
+  // inserta llamadas __name(fn, "fn") junto a cada función renombrada por la
+  // minificación, y define el helper __name UNA vez arriba del bundle.
+  // next-themes serializa su script anti-parpadeo con I.toString() y lo
+  // inyecta como <script> inline aparte en el HTML (para evitarlo antes de
+  // que React hidrate) — ese <script> se ejecuta en un scope totalmente
+  // nuevo, sin el helper __name del bundle, así que truena con "__name is
+  // not defined". No lo causa OpenNext (su handler.mjs no tiene NINGÚN
+  // __name) — es el re-bundling que hace wrangler sobre .open-next/worker.js,
+  // y pasa igual en `wrangler dev` (preview) y en `wrangler deploy`
+  // (producción real), no es cosa del entorno local. Documentado en
+  // https://opennext.js.org/cloudflare/howtos/keep_names. El proyecto no usa
+  // Durable Objects ni nada que dependa de fn.name en runtime — el único
+  // costo real es que los nombres de función en trazas de error de
+  // producción quedan minificados, aceptable. Ver docs/06-entrega/
+  // Sprint_20_Offline_Local_First.md (addendum, hallazgo de Cowork).
+  "keep_names": false,
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"

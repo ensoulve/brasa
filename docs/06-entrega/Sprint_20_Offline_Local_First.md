@@ -391,6 +391,28 @@ ReferenceError: __name is not defined
 
 Mismo script chico (17 líneas) las 3 veces — probablemente el inline de `next-themes` para evitar el parpadeo de tema, mal empaquetado por OpenNext/Cloudflare en preview. No rompe nada visible (la pantalla y el tema cargan bien), pero es un error real, no cosmético. Sin acceso a mapa de fuentes desde el navegador para señalar la línea exacta del código fuente — necesita que Code lo rastree con el build real.
 
+#### Investigado y corregido por Code (28-jul-2026)
+
+Confirmada la sospecha de Cowork y encontrada la causa raíz exacta, no solo el síntoma. **No es un problema de `next-themes` ni de OpenNext** — es un ajuste de `wrangler` que faltaba.
+
+**Cómo se rastreó (sin mapa de fuentes, con el HTML real):** `curl` directo a `http://127.0.0.1:8787/login` con `npm run preview` corriendo, para inspeccionar el `<script>` inline línea por línea. Contenía literalmente:
+```js
+function k2(b3) { /* ... */ }
+__name(k2, "k2");
+if (d2) k2(d2); else try { /* ... */ }
+```
+Es el script anti-parpadeo de `next-themes`: la librería genera este `<script>` llamando `I.toString()` sobre una función interna (`node_modules/next-themes/dist/index.js`, componente `Y`: `` dangerouslySetInnerHTML:{__html:`(${I.toString()})(${p})`} ``) e inyectando el texto tal cual en el HTML — un patrón de "serializar una función a texto para correrla en otro contexto". El problema: `wrangler` reempaqueta TODO el Worker (`.open-next/worker.js` + lo que importa) con esbuild, y por default trae activado `keepNames` — inserta una llamada `__name(fn, "fn")` junto a cada función renombrada por la minificación, y define el helper `__name` UNA sola vez arriba de todo el bundle. Cuando `next-themes` captura el texto de `I` con `.toString()` DESPUÉS de que esbuild ya la transformó, ese texto incluye la llamada `__name(...)` pero NO el helper (que vive fuera de `I`, en el bundle) — al inyectarse como `<script>` aparte, corre en un scope nuevo sin `__name` definido → `ReferenceError`.
+
+**Confirmado que NO es OpenNext:** `grep -c "__name(" .open-next/server-functions/default/handler.mjs` (el artefacto que arma `opennextjs-cloudflare build`, ANTES de que `wrangler` lo toque) da **0** — el build de OpenNext sale limpio. El re-bundling que hace `wrangler` encima (tanto `wrangler dev` como `wrangler deploy` llaman la misma función interna de bundling, con el mismo default) es el único punto donde aparece.
+
+**Confirmado que pasa igual en producción real, no solo en preview:** `keepNames` es el default del bundler de `wrangler` mismo (`keepNames: config.build?.keepNames ?? true`, repetido en ~8 puntos internos de `wrangler-dist/cli.js`), no algo específico de `wrangler dev`. `npm run deploy` corre `wrangler deploy`, que pasa por el mismo bundling — así que el error también existía en el sitio real (`ensoulve.com`), aunque nadie lo hubiera notado (no rompe nada visible, solo ensucia la consola).
+
+**Corrección:** agregar `"keep_names": false` a la **raíz** de `wrangler.jsonc` (NO dentro de `"build"` — ese objeto de `wrangler.jsonc` es solo para comandos de build custom, `command`/`cwd`/`watch_dir`; cualquier otra llave ahí truena con `"Unexpected fields found in build field"`, confirmado en vivo dos veces al intentarlo mal primero). Es exactamente el fix documentado por el propio OpenNext para este error conocido: <https://opennext.js.org/cloudflare/howtos/keep_names> (requiere wrangler ≥4.13.0; el proyecto usa 4.105.0). Único costo real: los nombres de función quedan minificados en trazas de error de producción — el proyecto no usa Durable Objects ni nada que dependa de `fn.name` en runtime, así que no hay otro efecto.
+
+**Verificado:** reconstruido `npm run preview` con el fix, `curl` al HTML de `/login` ya no contiene NINGÚN `__name(` en toda la página (antes había exactamente 1, en el script de tema). En el navegador real, 3/3 recargas de `/login` sin ningún error ni warning en consola (antes: 3/3 con el `ReferenceError`). Confirmado también que el script sigue funcionando (el propósito por el que existe): con `ensoulve-brasa-theme` en `"dark"` en `localStorage`, la página carga directo en oscuro sin parpadeo; cambiado a `"light"`, carga directo en claro — el comportamiento no cambió, solo se dejó de envolver `k2` con una llamada que nunca hacía falta para que la función funcionara (`keepNames` solo protege la propiedad `.name`, nunca afectó la lógica).
+
+`tsc --noEmit` y `npm run test:unit` (43/43) verdes (cambio de un solo archivo de configuración, `wrangler.jsonc` — no toca código de la app).
+
 ### Revisión de Cowork de la autorevisión (28-jul-2026)
 
 Los Bugs 5 y 6 de arriba se revisaron línea por línea, no solo se dieron por buenos por el mensaje del commit (`34875c3`):
