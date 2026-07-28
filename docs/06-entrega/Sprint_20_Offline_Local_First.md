@@ -413,6 +413,37 @@ Es el script anti-parpadeo de `next-themes`: la librería genera este `<script>`
 
 `tsc --noEmit` y `npm run test:unit` (43/43) verdes (cambio de un solo archivo de configuración, `wrangler.jsonc` — no toca código de la app).
 
+#### ⚠️ Incidente en producción (29-jul-2026) — `keep_names` no era la causa completa, sitio caído y restaurado
+
+**Qué pasó:** con el fix de arriba confirmado en local, se corrió `npm run deploy` (autorizado explícitamente, primer deploy real de toda la rama Sprint 20A — nunca se había desplegado antes). `https://brasa.ensoulve.com/login` empezó a tirar **500 real** de inmediato. `wrangler tail` contra el sitio en vivo mostró la causa exacta:
+```
+TypeError: components.ComponentMod.handler is not a function
+```
+No es el error de `__name` — es otra cosa, en el despacho interno de rutas de Next.js/OpenNext. Se revirtió `keep_names` en `wrangler.jsonc` y se volvió a desplegar, asumiendo que esa era la causa — **el 500 siguió igual**. En ese momento, sin volver a correr `wrangler tail` para confirmar que era el MISMO error (un salto que no debió darse — ver corrección de proceso abajo), se reportó incorrectamente que "revertir `keep_names` no ayudó, así que no era la causa", y se hizo `wrangler rollback` a la última versión buena (`fbc369ff`, 27-jul) para restaurar el sitio. Confirmado restaurado: `/login` 200, `/` 307 (igual que antes del incidente). **Ningún dato de negocio se perdió ni se corrompió** — el rollback solo cambia qué versión del Worker sirve las rutas, no toca Supabase.
+
+**Corrección de proceso, señalada por Cowork:** el reporte del párrafo anterior se contradecía con el propio comentario dejado en `wrangler.jsonc` en ese momento (que SÍ afirmaba a `keep_names` como causa). Ninguna de las dos afirmaciones tenía evidencia sólida — la primera (sí es la causa) nunca se verificó con un build limpio; la segunda (no es la causa) se declaró sin volver a mirar el error real tras el segundo deploy. Regla nueva a partir de este incidente: **ningún `wrangler deploy`/`npm run deploy` directo a producción para probar hipótesis.** Este proyecto no tiene ambiente de staging, y un `git push` a `main` dispara `.github/workflows/deploy.yml` (tampoco es un lugar seguro para probar). Usar `opennextjs-cloudflare upload` (equivale a `wrangler versions upload`): sube una versión real al edge de Cloudflare sin enrutarle tráfico de producción, y da una URL de preview propia (`https://<version>-ensoulve-brasa.ensoulve.workers.dev`) — el edge real, no `npm run preview`/`wrangler dev` local, que es precisamente el hueco que mordió hoy (nunca reprodujo este crash en ninguna prueba local de este sprint).
+
+**Diagnóstico de verdad, con build limpio (`.open-next`, `.next`, `node_modules/.cache` borrados antes de cada intento) + `versions upload` contra el edge real — nunca `deploy`:**
+
+| Intento | Build | `keep_names` | `/login` | Causa probada |
+|---|---|---|---|---|
+| A | Turbopack (default) | `false` | **500**, mismo error | — |
+| B | Turbopack (default) | sin poner (`true` default) | **500**, mismo error | Descarta `keep_names` como causa — con o sin él, mismo crash |
+| C | `next build --webpack` | sin poner | **200** | Confirma Turbopack como causa real; `__name(` sigue presente en el HTML (esperado, `keep_names` no estaba puesto) |
+| D | `next build --webpack` | `false` | **200** | Combinación correcta: sin crash Y sin `__name(` |
+
+Versión D (`693f29b8-…`) se probó a fondo, autenticado, contra la base real: `/login` 200 (formulario limpio), `/cobro` 200 con sesión real (dueño-admin, ticket vacío renderizado completo), `/turno` 200 con sesión real (**mostrando un turno abierto real con una venta real de $25 — datos verdaderos de producción, confirma que la versión de prueba pega contra el mismo Supabase real**), consola del navegador sin ningún mensaje (ni error ni warning), y el HTML de `/login` con **0** ocurrencias de `__name(` en toda la página.
+
+**Causa raíz real, con evidencia (no teoría):** `ComponentMod.handler is not a function` lo causa **Turbopack** (el default de `next build` en Next 16), no `keep_names`. `AGENTS.md` ya documentaba un bug hermano de esta misma combinación (Turbopack + wrangler + Windows) para `npm run preview`: `ChunkLoadError`, confirmado con los mantenedores de `@opennextjs/cloudflare` como un problema conocido de Windows nativo (issues #569/#826/#987 del repo `opennextjs-cloudflare`), con el workaround ya aplicado en `open-next.preview.config.ts` (`buildCommand: "next build --webpack"`). Esta es la MISMA familia de problema — Turbopack produciendo un bundle de servidor que el pipeline de Wrangler/Workers no resuelve bien — pero con un síntoma distinto (`ComponentMod.handler` en vez de `ChunkLoadError`) y, a diferencia del bug ya documentado, **este SÍ se manifestó en un deploy real** (no solo en `wrangler dev` local), porque hasta hoy nadie había corrido `npm run deploy`/`upload` desde Windows contra esta rama.
+
+**Estado actual de la config:**
+- `wrangler.jsonc`: `"keep_names": false` en la raíz — confirmado necesario y seguro (Intento D).
+- `open-next.config.ts` (el que usa `npm run deploy` manual Y la CI en `.github/workflows/deploy.yml`, que corre en `ubuntu-latest`): **sin tocar todavía**, sigue con Turbopack por default. Pendiente de decisión — no se cambió unilateralmente porque afecta a la CI en Linux, un entorno que este diagnóstico NO probó (todo el diagnóstico de hoy fue en Windows). El precedente ya documentado en `AGENTS.md` sobre el bug hermano (`ChunkLoadError`) fue confirmado como Windows-nativo-solamente contra los mantenedores — pero eso fue para un síntoma distinto, no necesariamente aplica igual a `ComponentMod.handler`. Dos caminos honestos: (a) cambiar `open-next.config.ts` a `next build --webpack` también, universal, sin depender de si Linux está realmente a salvo; o (b) dejarlo con Turbopack en la CI (confiando en el precedente) y tratar esto como un problema exclusivo de deploy manual desde Windows. **Decisión pendiente de Abraham/Cowork, no tomada por Code.**
+
+**Versión D queda subida (`opennextjs-cloudflare upload`, versión `693f29b8-8ddf-6bb2ee207987`) pero NO promovida a producción** — producción sigue en el rollback (`fbc369ff`, sin el fix de `__name` ni el resto de Sprint 20A) hasta que Abraham/Cowork decidan sobre el punto anterior y autoricen la promoción (`wrangler versions deploy`).
+
+`tsc --noEmit` y `npm run test:unit` (43/43) verdes tras el diagnóstico (cambios solo en `wrangler.jsonc`, config).
+
 ### Revisión de Cowork de la autorevisión (28-jul-2026)
 
 Los Bugs 5 y 6 de arriba se revisaron línea por línea, no solo se dieron por buenos por el mensaje del commit (`34875c3`):
@@ -444,8 +475,15 @@ Corrida por Code contra Supabase real y contra un build de verdad (`npm run prev
 
 `tsc --noEmit`, `npm run test:unit` (43/43) y `npm run db:test` verdes al cierre de esta verificación (corridos de nuevo después del fix de contraste).
 
----
+### Verificación de Cowork del fix de `__name is not defined` (28-jul-2026) — confirmado en local, roto en producción real
 
-## Documentos relacionados
+Verificación independiente del commit `53c7509` (`keep_names: false`), con el navegador real vía Claude-in-Chrome, no solo lectura del diff:
+
+- **Local (`npm run preview`, `http://127.0.0.1:8787/login`): confirmado limpio.** Primera pasada mostró el error todavía presente, pero resultó ser un falso positivo del propio método de prueba: `read_console_messages` devuelve el historial acumulado desde que la herramienta empezó a escuchar en esta sesión (incluidas mis reproducciones de ANTES del fix), no solo lo nuevo desde la última lectura. Con `clear: true` + una recarga fresca, repetido dos veces: **0 errores** las dos veces. `fetch('/login', {cache: 'no-store'})` confirma que el HTML servido ya no contiene `__name(`, la caché del service worker (`brasa-shell-v3`) tiene la copia limpia, y no hay ningún worker `waiting` (no es un problema de actualización de PWA a medias). El fix de Code está bien y coincide con lo reportado.
+- **⚠️ Producción real (`https://brasa.ensoulve.com/login`): el error SIGUE ocurriendo ahora mismo.** Confirmado en una pestaña nueva, sin ningún estado previo de esta sesión: `ReferenceError: __name is not defined` en consola, y `fetch(location.href, {cache: 'no-store'})` confirma que el HTML servido **todavía contiene `__name(`**. La causa es la que Code mismo ya había anotado en su reporte (línea 408 arriba): el fix vive en `wrangler.jsonc` (commit `53c7509`), pero **`keep_names` es un ajuste de bundling que solo se aplica al construir/publicar** — cambiar el archivo no repara un Worker ya desplegado. Nadie corrió `npm run deploy` después del commit, así que el sitio real de la tienda piloto sigue sirviendo el build viejo con el error.
+
+**Pendiente real, no cosmético:** desplegar. Esto es lo único que falta para cerrar este hallazgo del todo.
+
+
 
 [Arquitectura_Offline_Local_First.md](../03-tecnico/Arquitectura_Offline_Local_First.md) (arquitectura y decisiones — leer primero) · [Arquitectura_Tecnica.md §6](../03-tecnico/Arquitectura_Tecnica.md) · [Confiabilidad_y_Soporte.md](../03-tecnico/Confiabilidad_y_Soporte.md) · [Seguridad_y_Cumplimiento.md](../03-tecnico/Seguridad_y_Cumplimiento.md) (el PIN local toca autenticación) · [Investigacion_Eleventa.md](../04-investigacion/Investigacion_Eleventa.md) (el incumbente es 100% local) · [Backlog_Piloto_Comercio.md](Backlog_Piloto_Comercio.md) · [../_meta/ESTADO_DEL_PROYECTO.md](../_meta/ESTADO_DEL_PROYECTO.md)
