@@ -2,8 +2,10 @@ name: Respaldo de Base de Datos y Mantenimiento
 
 on:
   schedule:
-    # Corre cada hora en punto (UTC)
-    - cron: '0 * * * *'
+    # Corre cada 4 horas. Reducido desde cada hora porque se agotó
+    # el cupo gratuito de GitHub Actions (2000 min).
+    # Revisar Billing > Budgets and alerts si se necesita más frecuencia.
+    - cron: '0 */4 * * *'
   workflow_dispatch:
     # Permite disparar de forma manual desde la pestaña Actions de GitHub
 
