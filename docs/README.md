@@ -23,16 +23,15 @@ Esta carpeta es la **fuente única de verdad** del proyecto. Está hecha para qu
 
 ---
 
-## 👥 El equipo (4 integrantes)
+## 👥 El equipo
 
 | Integrante | Rol | |
 |---|---|---|
-| **Claude Cowork** | 🧠 Cerebro / arquitecto: planea, investiga, documenta, diseña | "el genio que planea" |
-| **Claude Code** | 💻 Desarrollador (vía Abraham): construye, investiga y piensa también | "el que ejecuta el código" |
+| **Claude** (proyecto de Claude) | 🧠💻 Planea, investiga, documenta, construye, revisa y despliega | desde el 9-dic-2026 hace lo que antes se repartían Cowork y Code |
 | **Fer** | 👨‍💻 Desarrollador humano, con su propio Claude: construye igual que Code | "el otro que ejecuta el código" |
 | **Abraham (humano)** | 📋 Project Manager + **conexión con el mundo real** | "el que da seguimiento y trae la realidad" |
 
-Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Trabajo.md)**.
+Claude Cowork ya no se usa (decisión de Abraham, 9-dic-2026); donde la documentación diga "Cowork" o "Code", es el Claude del proyecto. Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Trabajo.md)**.
 
 ---
 
@@ -82,7 +81,7 @@ Detalle completo en **[00-equipo/Modelo_de_Trabajo.md](00-equipo/Modelo_de_Traba
 - [Hardware_Perifericos_e_Impresion.md](03-tecnico/Hardware_Perifericos_e_Impresion.md) — equipos, impresoras ESC-POS, formatos de ticket/comanda, telefonía.
 - [Arquitectura_de_Impresion.md](03-tecnico/Arquitectura_de_Impresion.md) — **decisión + plan del sistema de impresión:** agente local propio (ESC-POS, USB/red, cajón, silencioso) + fallback por navegador; loopback vs. Local Network Access de Chrome; build-vs-buy; pasos de construcción.
 - [Confiabilidad_y_Soporte.md](03-tecnico/Confiabilidad_y_Soporte.md) — uptime, RTO/RPO, desastres, SLA de soporte.
-- [Respaldos_y_Restauracion.md](03-tecnico/Respaldos_y_Restauracion.md) — **respaldo continuo offsite** (Sprint 7): workflow horario `pg_dump` → Cloudflare R2 (privado, retención 30 días) + **procedimiento de restauración** (`scripts/restore-drill.sh`). **En vivo y probado.**
+- [Respaldos_y_Restauracion.md](03-tecnico/Respaldos_y_Restauracion.md) — **respaldo continuo offsite**: `pg_dump` cada 4 horas → Cloudflare R2 (privado, retención 30 días), con permisos y huella del candado, simulacro de restauración mensual y **procedimiento de restauración** (`scripts/restore-drill.sh`). **En vivo y probado.**
 - [Seguridad_y_Cumplimiento.md](03-tecnico/Seguridad_y_Cumplimiento.md) — RLS, cifrado, LFPDPPP, PCI, bitácora.
 - [Telemetria_y_DevOps.md](03-tecnico/Telemetria_y_DevOps.md) — telemetría de producto, pruebas, CI/CD, versionado de API.
 
