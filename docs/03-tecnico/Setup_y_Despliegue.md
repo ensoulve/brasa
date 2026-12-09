@@ -96,6 +96,8 @@ npm run db:seed               # crea los usuarios del piloto en Supabase Auth
 
 **Conexión:** la conexión **directa** (`db.<ref>.supabase.co:5432`) requiere IPv6; si no tienes, usa el **Session pooler** (IPv4, 5432) del dashboard.
 
+**Alta de tiendas y empleados (9-dic-2026):** nadie se crea a mano. ENSOULVE genera un código de tienda con `node --env-file-if-exists=.env.local scripts/codigo-alta.mjs --nota "para quién"` (`--listar` muestra el estado de los códigos). Con ese código, el dueño crea su cuenta y su tienda en `/registro`. Después él genera los códigos de sus empleados en Configuración → Equipo. Cada código sirve una vez; los de tienda vencen en 14 días y los de empleado en 7. Detalle en `AGENTS.md`.
+
 **Usuarios demo (cámbialos):**
 
 | Email | Contraseña | Rol |

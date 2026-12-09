@@ -6,23 +6,25 @@ import { AlmacenamientoPersistente } from "./_components/almacenamiento-persiste
 import { RevocarPinBoton } from "./_components/revocar-pin-boton";
 import { BajaUsuarioBoton } from "./_components/baja-usuario-boton";
 import { NombreNegocioForm } from "./_components/nombre-negocio-form";
+import { CodigosEmpleado, type CodigoPendiente } from "./_components/codigos-empleado";
 
 // Solo dueño-admin (un cajero es redirigido a /cobro). Lee datos del tenant
 // bajo RLS: lo que se ve aquí ya viene filtrado al tenant del usuario.
 export default async function ConfiguracionPage() {
   // requireRol es un candado de permisos, no una fuente de datos — corre
   // primero (ya es 1 sola consulta) para no disparar trabajo de base si un
-  // cajero no autorizado cae aquí. Las 2 consultas de datos sí son
+  // cajero no autorizado cae aquí. Las 3 consultas de datos sí son
   // independientes entre sí y van en paralelo.
   const sesion = await requireRol("dueno_admin");
   const supabase = await createClient();
 
-  const [{ data: sucursales }, { data: personas }] = await Promise.all([
+  const [{ data: sucursales }, { data: personas }, { data: codigos }] = await Promise.all([
     supabase.from("sucursal").select("nombre, zona_horaria").order("nombre"),
     supabase
       .from("perfil")
       .select("id, nombre, activo, pin_revocado_en, usuario_rol ( rol:rol_id ( nombre ) )")
       .order("nombre"),
+    supabase.rpc("codigos_empleado_pendientes"),
   ]);
 
   const modulos = Object.entries(sesion.tenant.modulos_activos);
@@ -127,6 +129,8 @@ export default async function ConfiguracionPage() {
               <li className="text-muted-foreground">Sin usuarios.</li>
             )}
           </ul>
+          {/* Alta de empleados con código de un solo uso (9-dic-2026). */}
+          <CodigosEmpleado pendientes={(codigos ?? []) as CodigoPendiente[]} />
         </section>
 
         {/* Almacenamiento (Sprint 20 · Parte A4) */}

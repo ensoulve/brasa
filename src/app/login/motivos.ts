@@ -5,6 +5,7 @@ export const MENSAJE_SALIDA = {
   baja: "Tu usuario está dado de baja en esta tienda. Pídele al dueño que te reactive.",
   "sin-perfil": "Tu usuario no tiene una tienda asignada. Avísale al dueño.",
   "sin-sesion": "Tu sesión terminó. Vuelve a entrar.",
+  confirmacion: "Ese enlace de confirmación ya no sirve. Si ya confirmaste tu correo, entra con tu correo y contraseña.",
 } as const;
 
 export type MotivoSalida = keyof typeof MENSAJE_SALIDA;

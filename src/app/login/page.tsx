@@ -2,6 +2,7 @@
 
 import { Suspense, useActionState, useEffect, useState } from "react";
 import { Store } from "lucide-react";
+import Link from "next/link";
 
 import { iniciarSesion, type LoginState } from "./actions";
 import { Button } from "@/components/ui/button";
@@ -153,6 +154,10 @@ export default function LoginPage() {
               <Button type="submit" disabled={pending} className="clay-cta mt-1 h-11 w-full text-base">
                 {pending ? "Entrando…" : "Entrar"}
               </Button>
+
+              <Link href="/registro" className="text-center text-sm text-muted-foreground underline underline-offset-4">
+                Tengo un código de alta
+              </Link>
             </form>
           ) : (
             <PinEntradaClient />
