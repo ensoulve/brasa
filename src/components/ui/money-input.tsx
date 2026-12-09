@@ -23,9 +23,15 @@ interface MoneyInputProps {
   value: string;
   onChange: (value: string) => void;
   onEnter?: () => void;
+  // Opcionales (Sprint 21 · C, pago mixto): varias filas de monto en la misma
+  // pantalla no pueden pedir todas el foco, y la fila vacía muestra lo que
+  // falta como pista.
+  placeholder?: string;
+  autoFocus?: boolean;
+  "aria-label"?: string;
 }
 
-export function MoneyInput({ id, value, onChange, onEnter }: MoneyInputProps) {
+export function MoneyInput({ id, value, onChange, onEnter, placeholder = "0.00", autoFocus = true, "aria-label": ariaLabel }: MoneyInputProps) {
   return (
     <div className="relative">
       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
@@ -33,8 +39,9 @@ export function MoneyInput({ id, value, onChange, onEnter }: MoneyInputProps) {
         id={id}
         type="text"
         inputMode="decimal"
-        autoFocus
-        placeholder="0.00"
+        autoFocus={autoFocus}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {

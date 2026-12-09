@@ -34,6 +34,9 @@ import { cn } from "@/lib/utils";
 export interface CampoBusquedaHandle {
   focus: () => void;
   clear: () => void;
+  // Enfoca y selecciona todo el texto: lo siguiente que se teclee (o escanee)
+  // lo reemplaza en vez de pegarse al final (Sprint 21 · A, "no encontrado").
+  seleccionarTodo: () => void;
   el: HTMLDivElement | null;
 }
 
@@ -116,6 +119,17 @@ export const CampoBusqueda = forwardRef<CampoBusquedaHandle, Props>(function Cam
       if (!el) return;
       el.textContent = "";
       if (document.activeElement === el) caretAlFinal(el);
+    },
+    seleccionarTodo: () => {
+      const el = elRef.current;
+      if (!el) return;
+      el.focus();
+      const sel = window.getSelection();
+      if (!sel) return;
+      const rango = document.createRange();
+      rango.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(rango);
     },
     get el() {
       return elRef.current;

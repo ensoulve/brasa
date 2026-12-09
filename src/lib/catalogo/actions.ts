@@ -243,15 +243,40 @@ async function actualizarPrecioLoteBase(
 // Borrado lógico (toggle activo)
 // ---------------------------------------------------------------------------
 
+// Solo el dueño (Sprint 21 · D): la base lo exige también (trigger
+// vigilar_precio_producto, migración 20261209000007).
 async function toggleActivoBase(id: string, activo: boolean): Promise<void> {
-  await requireSesion();
+  await cambiarActivoLoteBase([id], activo);
+}
+
+// En lote ("Desactivar seleccionados"). Por tandas: cada id viaja en la URL
+// del filtro `in.(…)` de PostgREST, y cientos de UUID juntos la harían
+// demasiado larga. Cuenta lo que de verdad cambió: un id que RLS esconde (de
+// otra tienda o ya borrado) no truena solo, se quedaría sin cambiar callado.
+const TANDA_ACTIVO = 100;
+async function cambiarActivoLoteBase(ids: string[], activo: boolean): Promise<number> {
+  await requireRol("dueno_admin");
+  const unicos = [...new Set(ids)];
+  if (unicos.length === 0) throw new ErrorDeNegocio("No hay productos seleccionados.");
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("producto")
-    .update({ activo })
-    .eq("id", id);
-  if (error) throw errorDeBase(error);
+  let cambiados = 0;
+  for (let i = 0; i < unicos.length; i += TANDA_ACTIVO) {
+    const tanda = unicos.slice(i, i + TANDA_ACTIVO);
+    const { data, error } = await supabase
+      .from("producto")
+      .update({ activo })
+      .in("id", tanda)
+      .select("id");
+    if (error) throw errorDeBase(error);
+    cambiados += data?.length ?? 0;
+  }
   revalidatePath("/catalogo");
+  if (cambiados !== unicos.length) {
+    throw new ErrorDeNegocio(
+      `Se ${activo ? "activaron" : "desactivaron"} ${cambiados} de ${unicos.length} productos; los demás ya no existen. Recarga la página.`,
+    );
+  }
+  return cambiados;
 }
 
 // ---------------------------------------------------------------------------
@@ -371,6 +396,10 @@ export async function actualizarPrecioLote(...args: Parameters<typeof actualizar
 
 export async function toggleActivo(...args: Parameters<typeof toggleActivoBase>) {
   return comoResultado(() => toggleActivoBase(...args));
+}
+
+export async function cambiarActivoLote(...args: Parameters<typeof cambiarActivoLoteBase>) {
+  return comoResultado(() => cambiarActivoLoteBase(...args));
 }
 
 export async function crearNivel(...args: Parameters<typeof crearNivelBase>) {

@@ -1187,6 +1187,53 @@ begin
   assert v_niv.importe = 5000, format('línea mayoreo (2 x 2500) debió ser 5000, fue %s', v_niv.importe);
 end $$;
 
+-- ---- Sprint 21 · C: pago mixto real (dos formas que no son crédito) ---------
+-- crear_venta() siempre sumó cualquier número de pagos efectivo/tarjeta/
+-- transferencia; faltaba probarlo. Venta de 3000 (1 pieza normal): 4000 de
+-- tarjeta NO (pasa del total), y 1000 de tarjeta + 2000 en efectivo
+-- recibiendo 5000 sí: dos filas en pago, cambio 3000 solo en la de efectivo.
+do $$
+declare
+  v_prod  uuid := 'a5000000-0000-0000-0000-000000000005';
+  v_venta public.venta;
+  v_n     int;
+  v_ef    public.pago;
+  v_tj    public.pago;
+begin
+  begin
+    select * from public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+      jsonb_build_array(
+        jsonb_build_object('forma', 'tarjeta', 'monto', 4000),
+        jsonb_build_object('forma', 'efectivo', 'monto', 1000, 'recibido', 1000)
+      ),
+      'dddddddd-dddd-dddd-dddd-dddddddd2101'::uuid
+    ) into v_venta;
+    raise exception 'FUGA: crear_venta aceptó pagos que no cuadran con el total (5000 por 3000)';
+  exception when raise_exception then null;
+  end;
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(
+      jsonb_build_object('forma', 'tarjeta', 'monto', 1000),
+      jsonb_build_object('forma', 'efectivo', 'monto', 2000, 'recibido', 5000)
+    ),
+    'dddddddd-dddd-dddd-dddd-dddddddd2102'::uuid
+  ) into v_venta;
+  assert v_venta.total = 3000, format('pago mixto: el total debió ser 3000, fue %s', v_venta.total);
+  select count(*) into v_n from public.pago where venta_id = v_venta.id;
+  assert v_n = 2, format('pago mixto: debía haber 2 filas en pago, hay %s', v_n);
+  select * into v_ef from public.pago where venta_id = v_venta.id and forma = 'efectivo';
+  select * into v_tj from public.pago where venta_id = v_venta.id and forma = 'tarjeta';
+  assert v_ef.monto = 2000 and v_ef.recibido = 5000 and v_ef.cambio = 3000,
+    format('pago mixto: efectivo debió ser 2000/recibido 5000/cambio 3000, fue %s/%s/%s', v_ef.monto, v_ef.recibido, v_ef.cambio);
+  assert v_tj.monto = 1000 and v_tj.recibido is null and v_tj.cambio is null,
+    format('pago mixto: tarjeta debió ser 1000 sin recibido ni cambio, fue %s/%s/%s', v_tj.monto, v_tj.recibido, v_tj.cambio);
+end $$;
+
 -- ---- (§5A·6) Peso + nivel cuadra con redondeo a 3 decimales ----------------
 -- Maíz a granel (2500/kg normal) con nivel 'mayoreo granel' 2000/kg: 1.5 kg
 -- debe cobrar 3000 al nivel, con precio_unitario=2000 y cantidad=1.5.
@@ -3524,6 +3571,13 @@ begin
     raise exception 'FUGA: la cajera creó un nivel de precio';
   exception when insufficient_privilege then null;
   end;
+
+  -- Sprint 21 · D: no saca productos del catálogo (ni los regresa).
+  begin
+    update public.producto set activo = false where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+    raise exception 'FUGA: la cajera desactivó un producto';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 
 reset role;
@@ -3594,6 +3648,16 @@ begin
   -- Compras: el dueño sí las ve.
   select count(*) into v_n from public.compra;
   assert v_n > 0, 'el dueño debía ver las compras de su tienda';
+
+  -- Sprint 21 · D: el dueño desactiva y reactiva (en lote: varias filas).
+  update public.producto set activo = false
+   where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+  get diagnostics v_n = row_count;
+  assert v_n = 1, 'el dueño debía poder desactivar un producto';
+  update public.producto set activo = true
+   where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+  assert (select activo from public.producto where id = 'a6a6a6a6-0000-0000-0000-000000000001'),
+    'el dueño debía poder reactivar el producto';
 end $$;
 
 -- ============================================================================

@@ -11,7 +11,7 @@ import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { Input } from "@/components/ui/input";
 import { KeyHint } from "@/components/ui/key-hint";
 import { cn } from "@/lib/utils";
-import { actualizarPrecioLote, toggleActivo, actualizarProducto } from "@/lib/catalogo/actions";
+import { actualizarPrecioLote, toggleActivo, cambiarActivoLote, actualizarProducto } from "@/lib/catalogo/actions";
 import { ajustarInventario, type TipoAjusteInventario } from "@/lib/inventario/actions";
 import { formatPeso, parseCantidad, parsePeso, parseUmbral } from "@/lib/catalogo/formato";
 import { AgregarForm } from "./agregar-form";
@@ -197,6 +197,28 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
     });
   }
 
+  // ---- activar / desactivar en lote (Sprint 21 · D) -------------------------
+  // Un clic, sin confirmación: igual que el interruptor de cada renglón (se
+  // deshace con "Reactivar" mostrando los inactivos). Solo el dueño: la
+  // acción y la base lo exigen también.
+  function handleActivoLote(activo: boolean) {
+    const ids = productos
+      .filter((p) => seleccionados.has(p.id) && p.activo !== activo)
+      .map((p) => p.id);
+    if (ids.length === 0) return;
+    setErrorGlobal(null);
+    startTransition(async () => {
+      try {
+        desenvolver(await cambiarActivoLote(ids, activo));
+        const cambiados = new Set(ids);
+        setProductos((prev) => prev.map((p) => (cambiados.has(p.id) ? { ...p, activo } : p)));
+        setSeleccionados(new Set());
+      } catch (e) {
+        setErrorGlobal(mensajeDeError(e, activo ? "Error al reactivar productos." : "Error al desactivar productos."));
+      }
+    });
+  }
+
   // ---- ajuste de inventario ---------------------------------------------------
   function abrirEditInventario(p: Producto) {
     setEditandoInvId(p.id);
@@ -265,6 +287,8 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
 
   const todosMarcados = filtrados.length > 0 && seleccionados.size === filtrados.length;
   const algunoMarcado = seleccionados.size > 0;
+  const marcadosActivos = productos.filter((p) => seleccionados.has(p.id) && p.activo).length;
+  const marcadosInactivos = productos.filter((p) => seleccionados.has(p.id) && !p.activo).length;
 
   return (
     <>
@@ -375,6 +399,28 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
               Aplicar precio
             </Button>
           </div>
+          {marcadosActivos > 0 && (
+            <Button
+              variant="outline"
+              onClick={() => handleActivoLote(false)}
+              disabled={pending}
+              className="h-11 gap-1.5"
+            >
+              <ToggleLeft className="size-4" />
+              Desactivar seleccionados ({marcadosActivos})
+            </Button>
+          )}
+          {marcadosInactivos > 0 && (
+            <Button
+              variant="outline"
+              onClick={() => handleActivoLote(true)}
+              disabled={pending}
+              className="h-11 gap-1.5"
+            >
+              <ToggleRight className="size-4" />
+              Reactivar seleccionados ({marcadosInactivos})
+            </Button>
+          )}
           <Button
             variant="ghost"
             onClick={() => setSeleccionados(new Set())}
