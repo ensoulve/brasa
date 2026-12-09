@@ -15,6 +15,7 @@ import { requireSesion, requireRol } from "@/lib/auth/dal";
 import type { Compra, Proveedor, SaldoProveedor } from "@/lib/types";
 import { ErrorDeNegocio, errorDeBase } from "@/lib/acciones/errores";
 import { comoResultado } from "@/lib/acciones/servidor";
+import { rpcIdempotente } from "@/lib/acciones/rpc-idempotente";
 
 // ---------------------------------------------------------------------------
 // Lectura
@@ -195,16 +196,19 @@ async function registrarCompraBase(
   if (lineas.length === 0) throw new ErrorDeNegocio("Agrega al menos un producto.");
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("registrar_compra", {
-    _proveedor_id: proveedorId,
-    _lineas: lineas.map((l) => ({
-      producto_id: l.productoId,
-      cantidad: l.cantidad,
-      costo: l.costo,
-    })),
-    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
-    _creado_en: opciones.creadoEn ?? null,
-  });
+  const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
+  const { data, error } = await rpcIdempotente(() =>
+    supabase.rpc("registrar_compra", {
+      _proveedor_id: proveedorId,
+      _lineas: lineas.map((l) => ({
+        producto_id: l.productoId,
+        cantidad: l.cantidad,
+        costo: l.costo,
+      })),
+      _idempotencia: idempotencia,
+      _creado_en: opciones.creadoEn ?? null,
+    }),
+  );
 
   if (error) throw errorDeBase(error);
   revalidatePath("/proveedores");

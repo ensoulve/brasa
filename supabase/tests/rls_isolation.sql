@@ -3586,6 +3586,155 @@ begin
 end $$;
 
 -- ============================================================================
+-- Cola offline (auditoría 9-dic-2026, M4, B10 y B3): una venta offline se
+-- cobra con los precios de su hora real, lo atorado tiene salida registrada,
+-- y la sucursal debe ser de la tienda.
+-- ============================================================================
+reset role;
+select set_config('request.jwt.claims', '{}', true);
+
+-- Producto con historia: hace 3 h se dio de alta a $10.00 (costo $6.00) con
+-- nivel mayoreo a $9.00; hace 1 h subió a $12.00 (costo $7.00) y el nivel a
+-- $9.50. Las horas de la bitácora se mueven a mano (en la prueba todo pasa en
+-- una sola transacción).
+insert into public.producto (id, tenant_id, codigo_barras, nombre, precio, costo) values
+  ('c4c4c4c4-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '75000000M401', 'Frijol M4', 1000, 600);
+insert into public.precio_nivel (id, tenant_id, producto_id, nombre, precio, orden) values
+  ('c4c4c4c4-0000-0000-0000-000000000002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'c4c4c4c4-0000-0000-0000-000000000001', 'mayoreo', 900, 0);
+update public.producto set precio = 1200, costo = 700 where id = 'c4c4c4c4-0000-0000-0000-000000000001';
+update public.precio_nivel set precio = 950 where id = 'c4c4c4c4-0000-0000-0000-000000000002';
+update public.cambio_precio set created_at = now() - interval '3 hours'
+ where producto_id = 'c4c4c4c4-0000-0000-0000-000000000001' and antes is null;
+update public.cambio_precio set created_at = now() - interval '1 hour'
+ where producto_id = 'c4c4c4c4-0000-0000-0000-000000000001' and antes is not null;
+select set_config('prueba.sucursal_b',
+  (select id::text from public.sucursal where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' limit 1), true);
+
+-- Cajera A.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v       public.venta;
+  v_n     int;
+  linea   constant jsonb := '[{"producto_id":"c4c4c4c4-0000-0000-0000-000000000001","cantidad":2}]';
+  mayoreo constant jsonb := '[{"producto_id":"c4c4c4c4-0000-0000-0000-000000000001","cantidad":1,"nivel_id":"c4c4c4c4-0000-0000-0000-000000000002"}]';
+begin
+  -- (1) Venta offline de hace 2 h, cobrada a $10.00: entra con ese precio.
+  v := public.crear_venta(null, linea, '[{"forma":"efectivo","monto":2000,"recibido":2000}]',
+                          gen_random_uuid(), now() - interval '2 hours');
+  assert v.total = 2000, format('M4: la venta offline debía cobrarse a $10.00 c/u, total %s', v.total);
+  perform set_config('prueba.venta_vieja', v.id::text, true);
+
+  -- (2) Nivel de precio: el de esa hora ($9.00).
+  v := public.crear_venta(null, mayoreo, '[{"forma":"efectivo","monto":900,"recibido":900}]',
+                          gen_random_uuid(), now() - interval '2 hours');
+  assert v.total = 900, format('M4: el nivel debía cobrarse a $9.00, total %s', v.total);
+
+  -- (3) En línea: el precio de ahora; el viejo ya no cuadra.
+  begin
+    perform public.crear_venta(null, linea, '[{"forma":"efectivo","monto":2000,"recibido":2000}]', gen_random_uuid(), null);
+    raise exception 'FUGA: una venta en línea se cobró con el precio viejo';
+  exception when raise_exception then
+    if sqlerrm not like 'El pago%no coincide%' then raise; end if;
+  end;
+  v := public.crear_venta(null, linea, '[{"forma":"efectivo","monto":2400,"recibido":2400}]', gen_random_uuid(), null);
+  assert v.total = 2400, format('M4: en línea debía cobrar $12.00 c/u, total %s', v.total);
+  perform set_config('prueba.venta_nueva', v.id::text, true);
+
+  -- (4) Reloj de la caja atrasado: la hora dice "antes del cambio" pero la
+  -- cajera cobró el precio nuevo que veía en pantalla. Cuadra con el de ahora.
+  v := public.crear_venta(null, linea, '[{"forma":"efectivo","monto":2400,"recibido":2400}]',
+                          gen_random_uuid(), now() - interval '2 hours');
+  assert v.total = 2400, format('M4: con reloj atrasado debía aceptar el precio actual, total %s', v.total);
+
+  -- (5) Ni el precio de entonces ni el de ahora: truena como siempre.
+  begin
+    perform public.crear_venta(null, linea, '[{"forma":"efectivo","monto":2100,"recibido":2100}]',
+                               gen_random_uuid(), now() - interval '2 hours');
+    raise exception 'FUGA: se aceptó un monto que no es ningún precio del catálogo';
+  exception when raise_exception then
+    if sqlerrm not like 'El pago%no coincide%' then raise; end if;
+  end;
+
+  -- (6) B3: sucursal de otra tienda.
+  begin
+    perform public.crear_venta(current_setting('prueba.sucursal_b')::uuid, linea,
+                               '[{"forma":"efectivo","monto":2400,"recibido":2400}]', gen_random_uuid(), null);
+    raise exception 'FUGA: crear_venta aceptó una sucursal de otra tienda';
+  exception when raise_exception then
+    if sqlerrm <> 'Sucursal inválida.' then raise; end if;
+  end;
+
+  -- (7) La historia de precios/costos no se lee directo.
+  begin
+    perform public.valor_en('costo', 'c4c4c4c4-0000-0000-0000-000000000001', null, 0, now() - interval '2 hours');
+    raise exception 'FUGA: la cajera llamó valor_en() (expone costos)';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- (8) Resoluciones: solo el dueño las escribe y las lee.
+  begin
+    perform public.registrar_resolucion_offline(gen_random_uuid(), 'venta', 'descartada', 'me equivoqué');
+    raise exception 'FUGA: la cajera descartó una operación offline';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.resolucion_offline (tenant_id, idempotencia, tipo, accion, resuelto_por, motivo)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', gen_random_uuid(), 'venta', 'descartada',
+            '00000000-0000-0000-0000-00000000000a', 'a mano');
+    raise exception 'FUGA: se escribió resolucion_offline directo';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- El costo congelado también es el de la hora de la venta.
+reset role;
+do $$
+declare v_costo int;
+begin
+  select costo_unitario into v_costo from public._t_venta_linea where venta_id = current_setting('prueba.venta_vieja')::uuid;
+  assert v_costo = 600, format('M4: la venta vieja debía congelar el costo de entonces ($6.00), quedó %s', v_costo);
+  select costo_unitario into v_costo from public._t_venta_linea where venta_id = current_setting('prueba.venta_nueva')::uuid;
+  assert v_costo = 700, format('M4: la venta en línea debía congelar el costo actual ($7.00), quedó %s', v_costo);
+end $$;
+
+-- Dueño A: registra una resolución; repetirla no duplica.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  k  constant uuid := 'c4c4c4c4-0000-0000-0000-0000000000f1';
+  r1 public.resolucion_offline;
+  r2 public.resolucion_offline;
+  v_n int;
+begin
+  r1 := public.registrar_resolucion_offline(k, 'venta', 'descartada', '  El cliente devolvió todo  ',
+          '00000000-0000-0000-0000-00000000000a', 'El pago no coincide',
+          '{"folio_local":"LOCAL-000001","total":2000}', now() - interval '1 hour');
+  assert r1.resuelto_por = '00000000-0000-0000-0000-0000000000da' and r1.motivo = 'El cliente devolvió todo',
+    format('resolución mal guardada: %s', row_to_json(r1));
+  r2 := public.registrar_resolucion_offline(k, 'venta', 'descartada', 'otra vez');
+  assert r2.id = r1.id, 'repetir la misma resolución debía regresar la ya guardada';
+  select count(*) into v_n from public.resolucion_offline where idempotencia = k;
+  assert v_n = 1, format('el dueño debía ver 1 resolución, ve %s', v_n);
+
+  begin
+    perform public.registrar_resolucion_offline(gen_random_uuid(), 'venta', 'descartada', 'no');
+    raise exception 'FUGA: se aceptó un motivo vacío';
+  exception when raise_exception then null;
+  end;
+  begin
+    perform public.registrar_resolucion_offline(gen_random_uuid(), 'venta', 'subida_por_otro', 'Lupita ya no trabaja aquí',
+                                                '00000000-0000-0000-0000-0000000000bb');
+    raise exception 'FUGA: se aceptó un usuario original de otra tienda';
+  exception when raise_exception then null;
+  end;
+end $$;
+
+-- ============================================================================
 -- Sesión ligada al JWT y bajas de empleados (auditoría 9-dic-2026, A7 y M3).
 -- ============================================================================
 

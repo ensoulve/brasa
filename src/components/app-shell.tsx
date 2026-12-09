@@ -10,6 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLinkItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SyncIndicator } from "@/components/sync-indicator";
+import { fijarOperador } from "@/lib/offline/operador";
 import { cerrarSesion } from "@/lib/auth/actions";
 import { desactivarModoPin, leerModoPin, suscribirModoPin } from "@/lib/offline/pin";
 import type { Sesion } from "@/lib/types";
@@ -120,6 +121,17 @@ export function AppShell({
       window.location.href = "/cobro";
     }
   }, [modoPin, pathname]);
+
+  // Quién opera esta caja, para que la cola offline guarde de quién es cada
+  // operación (auditoría 9-dic-2026, M4): la persona del PIN si está activo,
+  // si no la de la sesión; siempre en la tienda de la sesión.
+  useEffect(() => {
+    fijarOperador(
+      modoPin
+        ? { tenantId: sesion.tenant.id, usuarioId: modoPin.usuarioId, nombre: modoPin.nombre }
+        : { tenantId: sesion.tenant.id, usuarioId: sesion.id, nombre: sesion.nombre },
+    );
+  }, [modoPin, sesion.tenant.id, sesion.id, sesion.nombre]);
 
   // Identidad efectiva: la del PIN si está activo (SIEMPRE cajero — ver
   // src/lib/offline/pin.ts), o si no la de la sesión real que ya trae la
@@ -309,7 +321,7 @@ export function AppShell({
                 <KeyRound className="size-5" />
               </Link>
             )}
-            <SyncIndicator />
+            <SyncIndicator puedeResolver={!modoPin && sesion.roles.includes("dueno_admin")} />
             <ThemeToggle />
             {modoPin ? (
               <button

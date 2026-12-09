@@ -14,6 +14,7 @@ import { RefreshCw, WifiOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSincronizacion } from "@/lib/offline/use-sincronizacion";
 import { leerUltimaSincronizacion } from "@/lib/offline/frescura";
+import { PendientesDialog } from "@/components/pendientes-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,13 +35,21 @@ function haceCuanto(iso: string, ahora: number): string {
   return `hace ${dias} día${dias === 1 ? "" : "s"}`;
 }
 
-export function SyncIndicator() {
-  const { online, pendientes, abonosPendientes, turnoPendientes, sincronizando, reintentarAhora } = useSincronizacion();
+// puedeResolver: dueño con sesión real (no modo PIN). Solo él puede
+// descartar o subir a su nombre lo atorado (ver pendientes-dialog.tsx).
+export function SyncIndicator({ puedeResolver }: { puedeResolver: boolean }) {
+  const { online, pendientes, abonosPendientes, turnoPendientes, sincronizando, reintentarAhora, refrescarPendientes } =
+    useSincronizacion();
+  const [revisando, setRevisando] = useState(false);
 
   // Total pendiente = ventas + abonos + eventos de turno (Sprint 7 / 20 · A3):
   // cualquiera de los tres debe mantener visible el indicador aunque los
   // demás estén en cero.
-  const totalPendiente = pendientes.length + abonosPendientes + turnoPendientes.length;
+  const totalPendiente = pendientes.length + abonosPendientes.length + turnoPendientes.length;
+  // Lo que no va a subir solo (M4): error, o espera a otra persona/tienda.
+  const atoradas = [...pendientes, ...abonosPendientes, ...turnoPendientes].filter(
+    (r) => r.estado === "error" || r.esperando,
+  ).length;
 
   // Última sincronización exitosa (Sprint 20 · Parte A5) — se relee cada
   // 30s mientras el componente esté montado, para que "hace X" no se quede
@@ -57,7 +66,9 @@ export function SyncIndicator() {
     return () => clearInterval(id);
   }, []);
 
-  if (online && totalPendiente === 0) return null;
+  // El diálogo puede seguir abierto con la cola ya vacía (acaba de resolver
+  // lo último): se queda montado hasta que lo cierren.
+  if (online && totalPendiente === 0 && !revisando) return null;
 
   return (
     <>
@@ -115,16 +126,16 @@ export function SyncIndicator() {
                       p.estado === "error" && "text-destructive",
                     )}
                   >
-                    {p.estado === "error" ? "Error" : "Pendiente"}
+                    {p.estado === "error" ? "Error" : p.esperando ? "En espera" : "Pendiente"}
                   </span>
                 </div>
               ))}
             </div>
           )}
 
-          {abonosPendientes > 0 && (
+          {abonosPendientes.length > 0 && (
             <p className="px-1.5 py-2 text-xs text-muted-foreground">
-              {abonosPendientes} abono{abonosPendientes === 1 ? "" : "s"} de crédito por sincronizar.
+              {abonosPendientes.length} abono{abonosPendientes.length === 1 ? "" : "s"} de crédito por sincronizar.
             </p>
           )}
 
@@ -142,11 +153,30 @@ export function SyncIndicator() {
             {ultimaSync ? `Datos de ${haceCuanto(ultimaSync, ahora)}` : "Sin sincronizar todavía en este dispositivo"}
           </p>
 
+          {atoradas > 0 && (
+            <p className="px-1.5 py-1.5 text-[11px] text-destructive">
+              {atoradas} no se pueden subir solas: revísalas.
+            </p>
+          )}
+
+          <DropdownMenuItem onClick={() => setRevisando(true)}>Revisar pendientes</DropdownMenuItem>
           <DropdownMenuItem onClick={reintentarAhora} disabled={!online || sincronizando}>
             {sincronizando ? "Sincronizando…" : "Reintentar ahora"}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <PendientesDialog
+        abierto={revisando}
+        onCerrar={() => setRevisando(false)}
+        ventas={pendientes}
+        abonos={abonosPendientes}
+        turno={turnoPendientes}
+        online={online}
+        puedeResolver={puedeResolver}
+        onCambio={() => void refrescarPendientes()}
+        onReintentar={reintentarAhora}
+      />
     </>
   );
 }

@@ -15,6 +15,7 @@ import { requireSesion } from "@/lib/auth/dal";
 import type { Devolucion, EstadoVenta, FormaPago, Pago, Venta } from "@/lib/types";
 import { ErrorDeNegocio, errorDeBase } from "@/lib/acciones/errores";
 import { comoResultado } from "@/lib/acciones/servidor";
+import { rpcIdempotente } from "@/lib/acciones/rpc-idempotente";
 
 // Zona horaria de la tienda del piloto — mismo valor que panel/reportes/turno
 // (duplicado a propósito: un módulo "use server" solo exporta funciones async).
@@ -274,12 +275,15 @@ async function registrarDevolucionBase(
   if (lineas.length === 0) throw new ErrorDeNegocio("Selecciona al menos una unidad para devolver.");
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("registrar_devolucion", {
-    _venta_id: ventaId,
-    _lineas: lineas,
-    _motivo: opciones.motivo ?? null,
-    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
-  });
+  const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
+  const { data, error } = await rpcIdempotente(() =>
+    supabase.rpc("registrar_devolucion", {
+      _venta_id: ventaId,
+      _lineas: lineas,
+      _motivo: opciones.motivo ?? null,
+      _idempotencia: idempotencia,
+    }),
+  );
   if (error) throw errorDeBase(error);
   return data as Devolucion;
 }

@@ -1,20 +1,23 @@
 import { requireRol } from "@/lib/auth/dal";
 import { dineroFueraDeCorte, resumenHoy, turnoActual } from "@/lib/panel/actions";
 import { cuentasPorCobrar } from "@/lib/cliente/actions";
+import { listarResolucionesOffline } from "@/lib/cola-offline/actions";
 import { PanelClient } from "./_components/panel-client";
+import { ResolucionesOffline } from "./_components/resoluciones-offline";
 
 // Panel del dueño (Sprint 6 · E6) — solo lectura, solo dueño-admin.
 export default async function PanelPage() {
   // requireRol es un candado de permisos, no una fuente de datos — corre
   // primero (mismo patrón que /configuracion) para no disparar trabajo de
-  // base si un cajero no autorizado cae aquí. Las 4 consultas de datos sí
+  // base si un cajero no autorizado cae aquí. Las consultas de datos sí
   // son independientes entre sí y van en paralelo.
   const sesion = await requireRol("dueno_admin");
-  const [resumen, turno, porCobrar, fueraDeCorte] = await Promise.all([
+  const [resumen, turno, porCobrar, fueraDeCorte, resoluciones] = await Promise.all([
     resumenHoy(),
     turnoActual(),
     cuentasPorCobrar(),
     dineroFueraDeCorte(),
+    listarResolucionesOffline(),
   ]);
 
   return (
@@ -34,6 +37,8 @@ export default async function PanelPage() {
         porCobrarInicial={porCobrar}
         fueraDeCorteInicial={fueraDeCorte}
       />
+
+      <ResolucionesOffline resoluciones={resoluciones} />
     </div>
   );
 }

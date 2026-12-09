@@ -15,19 +15,21 @@
 //
 // Este archivo no lleva "use server" ni "use client": lo importan los dos lados.
 
-export type Resultado<T> = { ok: true; valor: T } | { ok: false; error: string };
+export type Resultado<T> = { ok: true; valor: T } | { ok: false; error: string; codigo?: string };
 
 // Error que viene de una Server Action con un mensaje que el cajero puede leer.
 export class ErrorDeAccion extends Error {
-  constructor(mensaje: string) {
+  readonly codigo?: string;
+  constructor(mensaje: string, codigo?: string) {
     super(mensaje);
     this.name = "ErrorDeAccion";
+    this.codigo = codigo;
   }
 }
 
 export function desenvolver<T>(resultado: Resultado<T>): T {
   if (resultado.ok) return resultado.valor;
-  throw new ErrorDeAccion(resultado.error);
+  throw new ErrorDeAccion(resultado.error, resultado.codigo);
 }
 
 // En producción, un error que la Server Action no alcanzó a convertir en
