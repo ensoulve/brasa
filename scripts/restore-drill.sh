@@ -79,8 +79,16 @@ echo "== 4/6 Restaurando en la base de PRUEBA =="
 # Sin ON_ERROR_STOP: en un proyecto Supabase los schemas de la plataforma
 # (auth, storage, extensiones…) ya existen y esas líneas dan error esperado.
 # Lo que importa se comprueba abajo (huella de permisos + conteos).
+# session_replication_role = replica (lo mismo que pide la guía de Supabase
+# para restaurar un dump): las tablas de auth YA existen en el proyecto nuevo
+# con sus llaves foráneas vivas, y pg_dump carga los datos en orden
+# alfabético, así que auth.identities/sessions entran antes que auth.users y
+# truenan por FK. Sin esto el primer simulacro restauró los usuarios SIN sus
+# identidades: nadie habría podido iniciar sesión. Solo afecta triggers y
+# llaves de ESTA carga; los triggers de public se crean después de los datos.
 # -b (--echo-errors) agrega la sentencia que falló después de cada ERROR.
-gunzip -c "$TMP/${LATEST}" | psql "$TARGET_DB_URL" -X -q -b >/dev/null 2>"$TMP/restaurar.log" || true
+{ echo "SET session_replication_role = replica;"; gunzip -c "$TMP/${LATEST}"; } \
+  | psql "$TARGET_DB_URL" -X -q -b >/dev/null 2>"$TMP/restaurar.log" || true
 ERRORES=$(grep -c '^ERROR' "$TMP/restaurar.log" || true)
 echo "   Errores durante la carga: ${ERRORES} (los de auth/storage/extensiones son esperados)."
 echo "   Agrupados (veces · error · inicio de la sentencia):"
