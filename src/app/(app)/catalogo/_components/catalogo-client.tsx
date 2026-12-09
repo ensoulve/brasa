@@ -51,7 +51,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
   const [ajusteCantidadStr, setAjusteCantidadStr] = useState("");
   const [ajusteMotivo, setAjusteMotivo]           = useState("");
 
-  // ---- niveles de precio (Sprint 9A) — editable por cualquier rol (como el
+  // ---- niveles de precio (Sprint 9A) — editable solo por el dueño (como el
   // precio); qué fila tiene el panel de niveles abierto. Foco vuelve al botón
   // "Niveles" de esa fila al cerrar (mismo criterio de teclado que inventario).
   const [editandoNivelesId, setEditandoNivelesId] = useState<string | null>(null);
@@ -549,7 +549,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                               <X className="size-3.5" />
                             </button>
                           </div>
-                        ) : (
+                        ) : esDueno ? (
                           <button
                             onClick={() => abrirEditPrecio(p)}
                             title="Clic para editar el precio"
@@ -559,9 +559,26 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                               <span className="text-muted-foreground">Sin precio</span>
                             )}
                           </button>
+                        ) : (
+                          // Precios: solo el dueño los cambia (auditoría
+                          // 9-dic-2026, A6); la cajera solo los ve.
+                          <span className="mono px-2 py-1 text-sm font-medium tabular-nums">
+                            {p.precio != null ? formatPeso(p.precio) : (
+                              <span className="text-muted-foreground">Sin precio</span>
+                            )}
+                          </span>
                         )}
                         {/* Indicador + acceso al editor de niveles (Sprint 9A) —
-                            compacto por fila, el detalle se edita al abrirlo. */}
+                            compacto por fila, el detalle se edita al abrirlo.
+                            Solo el dueño los edita (A6); la cajera ve cuántos hay. */}
+                        {!esDueno ? (
+                          p.niveles.length > 0 && (
+                            <span className="mono flex items-center gap-1 px-1.5 py-1 text-[11px] text-muted-foreground">
+                              <Tags className="size-3" />
+                              {`${p.niveles.length} nivel${p.niveles.length !== 1 ? "es" : ""}`}
+                            </span>
+                          )
+                        ) : (
                         <button
                           type="button"
                           ref={(el) => {
@@ -582,6 +599,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                             ? `${p.niveles.length} nivel${p.niveles.length !== 1 ? "es" : ""}`
                             : "Niveles"}
                         </button>
+                        )}
                       </div>
                     </td>
                     {/* Existencia — el número solo lo mueven crear_venta()/ajustar_inventario().
@@ -734,9 +752,8 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                       </td>
                     </tr>
                   )}
-                  {/* Editor de niveles de precio (Sprint 9A) — disponible para
-                      cualquier rol (como el precio), no solo dueño. */}
-                  {editandoNiveles && (
+                  {/* Editor de niveles de precio (Sprint 9A) — solo dueño (A6). */}
+                  {esDueno && editandoNiveles && (
                     <tr className="border-b border-border bg-accent/20">
                       <td colSpan={colSpanTotal} className="px-3 py-3">
                         <NivelesEditor

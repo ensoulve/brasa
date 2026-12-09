@@ -1,5 +1,5 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { requireSesion, tieneRol } from "@/lib/auth/dal";
+import { requireRol, tieneRol } from "@/lib/auth/dal";
 import { listarProveedoresConSaldo } from "@/lib/proveedor/actions";
 import { ProveedoresClient } from "./_components/proveedores-client";
 
@@ -10,7 +10,8 @@ import { ProveedoresClient } from "./_components/proveedores-client";
 export default async function ProveedoresPage() {
   noStore();
   const [sesion, proveedores] = await Promise.all([
-    requireSesion(),
+    // Solo dueño (M1): compras y saldos de proveedor traen costos.
+    requireRol("dueno_admin"),
     listarProveedoresConSaldo(),
   ]);
 

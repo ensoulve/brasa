@@ -103,6 +103,15 @@ insert into public.precio_nivel (id, tenant_id, producto_id, nombre, precio, ord
     from public.producto
    where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' and codigo_barras = '7501055300114';
 
+-- Vistas de AUDITOR solo para esta prueba (se van con el rollback). Desde
+-- 20261209000004 (M1) `authenticated` ya no lee producto.costo ni
+-- venta_linea.costo_unitario; las aserciones que verifican el costo congelado
+-- leen por aquí (la vista corre con los privilegios de postgres). Que la
+-- cajera NO los pueda leer directo se prueba aparte, al final.
+create view public._t_venta_linea as select * from public.venta_linea;
+create view public._t_producto as select * from public.producto;
+grant select on public._t_venta_linea, public._t_producto to authenticated;
+
 -- venta de prueba por tenant (cajero_id NULL: no hay un perfil real en este
 -- fixture). Inserción directa como owner, sin pasar por crear_venta().
 -- idempotencia explícita (en vez de dejar el default gen_random_uuid()) para
@@ -1110,7 +1119,7 @@ begin
     'dddddddd-dddd-dddd-dddd-ddddddddaa01'::uuid
   ) into v_venta;
   assert v_venta.total = 7500, format('nivel mayoreo: 3 x 2500 debió cobrar 7500, cobró %s', v_venta.total);
-  select * into v_l from public.venta_linea where venta_id = v_venta.id;
+  select * into v_l from public._t_venta_linea where venta_id = v_venta.id;
   assert v_l.precio_unitario = 2500, format('precio_unitario debió ser 2500 (nivel), fue %s', v_l.precio_unitario);
   assert v_l.importe = 7500, format('importe debió ser round(2500 x 3)=7500, fue %s', v_l.importe);
   assert v_l.nivel_precio = 'mayoreo', format('nivel_precio debió ser "mayoreo", fue "%s"', v_l.nivel_precio);
@@ -1125,7 +1134,7 @@ begin
     jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3000, 'recibido', 3000)),
     'dddddddd-dddd-dddd-dddd-ddddddddaa02'::uuid
   ) into v_venta;
-  select * into v_l from public.venta_linea where venta_id = v_venta.id;
+  select * into v_l from public._t_venta_linea where venta_id = v_venta.id;
   assert v_l.precio_unitario = 3000, format('sin nivel: precio_unitario debió ser 3000 (normal), fue %s', v_l.precio_unitario);
   assert v_l.nivel_precio = 'normal', format('sin nivel: nivel_precio debió ser "normal", fue "%s"', v_l.nivel_precio);
   assert v_l.costo_unitario = 1200, format('sin nivel: costo_unitario debió ser 1200, fue %s', v_l.costo_unitario);
@@ -1171,8 +1180,8 @@ begin
     'dddddddd-dddd-dddd-dddd-ddddddddaa05'::uuid
   ) into v_venta;
   assert v_venta.total = 8000, format('ticket mixto debió cobrar 8000 (3000 + 2x2500), cobró %s', v_venta.total);
-  select * into v_normal from public.venta_linea where venta_id = v_venta.id and nivel_precio = 'normal';
-  select * into v_niv    from public.venta_linea where venta_id = v_venta.id and nivel_precio = 'mayoreo';
+  select * into v_normal from public._t_venta_linea where venta_id = v_venta.id and nivel_precio = 'normal';
+  select * into v_niv    from public._t_venta_linea where venta_id = v_venta.id and nivel_precio = 'mayoreo';
   assert v_normal.precio_unitario = 3000, format('línea normal del ticket mixto debió ser 3000, fue %s', v_normal.precio_unitario);
   assert v_niv.precio_unitario = 2500, format('línea mayoreo del ticket mixto debió ser 2500, fue %s', v_niv.precio_unitario);
   assert v_niv.importe = 5000, format('línea mayoreo (2 x 2500) debió ser 5000, fue %s', v_niv.importe);
@@ -1198,7 +1207,7 @@ begin
     'dddddddd-dddd-dddd-dddd-ddddddddaa06'::uuid
   ) into v_venta;
   assert v_venta.total = 3000, format('peso+nivel: 1.5 kg x 2000 debió cobrar 3000, cobró %s', v_venta.total);
-  select * into v_l from public.venta_linea where venta_id = v_venta.id;
+  select * into v_l from public._t_venta_linea where venta_id = v_venta.id;
   assert v_l.precio_unitario = 2000, format('peso+nivel: precio_unitario debió ser 2000 (nivel), fue %s', v_l.precio_unitario);
   assert v_l.cantidad = 1.5, format('peso+nivel: cantidad debió ser 1.5, fue %s', v_l.cantidad);
   assert v_l.nivel_precio = 'mayoreo granel', format('peso+nivel: nivel_precio debió ser "mayoreo granel", fue "%s"', v_l.nivel_precio);
@@ -1301,7 +1310,7 @@ begin
 
   -- existencia arrancó en 10, la venta previa de arriba (fixture de la
   -- prueba de inmutabilidad) ya descontó 1 -> 9; esta compra suma 20 -> 29.
-  select existencia, costo into v_existencia, v_costo from public.producto where id = v_producto_id;
+  select existencia, costo into v_existencia, v_costo from public._t_producto where id = v_producto_id;
   assert v_existencia = 29, format('existencia debió quedar en 29 (10 - 1 venta + 20 compra), quedó en %s', v_existencia);
   assert v_costo = 2200, format('producto.costo debió actualizarse a 2200 (costo de esta compra), quedó en %s', v_costo);
 
@@ -1529,14 +1538,14 @@ begin
     'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee09'::uuid
   ) into v_venta;
 
-  select costo_unitario into v_costo from public.venta_linea where venta_id = v_venta.id;
+  select costo_unitario into v_costo from public._t_venta_linea where venta_id = v_venta.id;
   assert v_costo = 1500,
     format('venta_linea.costo_unitario debió congelar el costo del producto (1500), fue %s', v_costo);
 
   -- Sube el costo del producto DESPUÉS de la venta — el snapshot no debe moverse.
   update public.producto set costo = 9999 where id = v_prod;
 
-  select costo_unitario into v_costo from public.venta_linea where venta_id = v_venta.id;
+  select costo_unitario into v_costo from public._t_venta_linea where venta_id = v_venta.id;
   assert v_costo = 1500,
     format('costo_unitario no debe cambiar retroactivamente al editar producto.costo; quedó en %s', v_costo);
 end $$;
@@ -2451,7 +2460,7 @@ begin
   ) into v_venta;
   assert v_venta.total = 1500, format('3 x 500 debió cobrar 1500, cobró %s', v_venta.total);
 
-  select * into v_l from public.venta_linea where venta_id = v_venta.id;
+  select * into v_l from public._t_venta_linea where venta_id = v_venta.id;
   assert v_l.producto_id is null, 'FUGA: una línea genérica no debió llevar producto_id';
   assert v_l.costo_unitario is null, 'una línea genérica no tiene costo (no hay catálogo que consultar)';
   assert v_l.nombre = 'Chicle suelto', format('nombre debió ser la descripción libre, fue "%s"', v_l.nombre);
@@ -3386,6 +3395,194 @@ begin
     raise exception 'FUGA: anon pudo ejecutar reporte_periodo()';
   exception when insufficient_privilege then null;
   end;
+end $$;
+
+-- ============================================================================
+-- Precios y costos (auditoría 9-dic-2026, A6 y M1): candado de datos, solo
+-- el dueño cambia precios/costos y niveles, bitácora, y costos ocultos a la
+-- cajera.
+-- ============================================================================
+reset role;
+select set_config('request.jwt.claims', '{}', true);
+
+-- (1) CHECKs: precio > 0, costo >= 0 (vacíos se permiten).
+do $$
+begin
+  begin
+    insert into public.producto (tenant_id, nombre, precio) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Precio cero', 0);
+    raise exception 'FUGA: se aceptó un producto con precio 0';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.producto (tenant_id, nombre, precio, costo) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Costo negativo', 100, -1);
+    raise exception 'FUGA: se aceptó un costo negativo';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.producto set precio = -500 where codigo_barras = '7500000000A51';
+    raise exception 'FUGA: se aceptó un precio negativo';
+  exception when check_violation then null;
+  end;
+end $$;
+
+-- Producto del escenario + un cambio hecho por "script" (sin usuario): pasa
+-- y queda en bitácora con usuario null.
+insert into public.producto (id, tenant_id, codigo_barras, nombre, precio, costo) values
+  ('a6a6a6a6-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '75000000A601', 'Galletas A6', 1500, 900);
+update public.producto set precio = 1600 where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+do $$
+begin
+  assert (select count(*) from public.cambio_precio
+           where producto_id = 'a6a6a6a6-0000-0000-0000-000000000001' and usuario_id is null) = 3,
+    'bitácora: el alta (precio y costo) y el cambio de precio por script debían quedar con usuario null';
+end $$;
+
+-- (2) y (5) Cajera A.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_id uuid;
+  v_n  int;
+  v_x  int;
+begin
+  -- No cambia precio ni costo de un producto existente.
+  begin
+    update public.producto set precio = 1 where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+    raise exception 'FUGA: la cajera cambió un precio';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.producto set costo = 1 where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+    raise exception 'FUGA: la cajera cambió un costo';
+  exception when insufficient_privilege then null;
+  end;
+  -- Sí edita lo demás (y eso no llena la bitácora).
+  update public.producto set nombre = 'Galletas A6 (caja)' where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+  get diagnostics v_n = row_count;
+  assert v_n = 1, 'la cajera debía poder renombrar un producto';
+
+  -- Da de alta con precio (queda en bitácora a su nombre), pero no con costo.
+  insert into public.producto (tenant_id, nombre, precio)
+  values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Alta de cajera', 2200)
+  returning id into v_id;
+  begin
+    insert into public.producto (tenant_id, nombre, precio, costo)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Alta con costo', 2200, 1000);
+    raise exception 'FUGA: la cajera capturó un costo';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- No lee costos: ni la columna, ni `*`, ni la RPC, ni compras, ni bitácora.
+  begin
+    select costo into v_x from public.producto where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+    raise exception 'FUGA: la cajera leyó producto.costo';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform * from public.producto limit 1;
+    raise exception 'FUGA: la cajera leyó producto con *';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    select costo_unitario into v_x from public.venta_linea limit 1;
+    raise exception 'FUGA: la cajera leyó venta_linea.costo_unitario';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.costos_productos();
+    raise exception 'FUGA: la cajera llamó costos_productos()';
+  exception when insufficient_privilege then null;
+  end;
+  select count(*) into v_n from public.compra;
+  assert v_n = 0, format('FUGA: la cajera vio %s compra(s) de proveedor', v_n);
+  select count(*) into v_n from public.compra_linea;
+  assert v_n = 0, format('FUGA: la cajera vio %s línea(s) de compra', v_n);
+  select count(*) into v_n from public.cambio_precio;
+  assert v_n = 0, format('FUGA: la cajera leyó %s renglón(es) de la bitácora', v_n);
+
+  -- Sí lee lo que necesita para vender.
+  select count(*) into v_n from public.producto where precio is not null;
+  assert v_n > 0, 'la cajera debía leer precios';
+
+  -- Niveles de precio: no los crea, cambia ni borra.
+  begin
+    insert into public.precio_nivel (tenant_id, producto_id, nombre, precio, orden)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a6a6a6a6-0000-0000-0000-000000000001', 'mayoreo', 1400, 0);
+    raise exception 'FUGA: la cajera creó un nivel de precio';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+reset role;
+do $$
+begin
+  assert exists (select 1 from public.cambio_precio
+                  where usuario_id = '00000000-0000-0000-0000-00000000000a'
+                    and campo = 'precio' and antes is null and despues = 2200),
+    'bitácora: el alta de la cajera debía quedar a su nombre';
+end $$;
+
+-- (2), (3) y (4) Dueño A.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_costos jsonb;
+  v_nivel  uuid;
+  v_n      int;
+begin
+  update public.producto set precio = 1700, costo = 950 where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+  get diagnostics v_n = row_count;
+  assert v_n = 1, 'el dueño debía poder cambiar precio y costo';
+
+  v_costos := public.costos_productos(array['a6a6a6a6-0000-0000-0000-000000000001'::uuid]);
+  assert v_costos = '{"a6a6a6a6-0000-0000-0000-000000000001": 950}'::jsonb,
+    format('costos_productos(_ids): %s', v_costos);
+  v_costos := public.costos_productos();
+  assert v_costos ? 'a6a6a6a6-0000-0000-0000-000000000001' and jsonb_typeof(v_costos) = 'object',
+    'costos_productos(): debía traer el catálogo de la tienda';
+  assert not exists (select 1 from public.producto p where p.tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'),
+    'FUGA: el dueño A vio productos de B';
+
+  -- Bitácora: el dueño la lee, con antes y después.
+  assert exists (select 1 from public.cambio_precio
+                  where producto_id = 'a6a6a6a6-0000-0000-0000-000000000001'
+                    and campo = 'precio' and antes = 1600 and despues = 1700
+                    and usuario_id = '00000000-0000-0000-0000-0000000000da'),
+    'bitácora: falta el cambio de precio 1600 → 1700 del dueño';
+  assert exists (select 1 from public.cambio_precio
+                  where producto_id = 'a6a6a6a6-0000-0000-0000-000000000001'
+                    and campo = 'costo' and antes = 900 and despues = 950),
+    'bitácora: falta el cambio de costo 900 → 950';
+
+  -- Niveles: el dueño sí, y cada cambio queda en bitácora.
+  insert into public.precio_nivel (tenant_id, producto_id, nombre, precio, orden)
+  values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a6a6a6a6-0000-0000-0000-000000000001', 'mayoreo', 1400, 0)
+  returning id into v_nivel;
+  update public.precio_nivel set precio = 1350 where id = v_nivel;
+  delete from public.precio_nivel where id = v_nivel;
+  select count(*) into v_n from public.cambio_precio where precio_nivel_id = v_nivel and campo = 'nivel';
+  assert v_n = 3, format('bitácora: alta, cambio y baja del nivel debían ser 3 renglones, hay %s', v_n);
+
+  -- Nadie escribe la bitácora a mano.
+  begin
+    insert into public.cambio_precio (tenant_id, producto_id, campo, antes, despues)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a6a6a6a6-0000-0000-0000-000000000001', 'precio', 1, 2);
+    raise exception 'FUGA: se escribió la bitácora a mano';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.cambio_precio where producto_id = 'a6a6a6a6-0000-0000-0000-000000000001';
+    raise exception 'FUGA: se borró la bitácora';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Compras: el dueño sí las ve.
+  select count(*) into v_n from public.compra;
+  assert v_n > 0, 'el dueño debía ver las compras de su tienda';
 end $$;
 
 -- ============================================================================

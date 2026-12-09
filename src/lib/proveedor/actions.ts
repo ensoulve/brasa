@@ -47,6 +47,7 @@ export type ProveedorDetalle = {
 };
 
 export async function obtenerProveedorDetalle(proveedorId: string): Promise<ProveedorDetalle> {
+  await requireRol("dueno_admin"); // compras = costos (M1)
   const supabase = await createClient();
 
   const [
@@ -85,6 +86,7 @@ export type CuentasPorPagar = {
 
 // Reporte para el panel del dueño — espejo exacto de cuentasPorCobrar().
 export async function cuentasPorPagar(): Promise<CuentasPorPagar> {
+  await requireRol("dueno_admin"); // compras = costos (M1)
   const supabase = await createClient();
   const proveedores = await leerTodas<SaldoProveedor>(
     (desde, hasta) =>

@@ -5,7 +5,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireSesion } from "@/lib/auth/dal";
+import { requireRol, requireSesion, tieneRol } from "@/lib/auth/dal";
 import { leerTodas } from "@/lib/supabase/leer-todas";
 import type { PrecioNivel, Producto } from "@/lib/types";
 
@@ -13,7 +13,34 @@ import type { PrecioNivel, Producto } from "@/lib/types";
 // sigue en producto.precio; los niveles adicionales vienen como sub-arreglo
 // `niveles` (aliased desde la tabla precio_nivel). RLS por tenant aplica al
 // embed, así que solo llegan los niveles del propio tenant.
-const PRODUCTO_SELECT = "*, niveles:precio_nivel(id, nombre, precio, cantidad_minima, orden)";
+//
+// Columnas explícitas, SIN `costo` (auditoría 9-dic-2026, M1): la cajera no
+// puede leer costos — `authenticated` ya no tiene SELECT sobre esa columna,
+// así que un `*` truena. El dueño los recibe aparte con costos_productos().
+const PRODUCTO_COLUMNAS =
+  "id, tenant_id, codigo_barras, nombre, marca, presentacion, categoria, unidad_venta, precio, activo, created_at, updated_at, existencia, stock_minimo, vendido_por";
+const PRODUCTO_SELECT = `${PRODUCTO_COLUMNAS}, niveles:precio_nivel(id, nombre, precio, cantidad_minima, orden)`;
+
+// Costos del dueño: { producto_id: costo }. Solo dueño (la RPC lo exige).
+async function leerCostos(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  ids?: string[],
+): Promise<Record<string, number>> {
+  const { data, error } = await supabase.rpc("costos_productos", ids ? { _ids: ids } : {});
+  if (error) throw new Error(error.message);
+  return (data ?? {}) as Record<string, number>;
+}
+
+// Precio y costo en centavos: enteros; precio > 0 y costo >= 0 (la base lo
+// exige también con CHECK — hallazgo A6). null = "sin capturar".
+function validarDinero(precio: number | null | undefined, costo: number | null | undefined) {
+  if (precio != null && (!Number.isInteger(precio) || precio <= 0)) {
+    throw new Error("El precio debe ser mayor a $0.");
+  }
+  if (costo != null && (!Number.isInteger(costo) || costo < 0)) {
+    throw new Error("El costo no puede ser negativo.");
+  }
+}
 
 // Ordena los niveles embebidos por `orden` (y nombre como desempate estable) —
 // el ciclo del botón de nivel en /cobro depende de ese orden. Deja niveles=[]
@@ -22,7 +49,7 @@ function normalizarProducto(row: Record<string, unknown>): Producto {
   const niveles = ((row.niveles as PrecioNivel[] | null) ?? [])
     .slice()
     .sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre));
-  return { ...row, niveles } as Producto;
+  return { ...row, costo: (row.costo as number | null | undefined) ?? null, niveles } as Producto;
 }
 
 // ---------------------------------------------------------------------------
@@ -35,9 +62,18 @@ function normalizarProducto(row: Record<string, unknown>): Producto {
 // cambian) y se ordena por nombre ya en memoria. Ya no acepta texto de
 // búsqueda: nadie lo usaba y armaba el filtro de PostgREST con el texto del
 // usuario (hallazgo B4).
-export async function listarProductos(opts: { soloActivos?: boolean } = {}): Promise<Producto[]> {
+//
+// conCostos: si quien pide es el dueño, agrega el costo de cada producto (a
+// la cajera le llegan en null). La sesión sale de la caché del request, en
+// paralelo con la lectura del catálogo.
+export async function listarProductos(
+  opts: { soloActivos?: boolean; conCostos?: boolean } = {},
+): Promise<Producto[]> {
   const supabase = await createClient();
-  const filas = await leerTodas(
+  const costosPromesa: Promise<Record<string, number> | null> = opts.conCostos
+    ? requireSesion().then((s) => (tieneRol(s, "dueno_admin") ? leerCostos(supabase) : null))
+    : Promise.resolve(null);
+  const [filas, costos] = await Promise.all([leerTodas(
     (desde, hasta) => {
       let q = supabase
         .from("producto")
@@ -49,9 +85,10 @@ export async function listarProductos(opts: { soloActivos?: boolean } = {}): Pro
       return q;
     },
     (row) => (row as { id: string }).id,
-  );
+  ), costosPromesa]);
   return filas
     .map((row) => normalizarProducto(row as Record<string, unknown>))
+    .map((p) => (costos ? { ...p, costo: costos[p.id] ?? null } : p))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }
 
@@ -83,8 +120,15 @@ export type NuevoProductoInput = {
   stock_minimo?: number | null; // Sprint 5 — umbral de alerta, no es inventario de verdad
 };
 
+// La cajera puede dar de alta un producto con su precio (queda en la
+// bitácora cambio_precio); el costo solo lo captura el dueño (A6/M1).
 export async function crearProducto(input: NuevoProductoInput): Promise<Producto> {
   const sesion = await requireSesion();
+  validarDinero(input.precio, input.costo);
+  const esDueno = tieneRol(sesion, "dueno_admin");
+  if (input.costo != null && !esDueno) {
+    throw new Error("Solo el dueño puede capturar el costo.");
+  }
 
   // Verificar duplicado.
   if (input.codigo_barras) {
@@ -114,7 +158,8 @@ export async function crearProducto(input: NuevoProductoInput): Promise<Producto
 
   if (error) throw new Error(error.message);
   revalidatePath("/catalogo");
-  return normalizarProducto(data as Record<string, unknown>); // niveles = [] recién creado
+  // niveles = [] recién creado; el costo es el que se acaba de capturar.
+  return { ...normalizarProducto(data as Record<string, unknown>), costo: input.costo ?? null };
 }
 
 // ---------------------------------------------------------------------------
@@ -133,7 +178,14 @@ export async function actualizarProducto(
   id: string,
   input: ActualizarProductoInput,
 ): Promise<Producto> {
-  await requireSesion();
+  const sesion = await requireSesion();
+  validarDinero(input.precio, input.costo);
+  const esDueno = tieneRol(sesion, "dueno_admin");
+  // Precio y costo de un producto existente: solo el dueño (A6). La base
+  // también lo exige (trigger trg_vigilar_precio_producto).
+  if ((input.precio !== undefined || input.costo !== undefined) && !esDueno) {
+    throw new Error("Solo el dueño puede cambiar precios y costos.");
+  }
   const supabase = await createClient();
 
   const patch: Record<string, unknown> = {};
@@ -157,7 +209,10 @@ export async function actualizarProducto(
 
   if (error) throw new Error(error.message);
   revalidatePath("/catalogo");
-  return normalizarProducto(data as Record<string, unknown>);
+  const producto = normalizarProducto(data as Record<string, unknown>);
+  if (!esDueno) return producto; // la cajera no ve costos
+  const costos = await leerCostos(supabase, [id]);
+  return { ...producto, costo: costos[id] ?? null };
 }
 
 // ---------------------------------------------------------------------------
@@ -169,7 +224,8 @@ export async function actualizarPrecioLote(
   precio: number, // centavos
 ): Promise<void> {
   if (ids.length === 0) return;
-  await requireSesion();
+  await requireRol("dueno_admin");
+  validarDinero(precio, null);
   const supabase = await createClient();
 
   const { error } = await supabase
@@ -202,10 +258,9 @@ export async function toggleActivo(id: string, activo: boolean): Promise<void> {
 // precio_nivel NO va bajo SECURITY DEFINER (es catálogo, no libro financiero —
 // venta_linea congela el precio cobrado, ver la migración 20260709000001). El
 // aislamiento lo da la policy `precio_nivel_rw` (tenant_id = current_tenant_id()).
-// Rol: hoy consistente con editar `precio` (cajero y dueño-admin) — la
-// restricción por campo se difiere (AGENTS.md). CANDIDATO a "solo dueño-admin"
-// en el pase de roles del piloto: definir precios de mayoreo es una decisión
-// del dueño, no del cajero.
+// Rol: solo dueño-admin (auditoría 9-dic-2026, A6) — como el precio del
+// producto. La base lo exige con la policy precio_nivel_write y deja cada
+// cambio en la bitácora cambio_precio.
 //
 // Sprint 9B: un nivel es { nombre, precio, cantidad_minima }. `cantidad_minima`
 // (null o > 0) es el umbral de auto-selección por cantidad: para productos por
@@ -246,7 +301,7 @@ async function listarNivelesDe(
 }
 
 export async function crearNivel(productoId: string, input: NivelInput): Promise<PrecioNivel[]> {
-  const sesion = await requireSesion();
+  const sesion = await requireRol("dueno_admin");
   const { nombre, precio, cantidad_minima } = validarNivel(input);
   const supabase = await createClient();
 
@@ -273,7 +328,7 @@ export async function actualizarNivel(
   productoId: string,
   input: NivelInput,
 ): Promise<PrecioNivel[]> {
-  await requireSesion();
+  await requireRol("dueno_admin");
   const { nombre, precio, cantidad_minima } = validarNivel(input);
   const supabase = await createClient();
   // La policy (USING tenant_id = current) impide tocar niveles de otro tenant.
@@ -287,7 +342,7 @@ export async function actualizarNivel(
 }
 
 export async function eliminarNivel(nivelId: string, productoId: string): Promise<PrecioNivel[]> {
-  await requireSesion();
+  await requireRol("dueno_admin");
   const supabase = await createClient();
   // A diferencia de `producto` (borrado lógico), aquí SÍ se borra la fila: el
   // dueño quita un nivel que ya no usa. venta_linea guarda el snapshot del
