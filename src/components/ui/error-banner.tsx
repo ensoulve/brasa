@@ -4,7 +4,7 @@
 // para encabezar una lista, no un <p> suelto junto a un botón de acción.
 export function ErrorBanner({ children }: { children: React.ReactNode }) {
   return (
-    <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+    <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/3 px-3 py-2 text-sm text-destructive">
       {children}
     </p>
   );

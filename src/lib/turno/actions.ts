@@ -29,23 +29,45 @@ export async function turnoAbierto(): Promise<Turno | null> {
   return data as Turno | null;
 }
 
-export async function abrirTurno(fondoInicial: number): Promise<Turno> {
+// Clave de reintento + hora real (Sprint 20 · Parte A3, offline): igual
+// patrón que crearVenta — si el turno ya se abrió con esta misma clave,
+// abrir_turno() la regresa tal cual en vez de chocar con "ya hay un turno
+// abierto" (que sería justo el turno que este mismo reintento creó antes).
+export type AbrirTurnoOpciones = {
+  idempotencia?: string;
+  creadoEn?: string;
+};
+
+export async function abrirTurno(fondoInicial: number, opciones: AbrirTurnoOpciones = {}): Promise<Turno> {
   await requireSesion();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("abrir_turno", {
     _fondo_inicial: fondoInicial,
+    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
+    _creado_en: opciones.creadoEn ?? null,
   });
 
   if (error) throw new Error(error.message);
   return data as Turno;
 }
 
-export async function cerrarTurno(turnoId: string, conteoEfectivo: number): Promise<Turno> {
+export type CerrarTurnoOpciones = {
+  idempotencia?: string;
+  creadoEn?: string;
+};
+
+export async function cerrarTurno(
+  turnoId: string,
+  conteoEfectivo: number,
+  opciones: CerrarTurnoOpciones = {},
+): Promise<Turno> {
   await requireSesion();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("cerrar_turno", {
     _turno_id: turnoId,
     _conteo_efectivo: conteoEfectivo,
+    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
+    _cerrado_en: opciones.creadoEn ?? null,
   });
 
   if (error) throw new Error(error.message);
@@ -226,7 +248,7 @@ export async function registrarMovimientoCaja(
   turnoId: string,
   tipo: "entrada" | "salida",
   monto: number,
-  opciones: { motivo?: string; idempotencia?: string } = {},
+  opciones: { motivo?: string; idempotencia?: string; creadoEn?: string } = {},
 ): Promise<MovimientoCaja> {
   await requireSesion();
   if (monto <= 0) throw new Error("El monto del movimiento debe ser mayor a cero.");
@@ -242,6 +264,7 @@ export async function registrarMovimientoCaja(
     _monto: monto,
     _motivo: motivo === "" ? null : motivo,
     _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
+    _creado_en: opciones.creadoEn ?? null,
   });
 
   if (error) throw new Error(error.message);

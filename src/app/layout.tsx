@@ -26,7 +26,17 @@ export const metadata: Metadata = {
   title: "ENSOULVE Brasa",
   description: "Punto de venta en la nube — vertical Comercio.",
   manifest: "/manifest.json",
-  icons: { icon: "/icon.svg" },
+  // icon.svg primero (los navegadores que lo soportan lo prefieren por ser
+  // vectorial); icon-192.png como respaldo PNG para los que no. apple-touch-
+  // icon aparte: iOS no lee "icons", busca esta convención específica
+  // (Sprint 20 · Parte A6 — antes no había ninguno, sin ícono en iOS).
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icon-192.png", type: "image/png", sizes: "192x192" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {

@@ -295,13 +295,13 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
 
           {/* Avisos operativos */}
           {!online && (
-            <p className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+            <p className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
               <WifiOff className="size-4 shrink-0" />
               Sin conexión. Las devoluciones exigen internet (mueven inventario y efectivo).
             </p>
           )}
           {online && !turno && (
-            <p className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+            <p className="flex items-center gap-2 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
               <AlertTriangle className="size-4 shrink-0" />
               Abre un turno para poder registrar la devolución.
             </p>
@@ -460,7 +460,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
                     variant="ghost"
                     onClick={() => armar("cancelar")}
                     disabled={pending}
-                    className="h-11 gap-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    className="h-11 gap-2 text-destructive hover:bg-destructive/3 hover:text-destructive"
                   >
                     <Ban className="size-4" />
                     Cancelar venta completa
@@ -625,14 +625,14 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
 function EstadoBadge({ estado, tieneDevoluciones }: { estado: "cobrada" | "cancelada"; tieneDevoluciones: boolean }) {
   if (estado === "cancelada") {
     return (
-      <span className="rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
+      <span className="rounded-full border border-destructive/30 bg-destructive/3 px-2 py-0.5 text-[11px] font-medium text-destructive">
         Cancelada
       </span>
     );
   }
   if (tieneDevoluciones) {
     return (
-      <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning">
+      <span className="rounded-full border border-warning/30 bg-warning/5 px-2 py-0.5 text-[11px] font-medium text-warning">
         Devuelta parcial
       </span>
     );

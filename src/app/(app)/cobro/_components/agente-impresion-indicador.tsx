@@ -27,9 +27,9 @@ export function AgenteImpresionIndicador({ conectado, necesitaActualizar = false
         className={cn(
           "mono flex h-11 items-center gap-1.5 rounded-full border px-3 text-[11px] transition-colors",
           necesitaActualizar
-            ? "border-warning/40 bg-warning/10 text-warning"
+            ? "border-warning/40 bg-warning/5 text-warning"
             : conectado === true
-              ? "border-success/40 bg-success/10 text-success"
+              ? "border-success/40 bg-success/5 text-success"
               : "border-border text-muted-foreground hover:bg-accent",
         )}
         title="Estado de impresión"

@@ -2,6 +2,8 @@ import { requireRol } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { ConexionImpresora } from "./_components/conexion-impresora";
 import { SonidoErrorToggle } from "./_components/sonido-error-toggle";
+import { AlmacenamientoPersistente } from "./_components/almacenamiento-persistente";
+import { RevocarPinBoton } from "./_components/revocar-pin-boton";
 
 // Solo dueño-admin (un cajero es redirigido a /cobro). Lee datos del tenant
 // bajo RLS: lo que se ve aquí ya viene filtrado al tenant del usuario.
@@ -17,7 +19,7 @@ export default async function ConfiguracionPage() {
     supabase.from("sucursal").select("nombre, zona_horaria").order("nombre"),
     supabase
       .from("perfil")
-      .select("nombre, usuario_rol ( rol:rol_id ( nombre ) )")
+      .select("id, nombre, pin_revocado_en, usuario_rol ( rol:rol_id ( nombre ) )")
       .order("nombre"),
   ]);
 
@@ -74,18 +76,26 @@ export default async function ConfiguracionPage() {
           <h2 className="mono mb-3 text-[11px] text-muted-foreground">Equipo</h2>
           <ul className="flex flex-col gap-2 text-sm">
             {(personas ?? []).map((p, i) => {
-              const roles = (
-                (p as { usuario_rol: { rol: { nombre: string } | { nombre: string }[] | null }[] }).usuario_rol ?? []
-              )
+              const persona = p as {
+                id: string;
+                nombre: string;
+                pin_revocado_en: string | null;
+                usuario_rol: { rol: { nombre: string } | { nombre: string }[] | null }[];
+              };
+              const roles = (persona.usuario_rol ?? [])
                 .map((ur) => (Array.isArray(ur.rol) ? ur.rol[0]?.nombre : ur.rol?.nombre))
                 .filter(Boolean)
                 .join(", ");
               return (
-                <li key={i} className="flex items-center justify-between">
-                  <span>{(p as { nombre: string }).nombre}</span>
-                  <span className="mono text-[11px] text-muted-foreground">
-                    {roles || "—"}
-                  </span>
+                <li key={i} className="flex items-center justify-between gap-2">
+                  <div className="flex flex-col">
+                    <span>{persona.nombre}</span>
+                    <span className="mono text-[11px] text-muted-foreground">{roles || "—"}</span>
+                  </div>
+                  {/* PIN local (Sprint 20 · Parte A1): revocación por persona
+                      — surte efecto en la próxima sincronización de SU
+                      dispositivo. */}
+                  <RevocarPinBoton usuarioId={persona.id} yaRevocado={persona.pin_revocado_en != null} />
                 </li>
               );
             })}
@@ -93,6 +103,12 @@ export default async function ConfiguracionPage() {
               <li className="text-muted-foreground">Sin usuarios.</li>
             )}
           </ul>
+        </section>
+
+        {/* Almacenamiento (Sprint 20 · Parte A4) */}
+        <section className="clay-panel rounded-xl bg-card p-4">
+          <h2 className="mono mb-3 text-[11px] text-muted-foreground">Almacenamiento</h2>
+          <AlmacenamientoPersistente />
         </section>
 
         {/* Módulos activos */}

@@ -254,7 +254,7 @@ export function ReportesClient({ reporteInicial }: Props) {
           {sinDatosTotal ? (
             <>
               <div className="mt-3 font-heading text-xl font-semibold text-muted-foreground">Sin datos</div>
-              <span className="mt-1.5 inline-flex items-start gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-xs text-warning">
+              <span className="mt-1.5 inline-flex items-start gap-1.5 rounded-full border border-warning/40 bg-warning/5 px-2.5 py-1 text-xs text-warning">
                 <TriangleAlert className="mt-0.5 size-3 shrink-0" />
                 Ningún producto vendido en este periodo tiene costo capturado. Agrega el costo en Catálogo para ver
                 la ganancia.
@@ -268,7 +268,7 @@ export function ReportesClient({ reporteInicial }: Props) {
               {mensajesGanancia.length > 0 ? (
                 <div className="mt-1.5 flex flex-col gap-1.5">
                   {mensajesGanancia.map((m) => (
-                    <span key={m} className="inline-flex w-fit items-start gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-xs text-warning">
+                    <span key={m} className="inline-flex w-fit items-start gap-1.5 rounded-full border border-warning/40 bg-warning/5 px-2.5 py-1 text-xs text-warning">
                       <TriangleAlert className="mt-0.5 size-3 shrink-0" />
                       {m}
                     </span>
@@ -294,7 +294,7 @@ export function ReportesClient({ reporteInicial }: Props) {
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">Valor total (existencia × costo).</p>
           {inventario.productosSinCosto > 0 && (
-            <span className="mt-1.5 inline-flex w-fit items-start gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-xs text-warning">
+            <span className="mt-1.5 inline-flex w-fit items-start gap-1.5 rounded-full border border-warning/40 bg-warning/5 px-2.5 py-1 text-xs text-warning">
               <TriangleAlert className="mt-0.5 size-3 shrink-0" />
               {inventario.productosSinCosto} producto{inventario.productosSinCosto !== 1 ? "s" : ""} con existencia
               sin costo capturado — el valor los subestima.

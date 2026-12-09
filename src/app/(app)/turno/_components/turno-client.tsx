@@ -24,6 +24,18 @@ import {
   cancelarMovimientoCaja,
   type ResumenTurno,
 } from "@/lib/turno/actions";
+import { esErrorDeRed } from "@/lib/offline/cola";
+import { encolarEventoTurno, listarEventosTurnoPendientes, quitarEventoTurnoPendiente, type EventoTurnoPendiente } from "@/lib/offline/cola-turno";
+import {
+  ajustarMovimientoCajaLocal,
+  calcularEfectivoEsperadoLocal,
+  crearMovimientoCajaLocalTemporal,
+  crearTurnoLocalTemporal,
+  esIdTurnoLocal,
+  fijarTurnoLocal,
+  leerEstadoTurnoLocal,
+  type TurnoLocalEstado,
+} from "@/lib/offline/turno-local";
 import type { FormaPago, MovimientoCaja, Turno } from "@/lib/types";
 
 const FORMAS_LABEL: Record<FormaPago, string> = {
@@ -45,6 +57,26 @@ function resumenVacio(fondoInicial: number): ResumenTurno {
     totalEntradasCaja: 0,
     totalSalidasCaja: 0,
     efectivoEsperado: fondoInicial,
+    ventasSinTurno: 0,
+  };
+}
+
+// Resumen calculado del estado local (Sprint 20 · Parte A3) — el que se usa
+// cuando no hay red para preguntarle al servidor. Devoluciones siempre en 0:
+// no son encolables en la Parte A (ver cabecera de turno-local.ts). Abonos
+// en efectivo SÍ se reflejan (corrección tras autorevisión, 27-jul-2026: ya
+// eran encolables desde el Sprint 7, antes de que este sprint existiera) —
+// solo se conoce el total agregado, no el desglose por abono individual.
+function resumenDesdeLocal(local: TurnoLocalEstado): ResumenTurno {
+  return {
+    numVentas: local.numVentas,
+    totalVentas: local.totalVentas,
+    totalesFormaPago: local.totalesFormaPago,
+    totalesAbonos: local.abonosEfectivoAcumulados ? { efectivo: local.abonosEfectivoAcumulados } : {},
+    totalDevoluciones: 0,
+    totalEntradasCaja: local.entradasAcumuladas,
+    totalSalidasCaja: local.salidasAcumuladas,
+    efectivoEsperado: calcularEfectivoEsperadoLocal(local),
     ventasSinTurno: 0,
   };
 }
@@ -112,6 +144,10 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           setTurno(actual);
           setResumen(res);
           setMovimientos(movs);
+          // Fuente local (Sprint 20 · Parte A3): en línea, el servidor manda —
+          // se siembra/actualiza el espejo local para que quede al día por si
+          // luego se pierde la conexión a media sesión.
+          await fijarTurnoLocal(actual);
           // Solo forzar a ir a 'resumen' si veníamos de la pantalla de 'abrir'
           if (stepRef.current === "abrir") {
             setStep("resumen");
@@ -125,9 +161,37 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
             setMovimientos([]);
             setStep("abrir");
           }
+          await fijarTurnoLocal(null);
         }
       } catch (e) {
+        // Sin red (o sesión vencida, modo PIN): el servidor no puede
+        // confirmar nada. En vez de dejar la pantalla congelada con lo que
+        // haya traído el render inicial (posible foto vieja), se cae al
+        // estado LOCAL — es la única fuente que puede haberse actualizado
+        // DESPUÉS de ese último render (Sprint 20 · Parte A3, hueco #3 de
+        // A.0: sin esto, un turno abierto/cerrado offline nunca se reflejaba
+        // aquí tras un reinicio).
         console.error("Error al refrescar el estado del turno en focus:", e);
+        if (stepRef.current === "corte") return;
+
+        const local = await leerEstadoTurnoLocal();
+        if (!local.turno) {
+          if (stepRef.current === "resumen" || stepRef.current === "cerrar") {
+            setTurno(null);
+            setResumen(null);
+            setMovimientos([]);
+            setStep("abrir");
+          }
+          return;
+        }
+        const eventos = await listarEventosTurnoPendientes();
+        const movsLocales: MovimientoCaja[] = eventos
+          .filter((ev): ev is Extract<EventoTurnoPendiente, { tipo: "movimiento" }> => ev.tipo === "movimiento" && ev.turnoId === local.turno!.id)
+          .map((ev) => crearMovimientoCajaLocalTemporal(ev.idempotencia, ev.turnoId, ev.movTipo, ev.monto, ev.motivo, ev.creadoEn));
+        setTurno(local.turno);
+        setResumen(resumenDesdeLocal(local));
+        setMovimientos(movsLocales);
+        if (stepRef.current === "abrir") setStep("resumen");
       }
     }
 
@@ -149,6 +213,11 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
     // reales, no ecos de refrescar() a sí mismo.
   }, [step]);
 
+  // Abrir turno offline (Sprint 20 · Parte A3): igual patrón que crearVenta/
+  // encolarVenta — un error de RED cae a encolar la apertura con su clave de
+  // idempotencia (abrir_turno() la reconoce en el reintento y no duplica) y
+  // se construye un turno LOCAL temporal para que /cobro pueda vender de
+  // inmediato (ver src/lib/offline/turno-local.ts).
   function handleAbrir() {
     const fondo = parsePeso(fondoStr);
     if (fondo == null) {
@@ -157,14 +226,32 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
     }
     setError(null);
     startTransition(async () => {
+      const idempotencia = crypto.randomUUID();
+      const creadoEn = new Date().toISOString();
       try {
-        const nuevo = await abrirTurno(fondo);
+        const nuevo = await abrirTurno(fondo, { idempotencia, creadoEn });
+        await fijarTurnoLocal(nuevo, idempotencia);
         setTurno(nuevo);
         setResumen(resumenVacio(nuevo.fondo_inicial));
         setMovimientos([]);
         setFondoStr("");
         setStep("resumen");
       } catch (e) {
+        if (esErrorDeRed(e)) {
+          try {
+            await encolarEventoTurno({ idempotencia, tipo: "abrir", fondoInicial: fondo, creadoEn });
+            const local = crearTurnoLocalTemporal(idempotencia, fondo, creadoEn);
+            await fijarTurnoLocal(local, idempotencia);
+            setTurno(local);
+            setResumen(resumenVacio(fondo));
+            setMovimientos([]);
+            setFondoStr("");
+            setStep("resumen");
+          } catch {
+            setError("No se pudo guardar la apertura localmente. Intenta de nuevo.");
+          }
+          return;
+        }
         setError(e instanceof Error ? e.message : "Error al abrir el turno.");
       }
     });
@@ -176,6 +263,12 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
     setStep("cerrar");
   }
 
+  // Cerrar turno offline (Sprint 20 · Parte A3 — única parte de A que toca
+  // dinero). El efectivo_esperado se calcula con el corte LOCAL corriendo
+  // (Decisión 1 de la arquitectura, ya cerrada: gana el corte local). Se
+  // encola con idempotencia (cerrar_turno() la reconoce en el reintento) y
+  // el turno local se limpia de inmediato para que /cobro sepa que hace
+  // falta abrir uno nuevo.
   function handleCerrar() {
     if (!turno) return;
     const conteo = parsePeso(conteoStr);
@@ -185,12 +278,49 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
     }
     setError(null);
     startTransition(async () => {
+      const idempotencia = crypto.randomUUID();
+      const creadoEn = new Date().toISOString();
       try {
-        const cerrado = await cerrarTurno(turno.id, conteo);
+        const cerrado = await cerrarTurno(turno.id, conteo, { idempotencia, creadoEn });
+        await fijarTurnoLocal(null);
         setVentasSinTurnoCierre(resumen?.ventasSinTurno ?? 0);
         setTurnoCerrado(cerrado);
         setStep("corte");
       } catch (e) {
+        if (esErrorDeRed(e)) {
+          try {
+            const local = await leerEstadoTurnoLocal();
+            const efectivoEsperado = calcularEfectivoEsperadoLocal(local);
+            await encolarEventoTurno({
+              idempotencia,
+              tipo: "cerrar",
+              turnoId: turno.id,
+              aperturaIdempotencia: local.idempotenciaApertura,
+              conteoEfectivo: conteo,
+              creadoEn,
+            });
+            const cerradoLocal: Turno = {
+              ...turno,
+              estado: "cerrado",
+              cierre: creadoEn,
+              conteo_efectivo: conteo,
+              efectivo_esperado: efectivoEsperado,
+              diferencia: conteo - efectivoEsperado,
+              totales_forma_pago: local.totalesFormaPago,
+              total_abonos: {},
+              total_devoluciones: 0,
+              total_entradas_caja: local.entradasAcumuladas,
+              total_salidas_caja: local.salidasAcumuladas,
+            };
+            await fijarTurnoLocal(null);
+            setVentasSinTurnoCierre(0);
+            setTurnoCerrado(cerradoLocal);
+            setStep("corte");
+          } catch {
+            setError("No se pudo guardar el cierre localmente. Intenta de nuevo.");
+          }
+          return;
+        }
         setError(e instanceof Error ? e.message : "Error al cerrar el turno.");
       }
     });
@@ -232,6 +362,10 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
     setMovimientos(movs);
   }
 
+  // Registrar entrada/salida offline (Sprint 20 · Parte A3): se encola con
+  // idempotencia y se ajusta el corte LOCAL corriendo de inmediato — sin
+  // esto el corte local sale mal (A.3 del plan). El movimiento aparece en la
+  // lista con un id temporal hasta que sincronice.
   function handleRegistrarMov() {
     if (!turno || !formMov) return;
     const monto = parsePeso(movMontoStr);
@@ -246,11 +380,40 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
     setMovError(null);
     setMovOcupado(true);
     (async () => {
+      const idempotencia = crypto.randomUUID();
+      const creadoEn = new Date().toISOString();
       try {
-        await registrarMovimientoCaja(turno.id, formMov, monto, { motivo: movMotivo });
+        await registrarMovimientoCaja(turno.id, formMov, monto, { motivo: movMotivo, idempotencia, creadoEn });
+        await ajustarMovimientoCajaLocal(formMov, monto, 1);
         await recargarTurno(turno.id);
         cerrarFormMov();
       } catch (e) {
+        if (esErrorDeRed(e)) {
+          try {
+            const local = await leerEstadoTurnoLocal();
+            await encolarEventoTurno({
+              idempotencia,
+              tipo: "movimiento",
+              turnoId: turno.id,
+              aperturaIdempotencia: local.idempotenciaApertura,
+              movTipo: formMov,
+              monto,
+              motivo: movMotivo.trim() || null,
+              creadoEn,
+            });
+            await ajustarMovimientoCajaLocal(formMov, monto, 1);
+            const nuevoLocal = await leerEstadoTurnoLocal();
+            setResumen(resumenDesdeLocal(nuevoLocal));
+            setMovimientos((prev) => [
+              crearMovimientoCajaLocalTemporal(idempotencia, turno.id, formMov, monto, movMotivo.trim() || null, creadoEn),
+              ...prev,
+            ]);
+            cerrarFormMov();
+          } catch {
+            setMovError("No se pudo guardar el movimiento localmente. Intenta de nuevo.");
+          }
+          return;
+        }
         setMovError(e instanceof Error ? e.message : "No se pudo registrar el movimiento.");
       } finally {
         setMovOcupado(false);
@@ -258,16 +421,39 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
     })();
   }
 
+  // Cancelar un movimiento offline (Sprint 20 · Parte A3): si el movimiento
+  // ELEGIDO todavía no había sincronizado (id local temporal), cancelarlo es
+  // simplemente NO mandarlo nunca — se quita de la cola, sin reverso, porque
+  // el servidor jamás lo vio. Si ya tiene id real (se registró en línea, o
+  // ya sincronizó), cancelarlo offline SÍ necesitaría un reverso remoto que
+  // Parte A no resuelve — se bloquea con un mensaje claro, nunca en silencio.
   function handleCancelarMov(movimientoId: string) {
     if (!turno) return;
     setMovError(null);
     setMovOcupado(true);
     (async () => {
       try {
+        if (esIdTurnoLocal(movimientoId)) {
+          const idempotenciaMov = movimientoId.slice("local-".length);
+          const original = movimientos.find((m) => m.id === movimientoId);
+          await quitarEventoTurnoPendiente(idempotenciaMov);
+          if (original) await ajustarMovimientoCajaLocal(original.tipo as "entrada" | "salida", original.monto, -1);
+          setMovimientos((prev) => prev.filter((m) => m.id !== movimientoId));
+          const nuevoLocal = await leerEstadoTurnoLocal();
+          setResumen(resumenDesdeLocal(nuevoLocal));
+          setConfirmarCancelar(null);
+          return;
+        }
         await cancelarMovimientoCaja(movimientoId);
+        const original = movimientos.find((m) => m.id === movimientoId);
+        if (original) await ajustarMovimientoCajaLocal(original.tipo as "entrada" | "salida", original.monto, -1);
         await recargarTurno(turno.id);
         setConfirmarCancelar(null);
       } catch (e) {
+        if (esErrorDeRed(e)) {
+          setMovError("No se puede cancelar un movimiento ya sincronizado sin conexión. Intenta cuando vuelva el internet.");
+          return;
+        }
         setMovError(e instanceof Error ? e.message : "No se pudo cancelar el movimiento.");
       } finally {
         setMovOcupado(false);
@@ -389,7 +575,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           )}
 
           {resumen && resumen.ventasSinTurno > 0 && (
-            <p className="mt-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+            <p className="mt-3 rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
               {resumen.ventasSinTurno} venta{resumen.ventasSinTurno !== 1 ? "s" : ""} en este rango de tiempo sin turno asignado.
             </p>
           )}
@@ -524,7 +710,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
         </div>
 
         {ventasSinTurnoCierre > 0 && (
-          <p className="w-full rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+          <p className="w-full rounded-md border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
             {ventasSinTurnoCierre} venta{ventasSinTurnoCierre !== 1 ? "s" : ""} de este turno quedaron sin asignar — revísalas.
           </p>
         )}
@@ -727,7 +913,7 @@ function MovimientosCaja({
                           type="button"
                           onClick={() => onConfirmarCancelar(m.id)}
                           disabled={movOcupado}
-                          className="h-11 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20"
+                          className="h-11 rounded-md border border-destructive/40 bg-destructive/3 px-2.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/3"
                         >
                           Confirmar
                         </button>

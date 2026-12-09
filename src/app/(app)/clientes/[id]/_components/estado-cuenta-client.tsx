@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { formatPeso, parsePeso } from "@/lib/catalogo/formato";
 import { registrarAbono, revertirAbono, liquidarCuenta, type EstadoDeCuenta } from "@/lib/cliente/actions";
 import { encolarAbono, esErrorDeRed } from "@/lib/offline/cola";
+import { registrarAbonoLocal } from "@/lib/offline/turno-local";
 import type { FormaPago, MovimientoCuenta } from "@/lib/types";
 
 const TIMEOUT_RED_MS = 8_000;
@@ -168,6 +169,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
     async function encolar() {
       await encolarAbono(cliente.id, monto!, forma, { permitirSaldoAFavor: permitir });
       aplicarAbonoLocal({ ...sintetico, pendiente: true });
+      await registrarAbonoLocal(forma, monto!);
     }
 
     startTransition(async () => {
@@ -181,6 +183,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
           TIMEOUT_RED_MS,
         );
         aplicarAbonoLocal(mov as MovimientoLocal);
+        await registrarAbonoLocal(forma, monto);
       } catch (e) {
         if (esErrorDeRed(e)) {
           try { await encolar(); } catch { setError("No se pudo guardar el abono localmente."); }
@@ -269,7 +272,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
         </div>
 
         {sobreLimite && (
-          <p className="mt-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <p className="mt-3 rounded-md border border-destructive/40 bg-destructive/3 px-3 py-2 text-xs text-destructive">
             El saldo supera el límite de crédito.
           </p>
         )}
@@ -361,7 +364,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
               role="alertdialog"
               aria-label="Confirmar abono con saldo a favor"
               onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); cerrarAvisoAFavor(); } }}
-              className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/10 p-3"
+              className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/5 p-3"
             >
               <p className="text-sm text-foreground">
                 Este abono deja <span className="font-semibold">{formatPeso(aFavorPend)}</span> a favor del cliente.
