@@ -29,11 +29,11 @@ values (
   'piloto',
   'piloto'
 )
-on conflict (id) do update set
-  nombre          = excluded.nombre,
-  tipo_negocio    = excluded.tipo_negocio,
-  familia         = excluded.familia,
-  modulos_activos = excluded.modulos_activos;
+-- `do nothing`, NO `do update`: si la tienda ya existe, sus datos reales
+-- (nombre que sale en el ticket, módulos que activó el dueño) mandan. Antes
+-- esto los regresaba a los de fábrica cada vez que se reaplicaban las
+-- migraciones (auditoría 9-dic-2026). La semilla solo crea, nunca pisa.
+on conflict (id) do nothing;
 
 -- Sucursal principal.
 insert into public.sucursal (id, tenant_id, nombre, zona_horaria)
