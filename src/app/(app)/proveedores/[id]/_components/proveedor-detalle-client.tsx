@@ -389,7 +389,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
                       className={cn(
                         "mono inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[11px]",
                         c.estado === "pendiente"
-                          ? "border border-warning/40 bg-warning/10 text-warning"
+                          ? "border border-warning/40 bg-warning/5 text-warning"
                           : "text-muted-foreground",
                       )}
                     >

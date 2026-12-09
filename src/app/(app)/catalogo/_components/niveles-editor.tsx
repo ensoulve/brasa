@@ -292,7 +292,7 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
                       onClick={() => borrar(n.id)}
                       disabled={pending}
                       aria-label={`Quitar nivel ${n.nombre}`}
-                      className="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                      className="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/3 hover:text-destructive"
                     >
                       <Trash2 className="size-3.5" />
                     </button>

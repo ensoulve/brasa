@@ -421,7 +421,7 @@ export function ConexionImpresora() {
       {vista.paso === "listo" && (
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
-            <span className="flex size-8 items-center justify-center rounded-full border border-success/40 bg-success/10 text-success">
+            <span className="flex size-8 items-center justify-center rounded-full border border-success/40 bg-success/5 text-success">
               <Check className="size-4" />
             </span>
             <div>

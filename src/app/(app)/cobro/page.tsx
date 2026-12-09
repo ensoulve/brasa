@@ -1,14 +1,9 @@
 import { unstable_noStore as noStore } from "next/cache";
-import Link from "next/link";
-import { Clock } from "lucide-react";
 import { requireSesion } from "@/lib/auth/dal";
 import { listarProductos } from "@/lib/catalogo/actions";
 import { listarClientesConSaldo } from "@/lib/cliente/actions";
 import { turnoAbierto } from "@/lib/turno/actions";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { EstadoVacio } from "@/components/ui/estado-vacio";
-import { CobroClient } from "./_components/cobro-client";
+import { CobroGate } from "./_components/cobro-gate";
 import { TurnoRefreshKeeper } from "./_components/turno-refresh-keeper";
 
 // Pantalla principal del vertical Comercio: cobro de mostrador (Sprint 3 · E2).
@@ -46,26 +41,17 @@ export default async function CobroPage() {
         </span>
       </div>
 
-      {turno ? (
-        <CobroClient
-          productosIniciales={productos}
-          clientesIniciales={clientes}
-          negocio={sesion.tenant.nombre}
-          cajero={sesion.nombre}
-        />
-      ) : (
-        <div className="clay-panel flex min-h-[26rem] flex-col items-center justify-center rounded-xl bg-card p-8">
-          <EstadoVacio
-            icono={Clock}
-            mensaje="No tienes un turno abierto. Ábrelo para empezar a cobrar."
-            accion={
-              <Link href="/turno" className={cn(buttonVariants({ className: "h-11" }), "clay-cta")}>
-                Abrir turno
-              </Link>
-            }
-          />
-        </div>
-      )}
+      {/* La decisión final "¿hay turno?" la toma el gate en el cliente — la
+          foto del servidor (`turno`) es solo el punto de partida; sin red,
+          el estado local (turno-local.ts) puede saber algo más reciente que
+          este render (Sprint 20 · Parte A3). */}
+      <CobroGate
+        hayTurnoInicial={!!turno}
+        productosIniciales={productos}
+        clientesIniciales={clientes}
+        negocio={sesion.tenant.nombre}
+        cajero={sesion.nombre}
+      />
     </div>
   );
 }

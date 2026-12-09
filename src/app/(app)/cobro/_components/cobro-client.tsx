@@ -29,6 +29,7 @@ import { buscarPorBarcode } from "@/lib/catalogo/actions";
 import { crearVenta, type LineaCarritoInput, type PagoInput } from "@/lib/cobro/actions";
 import { resolverNivelId, nivelPorId, siguienteNivelManual, type NivelManual } from "@/lib/cobro/precio-nivel";
 import { encolarVenta, esErrorDeRed } from "@/lib/offline/cola";
+import { registrarVentaLocal } from "@/lib/offline/turno-local";
 import { reproducirSonidoError } from "@/lib/cobro/sonido";
 import { imprimir } from "@/lib/impresion/imprimir";
 import { construirTicket, type LineaTicket, type PagoTicket, type TicketVenta } from "@/lib/impresion/ticket";
@@ -960,6 +961,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         clienteId: opciones.clienteId,
         permitirSobregiro: opciones.permitirSobregiro,
       });
+      // Corte local (Sprint 20 · Parte A3): esta venta cuenta para el
+      // efectivo esperado del turno aunque el servidor todavía no la vea —
+      // sin esto, cerrar turno offline sale mal (A.3 del plan).
+      await registrarVentaLocal(pagos, totalCentavos);
       setTicket({ folio: pendiente.folioLocal, total: totalCentavos, pagos: pagosTicket, aCredito, clienteNombre, saldoNuevo: saldoNuevoTicket, pendienteSync: true });
       const nuevoTicket = construirTicket({
         negocio,
@@ -993,6 +998,12 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
       try {
         const venta = await conTimeout(crearVenta(lineas, pagos, opciones), TIMEOUT_RED_MS);
+        // Corte local (Sprint 20 · Parte A3): el ledger local se alimenta de
+        // TODA venta que se complete, en línea o encolada — si solo se
+        // alimentara del camino offline, el corte local saldría corto en
+        // cuanto el turno tuviera aunque fuera una sola venta cobrada con
+        // internet antes de que este se cayera.
+        await registrarVentaLocal(pagos, venta.total);
         setTicket({ folio: venta.folio, total: venta.total, pagos: pagosTicket, aCredito, clienteNombre, saldoNuevo: saldoNuevoTicket, pendienteSync: false });
         const nuevoTicket = construirTicket({
           negocio,
@@ -1222,7 +1233,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   resto de los guardrails de escaneo comparten este mismo
                   cajón de feedback, pero solo ese caso dispara audio. */}
               {error && (
-                <div className="mt-1.5 flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <div className="mt-1.5 flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/3 px-3 py-2 text-xs text-destructive">
                   <CircleAlert className="size-4 shrink-0" />
                   {error}
                 </div>
@@ -1319,7 +1330,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     l.producto.id === renglonNuevoId && "renglon-resaltado",
                     // Renglón a nivel de mayoreo resaltado (guiño a Eleventa) —
                     // token --color-warning, contraste AA en claro/oscuro.
-                    l.producto.id === renglonNuevoId ? "bg-success/10" : nivel ? "bg-warning/10" : "bg-card",
+                    l.producto.id === renglonNuevoId ? "bg-success/5" : nivel ? "bg-warning/5" : "bg-card",
                   )}
                 >
                   <div className="min-w-0 flex-1">
@@ -1360,7 +1371,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                           className={cn(
                             "flex h-11 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors",
                             nivel
-                              ? "border-warning/50 bg-warning/10 text-warning"
+                              ? "border-warning/50 bg-warning/5 text-warning"
                               : "border-border text-muted-foreground hover:bg-accent",
                           )}
                         >
@@ -1426,7 +1437,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                         type="button"
                         onClick={() => eliminarLinea(l.producto.id)}
                         aria-label={`Quitar ${l.producto.nombre} del ticket`}
-                        className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                        className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/3 hover:text-destructive"
                       >
                         <X className="size-4" />
                       </button>
@@ -1536,7 +1547,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   className={cn(
                     "flex h-11 items-center justify-center gap-2 rounded-md border text-sm transition-colors",
                     confirmarCancelar
-                      ? "border-destructive/40 bg-destructive/10 text-destructive"
+                      ? "border-destructive/40 bg-destructive/3 text-destructive"
                       : "border-border text-muted-foreground hover:bg-accent",
                   )}
                 >
@@ -1783,7 +1794,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       </div>
 
                       {excedeLimite && (
-                        <label className="flex cursor-pointer items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive select-none">
+                        <label className="flex cursor-pointer items-start gap-2 rounded-md border border-destructive/40 bg-destructive/3 px-3 py-2 text-xs text-destructive select-none">
                           <input
                             type="checkbox"
                             checked={confirmarSobregiro}
@@ -1836,7 +1847,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               )}
 
               {ticket.aCredito && (
-                <span className="mono rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-[11px] text-warning">
+                <span className="mono rounded-full border border-warning/40 bg-warning/5 px-2.5 py-1 text-[11px] text-warning">
                   A crédito
                 </span>
               )}

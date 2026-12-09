@@ -11,7 +11,13 @@ const DB_NOMBRE = "ensoulve-brasa-offline";
 // mixto y crédito sin perder ventas encoladas antes de la actualización.
 // v3 (Sprint 12): agrega ventas_en_espera (tickets aparcados) — store nuevo,
 // sin migración de datos.
-const DB_VERSION = 3;
+// v4 (Sprint 20 · Parte A): agrega pin_local (hash del PIN, nunca el PIN en
+// claro — ver src/lib/offline/pin.ts), turno_local_estado (última verdad
+// conocida de "hay turno abierto", para que /cobro decida sin depender de la
+// foto congelada del servidor — ver turno-local.ts) y turno_pendiente (cola
+// de abrir/cerrar turno + movimientos de caja sin sincronizar — ver
+// cola-turno.ts). Sin migración de datos de los stores viejos.
+const DB_VERSION = 4;
 
 export const STORE_PENDIENTES = "ventas_pendientes";
 export const STORE_CONTADOR = "contador_folio_local";
@@ -21,6 +27,18 @@ export const STORE_ABONOS = "abonos_pendientes";
 // offline y esperan subir). Aparcar un ticket aquí no llama ninguna RPC ni
 // toca ningún store de dinero/inventario.
 export const STORE_EN_ESPERA = "ventas_en_espera";
+// PIN local (Sprint 20 · Parte A1) — un registro por cajero que configuró un
+// PIN en ESTE dispositivo (keyPath usuarioId). Solo hash+sal+metadata; el PIN
+// en claro nunca se guarda (ver pin.ts).
+export const STORE_PIN = "pin_local";
+// Estado de turno conocido por este dispositivo (Sprint 20 · Parte A3) — un
+// solo registro fijo (keyPath id="actual"). Es la fuente que /cobro consulta
+// para decidir "hay turno abierto" sin depender de la foto congelada del
+// último render del servidor (ver turno-local.ts).
+export const STORE_TURNO_LOCAL = "turno_local_estado";
+// Cola de eventos de turno sin sincronizar (Sprint 20 · Parte A3): abrir,
+// cerrar, entrada/salida de caja, cancelar movimiento — ver cola-turno.ts.
+export const STORE_TURNO_PENDIENTE = "turno_pendiente";
 
 function solicitud<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -48,6 +66,15 @@ function abrirDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_EN_ESPERA)) {
         db.createObjectStore(STORE_EN_ESPERA, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(STORE_PIN)) {
+        db.createObjectStore(STORE_PIN, { keyPath: "usuarioId" });
+      }
+      if (!db.objectStoreNames.contains(STORE_TURNO_LOCAL)) {
+        db.createObjectStore(STORE_TURNO_LOCAL, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(STORE_TURNO_PENDIENTE)) {
+        db.createObjectStore(STORE_TURNO_PENDIENTE, { keyPath: "idempotencia" });
       }
 
       // Migración v1 -> v2: las ventas encoladas con el esquema viejo traían

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, BookOpen, Briefcase, ChevronDown, Clock, LayoutDashboard, LogOut, ReceiptText, ScanLine, Settings, Store, Truck, Users } from "lucide-react";
+import { BarChart3, BookOpen, Briefcase, ChevronDown, Clock, KeyRound, LayoutDashboard, LogOut, ReceiptText, ScanLine, Settings, Store, Truck, Users } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 
 import { cn } from "@/lib/utils";
@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuLinkItem, DropdownMenuTr
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SyncIndicator } from "@/components/sync-indicator";
 import { cerrarSesion } from "@/lib/auth/actions";
+import { desactivarModoPin, leerModoPin } from "@/lib/offline/pin";
 import type { Sesion } from "@/lib/types";
 
 type NavItem = {
@@ -38,6 +39,12 @@ const NAV_ADMINISTRACION: NavItem[] = [
   { href: "/configuracion", label: "Configuración", icon: Settings },
 ];
 
+// Rutas de administración, para el guardia offline de modo PIN (Sprint 20 ·
+// Parte A1, punto 5): en modo PIN deben quedar bloqueadas AUNQUE se entre por
+// URL directa contra una foto congelada del servidor que las muestre — ver
+// el efecto de abajo.
+const RUTAS_ADMINISTRACION = NAV_ADMINISTRACION.map((i) => i.href);
+
 // Cada entrada de la fila es o un link directo (operación) o el punto de
 // entrada "Administración" (submenú, solo dueño-admin).
 type NavEntrada =
@@ -63,11 +70,74 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const esDuenoAdmin = sesion.roles.includes("dueno_admin");
-  const rolPrincipal = esDuenoAdmin ? "Dueño / Admin" : "Cajero";
+
+  // Modo PIN (Sprint 20 · Parte A1): sessionStorage no existe en el servidor,
+  // así que el primer render del cliente arranca igual que el servidor (sin
+  // modo PIN) y se corrige en el efecto de abajo — mismo patrón ya usado por
+  // useSincronizacion para `online` (evita un hydration-mismatch ruidoso; ver
+  // su comentario de cabecera). Offline, lo que se está hidratando de todos
+  // modos es una foto congelada, así que este único frame de diferencia no
+  // expone nada que la foto ya no mostrara.
+  const [modoPin, setModoPin] = useState<ReturnType<typeof leerModoPin>>(null);
+  useEffect(() => {
+    setModoPin(leerModoPin());
+  }, []);
+
+  // navigator.storage.persist() — Sprint 20 · Parte A4. Una sola vez por
+  // sesión de navegador (sessionStorage como bandera; llamar de más no
+  // rompe nada, pero no hay motivo para insistir en cada navegación). El
+  // resultado se CONSULTA fresco cada vez en Configuración
+  // (navigator.storage.persisted()), no se guarda aquí — esto solo pide.
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.storage?.persist) return;
+    if (sessionStorage.getItem("brasa-storage-persist-solicitado")) return;
+    sessionStorage.setItem("brasa-storage-persist-solicitado", "1");
+    void navigator.storage.persist();
+  }, []);
+
+  // Guardia offline de rutas de administración (Sprint 20 · Parte A1, punto
+  // 5 / A.2): middleware.ts es del servidor y no corre sin red, así que esta
+  // pantalla puede estar sirviendo una foto congelada de /reportes (o
+  // cualquier otra de administración) de ANTES de entrar en modo PIN. Este
+  // efecto es la única barrera posible del lado cliente — corre en cuanto
+  // modoPin se confirma activo, en CUALQUIER ruta de administración,
+  // entrando por nav o por URL directa.
+  //
+  // window.location, NO router.replace(): el router de Next pide el RSC
+  // payload de /cobro por fetch — offline (justo el caso que más importa
+  // aquí) esa petición falla y el redirect se quedaría a medias, dejando al
+  // cajero atorado en la ruta bloqueada. Una navegación real SÍ la
+  // intercepta el service worker en modo "navigate" (ver A2).
+  useEffect(() => {
+    if (modoPin && RUTAS_ADMINISTRACION.some((r) => pathname === r || pathname.startsWith(r + "/"))) {
+      window.location.href = "/cobro";
+    }
+  }, [modoPin, pathname]);
+
+  // Identidad efectiva: la del PIN si está activo (SIEMPRE cajero — ver
+  // src/lib/offline/pin.ts), o si no la de la sesión real que ya trae la
+  // página. Sin este reemplazo, un dueño-admin que desbloqueó por PIN vería
+  // su propio nombre/rol de dueño en el encabezado mientras opera con
+  // permisos de cajero — señal equivocada de "dónde estoy parado".
+  const nombreMostrado = modoPin ? modoPin.nombre : sesion.nombre;
+  const rolesEfectivos = modoPin ? modoPin.roles : sesion.roles;
+  const esDuenoAdmin = rolesEfectivos.includes("dueno_admin");
+  const rolPrincipal = modoPin ? "Cajero (PIN)" : esDuenoAdmin ? "Dueño / Admin" : "Cajero";
 
   function coincideRuta(href: string) {
     return pathname === href || pathname.startsWith(href + "/");
+  }
+
+  // Salir del modo PIN (botón aparte del <form> normal — ver más abajo,
+  // solo se monta cuando modoPin está activo). No hay sesión de Supabase que
+  // cerrar (nunca la hubo) y la server action cerrarSesion() requiere red de
+  // todos modos: apaga la marca local y navega a /login con una navegación
+  // REAL (window.location, no el router de Next) para que, sin internet, el
+  // service worker la intercepte en modo "navigate" — un router.push aquí no
+  // pasaría por ese camino y fallaría distinto (ver AGENTS.md / A2).
+  function alSalirDeModoPin() {
+    desactivarModoPin();
+    window.location.href = "/login";
   }
 
   // La fila de dueño-admin suma un 6° ítem ("Administración") al final; el
@@ -206,23 +276,48 @@ export function AppShell({
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <div className="shell-user-info text-right">
-              <div className="text-sm leading-tight">{sesion.nombre}</div>
+              <div className="text-sm leading-tight">{nombreMostrado}</div>
               <div className="mono text-[11px] leading-tight text-muted-foreground">
                 {rolPrincipal}
               </div>
             </div>
+            {/* Configurar PIN local (Sprint 20 · Parte A1): oculto en modo
+                PIN — establecerlo exige sesión real (requireSesion() del
+                servidor), que no existe aquí. */}
+            {!modoPin && (
+              <Link
+                href="/pin"
+                aria-label="Configurar PIN local"
+                title="Configurar PIN local"
+                className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-11")}
+              >
+                <KeyRound className="size-5" />
+              </Link>
+            )}
             <SyncIndicator />
             <ThemeToggle />
-            <form action={cerrarSesion}>
+            {modoPin ? (
               <button
-                type="submit"
-                aria-label="Cerrar sesión"
-                title="Cerrar sesión"
+                type="button"
+                onClick={alSalirDeModoPin}
+                aria-label="Salir del modo PIN"
+                title="Salir del modo PIN"
                 className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-11")}
               >
                 <LogOut className="size-5" />
               </button>
-            </form>
+            ) : (
+              <form action={cerrarSesion}>
+                <button
+                  type="submit"
+                  aria-label="Cerrar sesión"
+                  title="Cerrar sesión"
+                  className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-11")}
+                >
+                  <LogOut className="size-5" />
+                </button>
+              </form>
+            )}
           </div>
         </div>
       </header>
