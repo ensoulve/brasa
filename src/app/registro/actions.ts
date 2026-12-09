@@ -76,6 +76,16 @@ export async function registrarse(_prev: RegistroState, formData: FormData): Pro
   if (data.user && (data.user.identities ?? []).length === 0) {
     return { error: "Ese correo ya tiene cuenta. Entra con él o usa otro." };
   }
-  if (data.session) redirect("/cobro");
+  if (data.session) {
+    // Sin confirmación de correo, Supabase Auth firma el primer token con el
+    // usuario que trae en memoria, sin la tienda que puso el trigger: con ese
+    // token RLS no deja ver nada. Renovarlo lo vuelve a leer de la base.
+    const { data: renovada, error: errorRenovar } = await supabase.auth.refreshSession();
+    if (errorRenovar || !renovada.session?.user.app_metadata?.tenant_id) {
+      console.error(JSON.stringify({ evento: "registro_sin_tienda", codigo: errorRenovar?.code ?? null }));
+      return { error: "La cuenta se creó, pero no se pudo abrir tu sesión. Entra con tu correo y contraseña." };
+    }
+    redirect("/cobro");
+  }
   return { confirmarCorreo: correo };
 }
