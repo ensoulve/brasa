@@ -55,6 +55,7 @@ import {
 } from "@/lib/offline/en-espera";
 import type { PrecioNivel, Producto, SaldoCliente } from "@/lib/types";
 import type { FormaPagoCobro } from "@/lib/cobro/actions";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 // Da por caída la conexión si el servidor no responde en este tiempo — cubre
 // el caso "wifi conectado pero sin internet real", donde navigator.onLine
@@ -645,7 +646,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     try {
       await aparcarSnapshot(nombre);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo aparcar el ticket.");
+      setError(mensajeDeError(e, "No se pudo aparcar el ticket."));
       return;
     }
     setCarrito([]);
@@ -678,7 +679,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       try {
         await aparcarSnapshot(ticketActivoNombre);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "No se pudo aparcar el ticket activo antes de cambiar.");
+        setError(mensajeDeError(e, "No se pudo aparcar el ticket activo antes de cambiar."));
         return;
       }
     }
@@ -997,7 +998,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       }
 
       try {
-        const venta = await conTimeout(crearVenta(lineas, pagos, opciones), TIMEOUT_RED_MS);
+        const venta = desenvolver(await conTimeout(crearVenta(lineas, pagos, opciones), TIMEOUT_RED_MS));
         // Corte local (Sprint 20 · Parte A3): el ledger local se alimenta de
         // TODA venta que se complete, en línea o encolada — si solo se
         // alimentara del camino offline, el corte local saldría corto en
@@ -1032,7 +1033,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           }
           return;
         }
-        setError(e instanceof Error ? e.message : "Error al cobrar la venta.");
+        setError(mensajeDeError(e, "Error al cobrar la venta."));
       }
     });
   }

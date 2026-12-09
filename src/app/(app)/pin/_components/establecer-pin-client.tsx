@@ -13,6 +13,7 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { NumericKeypad, PinDots } from "@/components/ui/numeric-keypad";
 import { establecerPinLocal } from "@/lib/offline/pin";
 import { confirmarPinLocalEstablecido } from "@/lib/auth/pin-actions";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 type Paso = "capturar" | "confirmar" | "listo";
 
@@ -65,10 +66,10 @@ export function EstablecerPinClient({ usuarioId, nombre }: Props) {
     setGuardando(true);
     try {
       await establecerPinLocal(usuarioId, nombre, pin);
-      await confirmarPinLocalEstablecido();
+      desenvolver(await confirmarPinLocalEstablecido());
       setPaso("listo");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo guardar el PIN.");
+      setError(mensajeDeError(e, "No se pudo guardar el PIN."));
     } finally {
       setGuardando(false);
     }

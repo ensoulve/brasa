@@ -37,6 +37,7 @@ import {
   type TurnoLocalEstado,
 } from "@/lib/offline/turno-local";
 import type { FormaPago, MovimientoCaja, Turno } from "@/lib/types";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 const FORMAS_LABEL: Record<FormaPago, string> = {
   efectivo: "Efectivo",
@@ -229,7 +230,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
       const idempotencia = crypto.randomUUID();
       const creadoEn = new Date().toISOString();
       try {
-        const nuevo = await abrirTurno(fondo, { idempotencia, creadoEn });
+        const nuevo = desenvolver(await abrirTurno(fondo, { idempotencia, creadoEn }));
         await fijarTurnoLocal(nuevo, idempotencia);
         setTurno(nuevo);
         setResumen(resumenVacio(nuevo.fondo_inicial));
@@ -252,7 +253,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           }
           return;
         }
-        setError(e instanceof Error ? e.message : "Error al abrir el turno.");
+        setError(mensajeDeError(e, "Error al abrir el turno."));
       }
     });
   }
@@ -281,7 +282,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
       const idempotencia = crypto.randomUUID();
       const creadoEn = new Date().toISOString();
       try {
-        const cerrado = await cerrarTurno(turno.id, conteo, { idempotencia, creadoEn });
+        const cerrado = desenvolver(await cerrarTurno(turno.id, conteo, { idempotencia, creadoEn }));
         await fijarTurnoLocal(null);
         setVentasSinTurnoCierre(resumen?.ventasSinTurno ?? 0);
         setTurnoCerrado(cerrado);
@@ -321,7 +322,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           }
           return;
         }
-        setError(e instanceof Error ? e.message : "Error al cerrar el turno.");
+        setError(mensajeDeError(e, "Error al cerrar el turno."));
       }
     });
   }
@@ -383,7 +384,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
       const idempotencia = crypto.randomUUID();
       const creadoEn = new Date().toISOString();
       try {
-        await registrarMovimientoCaja(turno.id, formMov, monto, { motivo: movMotivo, idempotencia, creadoEn });
+        desenvolver(await registrarMovimientoCaja(turno.id, formMov, monto, { motivo: movMotivo, idempotencia, creadoEn }));
         await ajustarMovimientoCajaLocal(formMov, monto, 1);
         await recargarTurno(turno.id);
         cerrarFormMov();
@@ -414,7 +415,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           }
           return;
         }
-        setMovError(e instanceof Error ? e.message : "No se pudo registrar el movimiento.");
+        setMovError(mensajeDeError(e, "No se pudo registrar el movimiento."));
       } finally {
         setMovOcupado(false);
       }
@@ -444,7 +445,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           setConfirmarCancelar(null);
           return;
         }
-        await cancelarMovimientoCaja(movimientoId);
+        desenvolver(await cancelarMovimientoCaja(movimientoId));
         const original = movimientos.find((m) => m.id === movimientoId);
         if (original) await ajustarMovimientoCajaLocal(original.tipo as "entrada" | "salida", original.monto, -1);
         await recargarTurno(turno.id);
@@ -454,7 +455,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           setMovError("No se puede cancelar un movimiento ya sincronizado sin conexión. Intenta cuando vuelva el internet.");
           return;
         }
-        setMovError(e instanceof Error ? e.message : "No se pudo cancelar el movimiento.");
+        setMovError(mensajeDeError(e, "No se pudo cancelar el movimiento."));
       } finally {
         setMovOcupado(false);
       }

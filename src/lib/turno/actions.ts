@@ -1,6 +1,6 @@
 "use server";
 // Acciones del servidor para turnos y corte de caja (Sprint 5 · E4).
-// abrirTurno()/cerrarTurno() son wrappers delgados sobre los RPC
+// abrirTurnoBase()/cerrarTurnoBase() son wrappers delgados sobre los RPC
 // (SECURITY DEFINER, única puerta de escritura — ver
 // supabase/migrations/20260702000001_turnos_inventario.sql). turnoAbierto()
 // y resumenTurno() son de solo lectura: RLS ya filtra por tenant, no
@@ -16,6 +16,8 @@ import type {
   MovimientoCuenta,
   Turno,
 } from "@/lib/types";
+import { ErrorDeNegocio, errorDeBase } from "@/lib/acciones/errores";
+import { comoResultado } from "@/lib/acciones/servidor";
 
 export async function turnoAbierto(): Promise<Turno | null> {
   await requireSesion();
@@ -26,7 +28,7 @@ export async function turnoAbierto(): Promise<Turno | null> {
     .eq("estado", "abierto")
     .maybeSingle();
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return data as Turno | null;
 }
 
@@ -39,7 +41,7 @@ export type AbrirTurnoOpciones = {
   creadoEn?: string;
 };
 
-export async function abrirTurno(fondoInicial: number, opciones: AbrirTurnoOpciones = {}): Promise<Turno> {
+async function abrirTurnoBase(fondoInicial: number, opciones: AbrirTurnoOpciones = {}): Promise<Turno> {
   await requireSesion();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("abrir_turno", {
@@ -48,7 +50,7 @@ export async function abrirTurno(fondoInicial: number, opciones: AbrirTurnoOpcio
     _creado_en: opciones.creadoEn ?? null,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return data as Turno;
 }
 
@@ -57,7 +59,7 @@ export type CerrarTurnoOpciones = {
   creadoEn?: string;
 };
 
-export async function cerrarTurno(
+async function cerrarTurnoBase(
   turnoId: string,
   conteoEfectivo: number,
   opciones: CerrarTurnoOpciones = {},
@@ -71,7 +73,7 @@ export async function cerrarTurno(
     _cerrado_en: opciones.creadoEn ?? null,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return data as Turno;
 }
 
@@ -198,7 +200,7 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
     { count: ventasSinTurno, error: errorSinTurno },
   ] = await Promise.all([qVentas, qAbonos, qDevoluciones, qMovimientos, qSinTurno]);
 
-  if (errorSinTurno) throw new Error(errorSinTurno.message);
+  if (errorSinTurno) throw errorDeBase(errorSinTurno);
 
   const totalesFormaPago: Partial<Record<FormaPago, number>> = {};
   let totalVentas = 0;
@@ -279,17 +281,17 @@ export async function listarMovimientosCaja(turnoId: string): Promise<Movimiento
   return filas.reverse();
 }
 
-export async function registrarMovimientoCaja(
+async function registrarMovimientoCajaBase(
   turnoId: string,
   tipo: "entrada" | "salida",
   monto: number,
   opciones: { motivo?: string; idempotencia?: string; creadoEn?: string } = {},
 ): Promise<MovimientoCaja> {
   await requireSesion();
-  if (monto <= 0) throw new Error("El monto del movimiento debe ser mayor a cero.");
+  if (monto <= 0) throw new ErrorDeNegocio("El monto del movimiento debe ser mayor a cero.");
   const motivo = opciones.motivo?.trim() ?? "";
   if (tipo === "salida" && motivo === "") {
-    throw new Error("Indica el motivo de la salida de efectivo.");
+    throw new ErrorDeNegocio("Indica el motivo de la salida de efectivo.");
   }
 
   const supabase = await createClient();
@@ -302,11 +304,11 @@ export async function registrarMovimientoCaja(
     _creado_en: opciones.creadoEn ?? null,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return data as MovimientoCaja;
 }
 
-export async function cancelarMovimientoCaja(
+async function cancelarMovimientoCajaBase(
   movimientoId: string,
   opciones: { idempotencia?: string } = {},
 ): Promise<MovimientoCaja> {
@@ -317,6 +319,24 @@ export async function cancelarMovimientoCaja(
     _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return data as MovimientoCaja;
+}
+
+// ---- Acciones que llama la pantalla: regresan Resultado (ver src/lib/acciones/resultado.ts) ----
+
+export async function abrirTurno(...args: Parameters<typeof abrirTurnoBase>) {
+  return comoResultado(() => abrirTurnoBase(...args));
+}
+
+export async function cerrarTurno(...args: Parameters<typeof cerrarTurnoBase>) {
+  return comoResultado(() => cerrarTurnoBase(...args));
+}
+
+export async function registrarMovimientoCaja(...args: Parameters<typeof registrarMovimientoCajaBase>) {
+  return comoResultado(() => registrarMovimientoCajaBase(...args));
+}
+
+export async function cancelarMovimientoCaja(...args: Parameters<typeof cancelarMovimientoCajaBase>) {
+  return comoResultado(() => cancelarMovimientoCajaBase(...args));
 }

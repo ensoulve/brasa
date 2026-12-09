@@ -21,6 +21,7 @@ import {
   type ProveedorDetalle,
 } from "@/lib/proveedor/actions";
 import type { Compra, Producto } from "@/lib/types";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 // El historial de compras puede crecer sin techo — se renderiza en tajadas
 // (mismo patrón que /catalogo: PAGINA + "Mostrar más"), no todas las filas de
@@ -157,7 +158,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
 
     startTransition(async () => {
       try {
-        const compra = await registrarCompra(proveedor.id, lineas, { idempotencia });
+        const compra = desenvolver(await registrarCompra(proveedor.id, lineas, { idempotencia }));
         setCompras((prev) => [compra, ...prev]);
         setSaldo((prev) => prev + compra.total);
         setCarrito([]);
@@ -169,7 +170,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
         setOk(true);
         setTimeout(() => setOk(false), 2500);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Error al registrar la compra.");
+        setError(mensajeDeError(e, "Error al registrar la compra."));
       }
     });
   }
@@ -181,11 +182,11 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
     setProcesandoId(compraId);
     startTransition(async () => {
       try {
-        const actualizada = await marcarCompraPagada(compraId, proveedor.id);
+        const actualizada = desenvolver(await marcarCompraPagada(compraId, proveedor.id));
         setCompras((prev) => prev.map((c) => (c.id === compraId ? actualizada : c)));
         setSaldo((prev) => prev - actualizada.total);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Error al marcar la compra como pagada.");
+        setError(mensajeDeError(e, "Error al marcar la compra como pagada."));
       } finally {
         setProcesandoId(null);
       }
@@ -197,11 +198,11 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
     setProcesandoId(compraId);
     startTransition(async () => {
       try {
-        const actualizada = await marcarCompraPendiente(compraId, proveedor.id);
+        const actualizada = desenvolver(await marcarCompraPendiente(compraId, proveedor.id));
         setCompras((prev) => prev.map((c) => (c.id === compraId ? actualizada : c)));
         setSaldo((prev) => prev + actualizada.total);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Error al revertir la compra a pendiente.");
+        setError(mensajeDeError(e, "Error al revertir la compra a pendiente."));
       } finally {
         setProcesandoId(null);
       }

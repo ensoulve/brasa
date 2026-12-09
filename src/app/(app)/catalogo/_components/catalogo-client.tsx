@@ -17,6 +17,7 @@ import { formatPeso, parseCantidad, parsePeso, parseUmbral } from "@/lib/catalog
 import { AgregarForm } from "./agregar-form";
 import { NivelesEditor } from "./niveles-editor";
 import type { PrecioNivel, Producto } from "@/lib/types";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 const TIPOS_AJUSTE: { value: TipoAjusteInventario; label: string }[] = [
   { value: "entrada", label: "Entrada" },
@@ -153,11 +154,11 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
     setErrorGlobal(null);
     startTransition(async () => {
       try {
-        const actualizado = await actualizarProducto(id, { precio });
+        const actualizado = desenvolver(await actualizarProducto(id, { precio }));
         actualizarLocal(actualizado);
         cancelarEdit();
       } catch (e) {
-        setErrorGlobal(e instanceof Error ? e.message : "Error al guardar.");
+        setErrorGlobal(mensajeDeError(e, "Error al guardar."));
       }
     });
   }
@@ -169,14 +170,14 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
     setErrorGlobal(null);
     startTransition(async () => {
       try {
-        await actualizarPrecioLote([...seleccionados], precio);
+        desenvolver(await actualizarPrecioLote([...seleccionados], precio));
         setProductos((prev) =>
           prev.map((p) => (seleccionados.has(p.id) ? { ...p, precio } : p)),
         );
         setSeleccionados(new Set());
         setPrecioLoteStr("");
       } catch (e) {
-        setErrorGlobal(e instanceof Error ? e.message : "Error al actualizar precios.");
+        setErrorGlobal(mensajeDeError(e, "Error al actualizar precios."));
       }
     });
   }
@@ -186,12 +187,12 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
     setErrorGlobal(null);
     startTransition(async () => {
       try {
-        await toggleActivo(p.id, !p.activo);
+        desenvolver(await toggleActivo(p.id, !p.activo));
         setProductos((prev) =>
           prev.map((x) => (x.id === p.id ? { ...x, activo: !p.activo } : x)),
         );
       } catch (e) {
-        setErrorGlobal(e instanceof Error ? e.message : "Error al cambiar estado.");
+        setErrorGlobal(mensajeDeError(e, "Error al cambiar estado."));
       }
     });
   }
@@ -238,10 +239,10 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
     setErrorGlobal(null);
     startTransition(async () => {
       try {
-        const actualizado = await actualizarProducto(id, { stock_minimo: valor });
+        const actualizado = desenvolver(await actualizarProducto(id, { stock_minimo: valor }));
         actualizarLocal(actualizado);
       } catch (e) {
-        setErrorGlobal(e instanceof Error ? e.message : "Error al guardar el stock mínimo.");
+        setErrorGlobal(mensajeDeError(e, "Error al guardar el stock mínimo."));
       }
     });
   }
@@ -252,12 +253,12 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
     setErrorGlobal(null);
     startTransition(async () => {
       try {
-        const actualizado = await ajustarInventario(p.id, ajusteTipo, cantidad, ajusteMotivo.trim() || undefined);
+        const actualizado = desenvolver(await ajustarInventario(p.id, ajusteTipo, cantidad, ajusteMotivo.trim() || undefined));
         actualizarLocal(actualizado);
         setAjusteCantidadStr("");
         setAjusteMotivo("");
       } catch (e) {
-        setErrorGlobal(e instanceof Error ? e.message : "Error al ajustar el inventario.");
+        setErrorGlobal(mensajeDeError(e, "Error al ajustar el inventario."));
       }
     });
   }

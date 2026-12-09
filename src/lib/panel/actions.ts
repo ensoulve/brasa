@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { leerTodas } from "@/lib/supabase/leer-todas";
 import { resumenTurno } from "@/lib/turno/actions";
 import type { FormaPago, Turno } from "@/lib/types";
+import { errorDeBase } from "@/lib/acciones/errores";
 
 // Zona horaria de la tienda del piloto (Mazatlán, Sinaloa). "Hoy" se calcula
 // en esta zona, no en UTC (ni en la del servidor) — si el corte fuera a
@@ -146,7 +147,7 @@ export async function turnoActual(): Promise<TurnoActualPanel> {
     .eq("estado", "abierto")
     .maybeSingle();
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   if (!data) return null;
 
   const { cajero, ...turno } = data as Turno & { cajero: CajeroEmbed };

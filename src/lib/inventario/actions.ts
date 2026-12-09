@@ -8,10 +8,12 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireSesion } from "@/lib/auth/dal";
 import type { Producto } from "@/lib/types";
+import { errorDeBase } from "@/lib/acciones/errores";
+import { comoResultado } from "@/lib/acciones/servidor";
 
 export type TipoAjusteInventario = "entrada" | "merma" | "ajuste";
 
-export async function ajustarInventario(
+async function ajustarInventarioBase(
   productoId: string,
   tipo: TipoAjusteInventario,
   cantidad: number,
@@ -26,7 +28,13 @@ export async function ajustarInventario(
     _motivo: motivo?.trim() || null,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/catalogo");
   return data as Producto;
+}
+
+// ---- Acciones que llama la pantalla: regresan Resultado (ver src/lib/acciones/resultado.ts) ----
+
+export async function ajustarInventario(...args: Parameters<typeof ajustarInventarioBase>) {
+  return comoResultado(() => ajustarInventarioBase(...args));
 }

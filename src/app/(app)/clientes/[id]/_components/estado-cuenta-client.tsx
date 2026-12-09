@@ -25,6 +25,7 @@ import { registrarAbono, revertirAbono, liquidarCuenta, type EstadoDeCuenta } fr
 import { encolarAbono, esErrorDeRed } from "@/lib/offline/cola";
 import { registrarAbonoLocal } from "@/lib/offline/turno-local";
 import type { FormaPago, MovimientoCuenta } from "@/lib/types";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 const TIMEOUT_RED_MS = 8_000;
 // Movimientos: se pintan por tajadas (AGENTS.md, "No renderices listas largas
@@ -183,10 +184,10 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
         return;
       }
       try {
-        const mov = await conTimeout(
+        const mov = desenvolver(await conTimeout(
           registrarAbono(cliente.id, monto, forma, { idempotencia, creadoEn, permitirSaldoAFavor: permitir }),
           TIMEOUT_RED_MS,
-        );
+        ));
         aplicarAbonoLocal(mov as MovimientoLocal);
         await registrarAbonoLocal(forma, monto);
       } catch (e) {
@@ -194,7 +195,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
           try { await encolar(); } catch { setError("No se pudo guardar el abono localmente."); }
           return;
         }
-        setError(e instanceof Error ? e.message : "Error al registrar el abono.");
+        setError(mensajeDeError(e, "Error al registrar el abono."));
       }
     });
   }
@@ -211,10 +212,10 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
     }
     startTransition(async () => {
       try {
-        const mov = await conTimeout(liquidarCuenta(cliente.id, forma), TIMEOUT_RED_MS);
+        const mov = desenvolver(await conTimeout(liquidarCuenta(cliente.id, forma), TIMEOUT_RED_MS));
         aplicarAbonoLocal(mov as MovimientoLocal);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Error al liquidar la cuenta.");
+        setError(mensajeDeError(e, "Error al liquidar la cuenta."));
       }
     });
   }
@@ -226,11 +227,11 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
     setRevirtiendoId(abono.id);
     startTransition(async () => {
       try {
-        const rev = await revertirAbono(abono.id, cliente.id);
+        const rev = desenvolver(await revertirAbono(abono.id, cliente.id));
         setMovimientos((prev) => [rev as MovimientoLocal, ...prev]);
         setSaldo((prev) => prev + rev.monto); // el reverso deshace el abono
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Error al revertir el abono.");
+        setError(mensajeDeError(e, "Error al revertir el abono."));
       } finally {
         setRevirtiendoId(null);
       }

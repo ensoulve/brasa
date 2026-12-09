@@ -14,6 +14,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireRol } from "@/lib/auth/dal";
 import type { FormaPago } from "@/lib/types";
+import { errorDeBase } from "@/lib/acciones/errores";
 
 // Zona horaria de la tienda del piloto — mismo valor que panel/actions.ts y
 // turno/actions.ts (duplicado a propósito: un módulo "use server" solo puede
@@ -212,7 +213,7 @@ export async function reportePeriodo(seleccion: PeriodoSeleccion): Promise<Repor
     _fin: periodo.fin,
     _top: TOP_PRODUCTOS,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
 
   const r = data as ReporteRpc;
   // jsonb trae los numeric (cantidades a granel, existencias) como número;

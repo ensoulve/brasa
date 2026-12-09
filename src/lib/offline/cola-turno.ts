@@ -20,6 +20,7 @@ import {
 import { esErrorDeRed, esErrorDeSesion } from "./cola";
 import { STORE_TURNO_PENDIENTE, eliminar, guardar, obtenerTodos } from "./db";
 import { actualizarTurnoLocalPorApertura, esIdTurnoLocal, leerEstadoTurnoLocal } from "./turno-local";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 type EstadoPendiente = "pendiente" | "error";
 
@@ -128,36 +129,36 @@ export async function procesarEventoTurno(
 ): Promise<ResultadoSincronizacion> {
   try {
     if (evento.tipo === "abrir") {
-      const turno = await abrirTurno(evento.fondoInicial, {
+      const turno = desenvolver(await abrirTurno(evento.fondoInicial, {
         idempotencia: evento.idempotencia,
         creadoEn: evento.creadoEn,
-      });
+      }));
       resueltos.set(evento.idempotencia, turno.id);
       await actualizarTurnoLocalPorApertura(evento.idempotencia, turno);
     } else if (evento.tipo === "cerrar") {
       const turnoId = await resolverTurnoId(evento.turnoId, evento.aperturaIdempotencia, resueltos);
       if (!turnoId) throw new Error("El turno a cerrar todavía no sincroniza su apertura.");
-      await cerrarTurno(turnoId, evento.conteoEfectivo, {
+      desenvolver(await cerrarTurno(turnoId, evento.conteoEfectivo, {
         idempotencia: evento.idempotencia,
         creadoEn: evento.creadoEn,
-      });
+      }));
     } else if (evento.tipo === "movimiento") {
       const turnoId = await resolverTurnoId(evento.turnoId, evento.aperturaIdempotencia, resueltos);
       if (!turnoId) throw new Error("El turno de este movimiento todavía no sincroniza su apertura.");
-      await registrarMovimientoCaja(turnoId, evento.movTipo, evento.monto, {
+      desenvolver(await registrarMovimientoCaja(turnoId, evento.movTipo, evento.monto, {
         motivo: evento.motivo ?? undefined,
         idempotencia: evento.idempotencia,
         creadoEn: evento.creadoEn,
-      });
+      }));
     } else {
-      await cancelarMovimientoCaja(evento.movimientoId, { idempotencia: evento.idempotencia });
+      desenvolver(await cancelarMovimientoCaja(evento.movimientoId, { idempotencia: evento.idempotencia }));
     }
   } catch (e) {
     if (esErrorDeRed(e) || esErrorDeSesion(e)) return "cortar"; // sin red real, o sin sesión — reintentable
     await guardar<EventoTurnoPendiente>(STORE_TURNO_PENDIENTE, {
       ...evento,
       estado: "error",
-      ultimoError: e instanceof Error ? e.message : "Error desconocido al sincronizar.",
+      ultimoError: mensajeDeError(e, "Error desconocido al sincronizar."),
     });
     return "listo";
   }
