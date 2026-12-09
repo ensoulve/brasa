@@ -79,10 +79,18 @@ npm run preview    # build OpenNext + wrangler dev (preview de Cloudflare, puert
 Con `.env.local` lleno (los scripts lo cargan con `--env-file-if-exists`):
 
 ```bash
-npm run db:push    # aplica supabase/migrations/*.sql en orden (idempotente)
-npm run db:test    # prueba de aislamiento RLS multi-tenant (debe salir en verde)
-npm run db:seed    # crea los usuarios del piloto en Supabase Auth
+npm run db:push -- --estado   # muestra aplicadas/pendientes, sin escribir nada
+npm run db:push               # aplica SOLO las migraciones pendientes
+npm run db:test               # candado RLS en una base desechable (NO toca la real)
+npm run db:test:remoto        # el mismo candado contra la base de .env.local
+npm run db:seed               # crea los usuarios del piloto en Supabase Auth
 ```
+
+**`db:push` lleva registro (desde el 9-dic-2026).** Cada migración aplicada queda en `brasa_migraciones.aplicada` con la huella sha256 del archivo. `db:push` corre solo lo pendiente, en una transacción con candado de concurrencia, y **truena** si una migración ya aplicada cambió en disco (el cambio va en una migración nueva, nunca editando una aplicada) o si una pendiente queda antes de la última aplicada (`--permitir-desorden` para confirmarlo). Una base con esquema pero sin registro se marca una sola vez con `npm run db:push -- --marcar-hasta <última aplicada>.sql`. El piloto ya tiene su registro.
+
+**`db:test` usa una base desechable.** `scripts/db-local.mjs` crea `brasa_prueba` en un Postgres local (`LOCAL_DB_URL`; se niega si apunta a Supabase), le pone un shim con los roles, `auth.uid()`/`auth.jwt()` y los privilegios por defecto de Supabase, aplica todas las migraciones con el mismo `db-push.mjs` y corre `supabase/tests/rls_isolation.sql`. Usa `db:test:remoto` solo para confirmar el candado después de aplicar una migración en la base real.
+
+**CI:** `.github/workflows/ci.yml` corre en cada PR: lint sin advertencias, `tsc`, `test:unit`, `go vet` + `go test` del agente y `db:test` contra un `postgres:17`. `deploy.yml` lo corre antes de desplegar y no publica si falla. `dependencias.yml` revisa avisos de seguridad (npm y Go) los lunes y en cada PR que toque dependencias.
 
 **Diseño RLS (resumen):** cada tabla lleva `tenant_id`; el `tenant_id` del usuario viaja en el JWT (`app_metadata.tenant_id`) y se lee con `public.current_tenant_id()`. Las policies filtran `using (tenant_id = current_tenant_id())`; la escritura sensible exige rol vía `public.has_rol('dueno_admin')`. La prueba `rls_isolation.sql` crea 2 tenants y verifica que uno **no** ve datos del otro (hace `ROLLBACK`, no deja basura).
 
@@ -99,7 +107,9 @@ npm run db:seed    # crea los usuarios del piloto en Supabase Auth
 
 ## 5. Despliegue
 
-**Automático (lo normal):** `git push` a `main` → GitHub Actions corre `npm run deploy` (build OpenNext + `wrangler deploy`).
+**Automático (lo normal):** `git push` a `main` → GitHub Actions corre la CI y, si pasa, `npm run deploy` (build OpenNext + `wrangler deploy`). Los cambios que solo tocan documentos (`docs/**`, `*.md`) no despliegan.
+
+**Migraciones:** el deploy NO aplica migraciones. Si un PR trae una, se aplica a la base real **antes** de mergear (`npm run db:push`, luego `npm run db:test:remoto`), siempre que la migración sea compatible con el código que está en producción; si no lo es, el PR lo dice y se coordina el orden.
 
 **Manual (desde local):**
 ```bash
@@ -119,7 +129,7 @@ CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… npm run deploy
 - **Middleware = `middleware.ts` (Edge), NO `proxy.ts`.** Next 16 renombró el middleware a `proxy.ts` (runtime Node), pero **OpenNext/Cloudflare solo soporta middleware Edge**. La advertencia de deprecación de `middleware` es **esperada e intencional**. Ver `AGENTS.md`.
 - **Llaves Supabase `publishable`/`secret`** (no `anon`/`service_role` legacy).
 - **`cookies()` es async** en Next 16 (se usa `await cookies()`).
-- **`@opennextjs/cloudflare` soporta Next 16.2.9** (no hubo conflicto de versión).
+- **Versiones vigentes: Next 16.5.1 + `@opennextjs/cloudflare` 1.20.20 + wrangler 4.172** (subidas el 9-dic-2026 por avisos de seguridad publicados). OpenNext 1.20.x exige `next >=16.4.5` y `wrangler ^4.148`: se suben juntos. Ver `AGENTS.md`.
 - **Tailwind v4 + shadcn (Base UI):** los triggers usan `render`/`className`, no `asChild`.
 
 ---
@@ -127,7 +137,8 @@ CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… npm run deploy
 ## 7. Seguridad y mantenimiento
 
 - **Rotar secretos** que pasaron por chat al provisionar (API token de Cloudflare, contraseña de la BD, secret key de Supabase). La publishable key no es secreta.
-- **Respaldo offsite** (`pg_dump` horario a R2) y observabilidad: **Sprint 7** (Respaldos operativos; ver [Respaldos_y_Restauracion.md](Respaldos_y_Restauracion.md)).
+- **Respaldo offsite** (`pg_dump` cada 4 horas a R2, con permisos y huella del candado, más un simulacro de restauración mensual): ver [Respaldos_y_Restauracion.md](Respaldos_y_Restauracion.md).
+- **Observabilidad** (9-dic-2026): Workers Logs del Worker (7 días; panel de Cloudflare → Workers → ensoulve-brasa → Logs), errores del navegador por `/api/errores`, latido de cada caja en el panel del dueño ("Cajas") y monitor externo de `/api/salud` en UptimeRobot (cada 5 min, alertas al correo de ENSOULVE).
 - **Subir a Supabase Pro + PITR** al 2º cliente de paga o al prometer RPO ≤ 5 min (ver [Decision_Tecnica_Base_de_Datos.md](Decision_Tecnica_Base_de_Datos.md)).
 
 ---
