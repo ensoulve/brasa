@@ -6,7 +6,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 ## Decisiones de implementación del proyecto (no revertir)
 
-- **Middleware = `middleware.ts` (runtime Edge), NO `proxy.ts`.** Next 16 introduce `proxy.ts` (Node), pero **OpenNext/Cloudflare solo soporta middleware en Edge**. Las rutas de la app sí corren en Node (`nodejs_compat`). Cambiar a `proxy.ts` **rompe el deploy en Cloudflare**. Decidido 28-jun-2026 al montar el Sprint 1. `@opennextjs/cloudflare` soporta Next 16.2.9.
+- **Middleware = `middleware.ts` (runtime Edge), NO `proxy.ts`.** Next 16 introduce `proxy.ts` (Node), pero **OpenNext/Cloudflare solo soporta middleware en Edge**. Las rutas de la app sí corren en Node (`nodejs_compat`). Cambiar a `proxy.ts` **rompe el deploy en Cloudflare**. Decidido 28-jun-2026 al montar el Sprint 1. Versiones vigentes: **Next 16.5.1 + `@opennextjs/cloudflare` 1.20.20** (subidas el 9-dic-2026 desde 16.2.9 / 1.20.1 por avisos de seguridad publicados — entre ellos bypass de middleware en Next <16.2.11 y en OpenNext <1.20.2 vía caché con rutas codificadas). `middleware.ts` sigue soportado en 16.5.1 (el build solo avisa "deprecated"; ese aviso es esperado, NO es señal para migrar a `proxy.ts`). Ojo al actualizar: OpenNext 1.20.x exige `next >=16.4.5` y `wrangler ^4.148` en sus peerDependencies — sube los tres juntos y valida con `opennextjs-cloudflare build` (Turbopack) **y** con `open-next.preview.config.ts` (webpack).
 
 - **Tailwind v4 responsive prefixes (`sm:`, `md:`, `lg:`, `xl:`) NO se generan en este proyecto.** `className="hidden lg:flex"` deja el elemento **siempre oculto** — la regla nunca llega al bundle. Patrón obligatorio para cualquier comportamiento responsive:
   ```tsx
