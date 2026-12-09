@@ -1,6 +1,6 @@
 import { unstable_noStore as noStore } from "next/cache";
 import { notFound } from "next/navigation";
-import { requireSesion, tieneRol } from "@/lib/auth/dal";
+import { requireRol, tieneRol } from "@/lib/auth/dal";
 import { obtenerProveedorDetalle } from "@/lib/proveedor/actions";
 import { listarProductos } from "@/lib/catalogo/actions";
 import { ProveedorDetalleClient } from "./_components/proveedor-detalle-client";
@@ -16,9 +16,10 @@ export default async function ProveedorDetallePage({
   const { id } = await params;
 
   const [sesion, detalle, productos] = await Promise.all([
-    requireSesion(),
+    // Solo dueño (M1): compras y saldos de proveedor traen costos.
+    requireRol("dueno_admin"),
     obtenerProveedorDetalle(id).catch(() => null),
-    listarProductos({ soloActivos: true }),
+    listarProductos({ soloActivos: true, conCostos: true }),
   ]);
 
   if (!detalle) notFound();
