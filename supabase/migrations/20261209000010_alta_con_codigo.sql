@@ -20,7 +20,8 @@
 -- (perfil tiene FK a auth.users, por eso no puede ir en el BEFORE). Si el
 -- código no sirve, el trigger truena y Supabase Auth no crea el usuario.
 -- Sin código, el trigger no hace nada (los usuarios que crean los scripts con
--- la llave de servicio siguen igual).
+-- la llave de servicio siguen igual). Supabase Auth reescribe los metadatos
+-- dentro del mismo registro: ver "Triggers" abajo.
 --
 -- Los códigos se guardan como huella sha256, nunca en claro, en un schema
 -- propio sin permisos para anon/authenticated (PostgREST no lo expone).
@@ -122,7 +123,29 @@ returns jsonb language sql immutable set search_path = pg_catalog as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- Triggers sobre auth.users
+-- Triggers sobre auth.users y auth.identities
+--
+-- OJO con el orden de Supabase Auth (supabase/auth, signup.go): en el MISMO
+-- registro hace (1) INSERT del usuario, (2) INSERT de su identidad con
+-- `identity_data` = {sub, email} + los metadatos que mandó la app, y (3)
+-- `RemoveUnconfirmedIdentities`, que reescribe `raw_user_meta_data` con esos
+-- datos (el código regresa) y `raw_app_meta_data` con el mapa que tiene en
+-- memoria (sin `tenant_id` ni `rol`: los pondría en cero). Por eso no basta
+-- con el BEFORE INSERT: un BEFORE UPDATE vuelve a poner tienda y rol desde
+-- `brasa_alta.codigo` (la fuente de verdad: quién usó qué código) y vuelve a
+-- quitar el código de los metadatos, y otro trigger lo quita de la identidad.
+--
+-- Lo mismo cubre el otro camino de Supabase Auth: si el correo ya tenía una
+-- cuenta SIN confirmar (p. ej. alguien se registró sin código), signUp no
+-- inserta: reusa esa fila y la actualiza. Entonces el código se consume en el
+-- UPDATE, solo si la cuenta todavía no es de ninguna tienda.
+--
+-- Decisión explícita: el registro público de Supabase sigue abierto (lo
+-- necesita /registro). Quien se registra SIN código queda en Auth sin tienda:
+-- current_tenant_id() es null, RLS no le deja ver nada y la app lo saca
+-- (mi_sesion() no trae perfil). No se bloquea en el trigger porque desde la
+-- base no se distingue de un usuario creado por los scripts con la llave de
+-- servicio (que ponen `app_metadata` DESPUÉS del INSERT).
 -- ---------------------------------------------------------------------------
 create or replace function brasa_alta.alta_con_codigo()
 returns trigger language plpgsql security definer
@@ -134,11 +157,29 @@ declare
   v_c      brasa_alta.codigo%rowtype;
   v_tenant uuid;
 begin
+  -- El código nunca se queda en los metadatos que el usuario puede leer.
+  if new.raw_user_meta_data ? 'codigo_alta' or new.raw_user_meta_data ? 'tienda' then
+    new.raw_user_meta_data := new.raw_user_meta_data - 'codigo_alta' - 'tienda';
+  end if;
+
+  -- ¿Ya entró con un código? Su tienda y su rol salen del código, siempre
+  -- (Supabase Auth reescribe app_metadata con lo que trae en memoria). Un
+  -- código nuevo que mande después se ignora: no cambia de tienda.
+  select * into v_c from brasa_alta.codigo where usado_por = new.id;
+  if found then
+    new.raw_app_meta_data := coalesce(new.raw_app_meta_data, '{}'::jsonb)
+      || jsonb_build_object('tenant_id', coalesce(v_c.tenant_id, v_c.tenant_creado), 'rol', v_c.rol);
+    return new;
+  end if;
+
   if v_codigo is null then
     return new;
   end if;
-  -- El código no se queda en los metadatos que el usuario puede leer.
-  new.raw_user_meta_data := coalesce(new.raw_user_meta_data, '{}'::jsonb) - 'codigo_alta' - 'tienda';
+  -- Una cuenta que ya es de una tienda (los usuarios de los scripts) no usa
+  -- códigos: se ignora sin gastarlo.
+  if coalesce(new.raw_app_meta_data, '{}'::jsonb) ? 'tenant_id' then
+    return new;
+  end if;
 
   if v_nombre is null or char_length(v_nombre) > 80 then
     raise exception 'Escribe tu nombre (máximo 80 caracteres).' using errcode = '22023';
@@ -175,6 +216,9 @@ begin
 end;
 $$;
 
+-- Perfil + rol de quien entró con código. Idempotente: corre después del
+-- INSERT y de cualquier UPDATE que toque app_metadata (el camino de la cuenta
+-- sin confirmar consume el código en un UPDATE).
 create or replace function brasa_alta.alta_con_codigo_perfil()
 returns trigger language plpgsql security definer
 set search_path = public, brasa_alta, pg_catalog as $$
@@ -184,7 +228,7 @@ declare
 begin
   select c.rol, coalesce(c.tenant_id, c.tenant_creado) into v_rol, v_tenant
     from brasa_alta.codigo c where c.usado_por = new.id;
-  if not found then
+  if not found or exists (select 1 from public.perfil where id = new.id) then
     return null;
   end if;
   insert into public.perfil (id, tenant_id, nombre)
@@ -195,8 +239,19 @@ begin
 end;
 $$;
 
+-- La identidad de correo guarda una copia de los metadatos del registro.
+create or replace function brasa_alta.identidad_sin_codigo()
+returns trigger language plpgsql security definer
+set search_path = pg_catalog as $$
+begin
+  new.identity_data := new.identity_data - 'codigo_alta' - 'tienda';
+  return new;
+end;
+$$;
+
 revoke execute on function brasa_alta.alta_con_codigo() from public, anon, authenticated;
 revoke execute on function brasa_alta.alta_con_codigo_perfil() from public, anon, authenticated;
+revoke execute on function brasa_alta.identidad_sin_codigo() from public, anon, authenticated;
 
 drop trigger if exists brasa_alta_con_codigo on auth.users;
 create trigger brasa_alta_con_codigo
@@ -205,12 +260,36 @@ create trigger brasa_alta_con_codigo
   when (new.raw_user_meta_data ? 'codigo_alta')
   execute function brasa_alta.alta_con_codigo();
 
+drop trigger if exists brasa_alta_con_codigo_upd on auth.users;
+create trigger brasa_alta_con_codigo_upd
+  before update on auth.users
+  for each row
+  when (new.raw_user_meta_data ? 'codigo_alta'
+        or new.raw_user_meta_data ? 'tienda'
+        or new.raw_app_meta_data is distinct from old.raw_app_meta_data)
+  execute function brasa_alta.alta_con_codigo();
+
 drop trigger if exists brasa_alta_con_codigo_perfil on auth.users;
 create trigger brasa_alta_con_codigo_perfil
   after insert on auth.users
   for each row
   when (new.raw_app_meta_data ? 'tenant_id')
   execute function brasa_alta.alta_con_codigo_perfil();
+
+drop trigger if exists brasa_alta_con_codigo_perfil_upd on auth.users;
+create trigger brasa_alta_con_codigo_perfil_upd
+  after update on auth.users
+  for each row
+  when (new.raw_app_meta_data ? 'tenant_id'
+        and new.raw_app_meta_data is distinct from old.raw_app_meta_data)
+  execute function brasa_alta.alta_con_codigo_perfil();
+
+drop trigger if exists brasa_alta_identidad_sin_codigo on auth.identities;
+create trigger brasa_alta_identidad_sin_codigo
+  before insert or update on auth.identities
+  for each row
+  when (new.identity_data ? 'codigo_alta' or new.identity_data ? 'tienda')
+  execute function brasa_alta.identidad_sin_codigo();
 
 -- ---------------------------------------------------------------------------
 -- Códigos de empleado: los maneja el dueño desde Configuración

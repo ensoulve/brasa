@@ -4242,6 +4242,62 @@ begin
   exception when sqlstate '22023' then null;
   end;
 
+  -- Lo que hace Supabase Auth en el mismo registro (signup.go): guarda la
+  -- identidad con los metadatos del registro y luego reescribe user_metadata
+  -- y app_metadata con lo que trae en memoria (sin tienda ni rol). La tienda,
+  -- el rol y el perfil deben sobrevivir, y el código no debe volver.
+  insert into auth.identities (provider_id, user_id, identity_data, provider) values
+    (v_dueno::text, v_dueno, jsonb_build_object('sub', v_dueno, 'email', 'duena@nueva.test',
+       'codigo_alta', v_cod, 'tienda', 'Abarrotes Nueva', 'nombre', 'Dueña Nueva'), 'email');
+  assert not exists (select 1 from auth.identities where user_id = v_dueno
+                      and (identity_data ? 'codigo_alta' or identity_data ? 'tienda')),
+    'FUGA: el código se quedó en la identidad';
+  update auth.users
+     set raw_user_meta_data = jsonb_build_object('sub', v_dueno, 'email', 'duena@nueva.test',
+           'codigo_alta', v_cod, 'tienda', 'Abarrotes Nueva', 'nombre', 'Dueña Nueva'),
+         raw_app_meta_data  = '{"provider":"email","providers":["email"]}'
+   where id = v_dueno;
+  select raw_app_meta_data, raw_user_meta_data into v_app, v_user from auth.users where id = v_dueno;
+  assert (v_app ->> 'tenant_id')::uuid = v_tenant and v_app ->> 'rol' = 'dueno_admin' and v_app ->> 'provider' = 'email',
+    format('alta: Supabase Auth borró la tienda del dueño al reescribir app_metadata: %s', v_app);
+  assert not (v_user ? 'codigo_alta') and not (v_user ? 'tienda') and v_user ->> 'nombre' = 'Dueña Nueva',
+    'FUGA: el código regresó a los metadatos del usuario';
+  assert (select count(*) from public.perfil where id = v_dueno) = 1
+     and (select count(*) from public.usuario_rol where perfil_id = v_dueno) = 1,
+    'alta: reescribir los metadatos no debe duplicar perfil ni rol';
+  assert (select count(*) from public.tenant where nombre = 'Abarrotes Nueva') = 1,
+    'alta: reescribir los metadatos no debe crear otra tienda';
+
+  -- Un código nuevo después no cambia al dueño de tienda ni se gasta.
+  v_cod := brasa_alta.crear_codigo_tienda('no se gasta', 14);
+  update auth.users set raw_user_meta_data = raw_user_meta_data
+      || jsonb_build_object('codigo_alta', v_cod, 'tienda', 'Segunda')
+   where id = v_dueno;
+  assert ((select raw_app_meta_data from auth.users where id = v_dueno) ->> 'tenant_id')::uuid = v_tenant,
+    'FUGA: un segundo código cambió de tienda a un usuario';
+  assert (select usado_en from brasa_alta.codigo where huella = brasa_alta.huella(v_cod)) is null,
+    'alta: un código mandado por quien ya tiene tienda no debe gastarse';
+
+  -- Cuenta sin confirmar que se registró SIN código: Supabase Auth reusa la
+  -- fila (UPDATE, no INSERT) cuando vuelve a registrarse con código.
+  insert into auth.users (id, email, raw_user_meta_data) values
+    ('c0de0000-0000-4000-8000-0000000000e1', 'tarde@nueva.test', '{"nombre":"Sin código"}');
+  assert not exists (select 1 from public.perfil where id = 'c0de0000-0000-4000-8000-0000000000e1'),
+    'alta: sin código no hay perfil';
+  update auth.users
+     set raw_user_meta_data = jsonb_build_object('codigo_alta', v_cod, 'tienda', 'Forrajes Tarde', 'nombre', 'Tardío'),
+         raw_app_meta_data  = '{"provider":"email","providers":["email"]}'
+   where id = 'c0de0000-0000-4000-8000-0000000000e1';
+  select raw_app_meta_data, raw_user_meta_data into v_app, v_user from auth.users where id = 'c0de0000-0000-4000-8000-0000000000e1';
+  assert v_app ->> 'rol' = 'dueno_admin'
+     and (select nombre from public.tenant where id = (v_app ->> 'tenant_id')::uuid) = 'Forrajes Tarde',
+    'alta: la cuenta sin confirmar debe quedar con su tienda al registrarse con código';
+  assert not (v_user ? 'codigo_alta'), 'FUGA: el código se quedó en los metadatos (cuenta reusada)';
+  assert exists (select 1 from public.perfil where id = 'c0de0000-0000-4000-8000-0000000000e1' and nombre = 'Tardío'),
+    'alta: falta el perfil de la cuenta reusada';
+  assert (select usado_por from brasa_alta.codigo where huella = brasa_alta.huella(v_cod)) = 'c0de0000-0000-4000-8000-0000000000e1',
+    'alta: el código debe quedar gastado por la cuenta reusada';
+
   -- Ni uno inventado, ni uno vencido.
   begin
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -4262,6 +4318,16 @@ begin
   insert into auth.users (id, email) values ('c0de0000-0000-4000-8000-0000000000f1', 'script@nueva.test');
   assert not ((select raw_app_meta_data from auth.users where id = 'c0de0000-0000-4000-8000-0000000000f1') ? 'tenant_id'),
     'alta: un usuario sin código no debe recibir tienda';
+
+  -- Un usuario de los scripts (ya trae tienda) que manda un código no lo gasta.
+  v_cod := brasa_alta.crear_codigo_tienda('script', 14);
+  insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('c0de0000-0000-4000-8000-0000000000f2', 'script2@nueva.test',
+     jsonb_build_object('tenant_id', v_tenant, 'rol', 'cajero'),
+     jsonb_build_object('codigo_alta', v_cod, 'tienda', 'Nunca', 'nombre', 'Script'));
+  assert (select usado_en from brasa_alta.codigo where huella = brasa_alta.huella(v_cod)) is null
+     and not exists (select 1 from public.tenant where nombre = 'Nunca'),
+    'alta: un usuario que ya tiene tienda no debe gastar códigos';
 
   -- Nadie con sesión ve los códigos.
   assert not has_schema_privilege('authenticated', 'brasa_alta', 'usage'), 'FUGA: authenticated puede entrar a brasa_alta';
