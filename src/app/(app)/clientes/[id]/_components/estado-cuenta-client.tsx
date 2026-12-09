@@ -27,6 +27,9 @@ import { registrarAbonoLocal } from "@/lib/offline/turno-local";
 import type { FormaPago, MovimientoCuenta } from "@/lib/types";
 
 const TIMEOUT_RED_MS = 8_000;
+// Movimientos: se pintan por tajadas (AGENTS.md, "No renderices listas largas
+// completas"); el saldo ya viene calculado sobre todos.
+const PAGINA = 50;
 
 function conTimeout<T>(promesa: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
@@ -67,6 +70,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
   const { cliente } = estadoInicial;
   const [movimientos, setMovimientos] = useState<MovimientoLocal[]>(estadoInicial.movimientos);
   const [saldo, setSaldo] = useState(estadoInicial.saldo);
+  const [visibles, setVisibles] = useState(PAGINA);
 
   const [montoStr, setMontoStr] = useState("");
   const [forma, setForma] = useState<FormaPago>("efectivo");
@@ -406,61 +410,70 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
           // Lista larga (Spec §4, criterio de densidad): renglón discreto
           // (solo sombra externa) en vez del relieve completo — el panel de
           // arriba ya lleva el relieve, aquí solo se quiere textura, no ruido.
-          <ul className="flex flex-col gap-2 p-3">
-            {movimientos.map((m) => {
-              const esReverso = m.tipo === "reverso_abono";
-              const puedeRevertir =
-                esDueno && m.tipo === "abono" && !m.pendiente && !revertidos.has(m.id);
-              return (
-                <li key={m.id} className="clay-renglon-discreto flex items-center justify-between gap-3 rounded-lg bg-card px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">
-                      {m.tipo === "cargo"
-                        ? "Cargo (venta a crédito)"
-                        : m.tipo === "nota_credito"
-                          ? "Nota de crédito (devolución)"
-                          : esReverso
-                            ? `Reverso de abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`
-                            : `Abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`}
-                      {m.pendiente && (
-                        <span className="ml-2 mono text-[11px] text-primary uppercase">Pendiente</span>
-                      )}
-                      {m.tipo === "abono" && revertidos.has(m.id) && (
-                        <span className="ml-2 mono text-[11px] text-muted-foreground uppercase">Revertido</span>
-                      )}
-                    </p>
-                    <p className="mono text-[11px] text-muted-foreground">
-                      {new Date(m.created_at).toLocaleString("es-MX", {
-                        day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-                      })}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    <span
-                      className={cn(
-                        "mono text-sm font-medium tabular-nums",
-                        m.tipo === "abono" || m.tipo === "nota_credito" ? "text-primary" : esReverso ? "text-muted-foreground" : "text-foreground",
-                      )}
-                    >
-                      {signoMovimiento(m.tipo) > 0 ? "+" : "−"}{formatPeso(m.monto)}
-                    </span>
-                    {puedeRevertir && (
-                      <Button
-                        variant="ghost"
-                        className="h-11 gap-1.5 text-muted-foreground"
-                        disabled={pending && revirtiendoId === m.id}
-                        onClick={() => revertir(m)}
-                        title="Deshacer este abono"
+          <>
+            <ul className="flex flex-col gap-2 p-3">
+              {movimientos.slice(0, visibles).map((m) => {
+                const esReverso = m.tipo === "reverso_abono";
+                const puedeRevertir =
+                  esDueno && m.tipo === "abono" && !m.pendiente && !revertidos.has(m.id);
+                return (
+                  <li key={m.id} className="clay-renglon-discreto flex items-center justify-between gap-3 rounded-lg bg-card px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">
+                        {m.tipo === "cargo"
+                          ? "Cargo (venta a crédito)"
+                          : m.tipo === "nota_credito"
+                            ? "Nota de crédito (devolución)"
+                            : esReverso
+                              ? `Reverso de abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`
+                              : `Abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`}
+                        {m.pendiente && (
+                          <span className="ml-2 mono text-[11px] text-primary uppercase">Pendiente</span>
+                        )}
+                        {m.tipo === "abono" && revertidos.has(m.id) && (
+                          <span className="ml-2 mono text-[11px] text-muted-foreground uppercase">Revertido</span>
+                        )}
+                      </p>
+                      <p className="mono text-[11px] text-muted-foreground">
+                        {new Date(m.created_at).toLocaleString("es-MX", {
+                          day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+                        })}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span
+                        className={cn(
+                          "mono text-sm font-medium tabular-nums",
+                          m.tipo === "abono" || m.tipo === "nota_credito" ? "text-primary" : esReverso ? "text-muted-foreground" : "text-foreground",
+                        )}
                       >
-                        <Undo2 className="size-4" />
-                        {pending && revirtiendoId === m.id ? "Revirtiendo…" : "Revertir"}
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                        {signoMovimiento(m.tipo) > 0 ? "+" : "−"}{formatPeso(m.monto)}
+                      </span>
+                      {puedeRevertir && (
+                        <Button
+                          variant="ghost"
+                          className="h-11 gap-1.5 text-muted-foreground"
+                          disabled={pending && revirtiendoId === m.id}
+                          onClick={() => revertir(m)}
+                          title="Deshacer este abono"
+                        >
+                          <Undo2 className="size-4" />
+                          {pending && revirtiendoId === m.id ? "Revirtiendo…" : "Revertir"}
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            {movimientos.length > visibles && (
+              <div className="flex justify-center border-t border-border p-3">
+                <Button variant="outline" onClick={() => setVisibles((v) => v + PAGINA)} className="h-11">
+                  Mostrar más ({movimientos.length - visibles} restantes)
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>

@@ -1,21 +1,18 @@
 "use server";
-// Reportes del negocio para el dueño (Sprint 8). Solo lectura: SELECT bajo RLS
-// (el candado de permisos requireRol("dueno_admin") vive en la página, no
-// aquí — mismo patrón que /panel, ver AGENTS.md "tabla que guarda dinero" no
-// aplica porque no se escribe nada). La única pieza de dinero que este sprint
-// SÍ tocó es venta_linea.costo_unitario, congelado por crear_venta() —
-// ver supabase/migrations/20260707000002_reportes_ganancia_honesta.sql.
+// Reportes del negocio para el dueño (Sprint 8). Solo lectura.
 //
-// Agregación: se trae el rango de fechas ya acotado (índices
-// idx_venta_estado_fecha / idx_venta_linea_producto lo hacen barato) y se
-// reduce en el SERVIDOR (esta función corre en el servidor, "use server" —
-// nunca se manda la lista de líneas cruda al navegador, solo el resumen ya
-// calculado). Mismo patrón que resumenHoy()/resumenTurno(); no se introduce
-// una vista/RPC nueva de agregación porque el volumen de un piloto (una
-// tienda, un mes de ventas) cabe cómodo en memoria del servidor.
+// Agregación EN LA BASE (auditoría 9-dic-2026, A5): reporte_periodo() hace
+// todas las sumas en SQL y regresa solo el resumen. Antes esta función bajaba
+// ventas, líneas y catálogo completos para sumarlos aquí, y PostgREST corta
+// cada consulta en 1000 filas: un mes con más de 1000 tickets o un catálogo
+// de más de 1000 productos sumaba de menos sin avisar. Las reglas de cada
+// cifra están documentadas en supabase/migrations/20261209000003_reporte_periodo.sql.
+//
+// Candado de rol en dos capas: requireRol aquí (una Server Action se puede
+// llamar sin pasar por la página) y has_rol('dueno_admin') dentro de la RPC.
 
 import { createClient } from "@/lib/supabase/server";
-import { cuentasPorCobrar } from "@/lib/cliente/actions";
+import { requireRol } from "@/lib/auth/dal";
 import type { FormaPago } from "@/lib/types";
 
 // Zona horaria de la tienda del piloto — mismo valor que panel/actions.ts y
@@ -185,7 +182,7 @@ export type ReporteVentas = {
   cobradoEfectivo: number;   // centavos — flujo real de caja: pagos en efectivo + abonos en efectivo del periodo
   ticketPromedio: number;    // centavos
   desglosePagos: Partial<Record<FormaPago, number>>;  // pagos reales (de las ventas del periodo), por forma
-  desgloseAbonos: Partial<Record<FormaPago, number>>; // abonos de crédito cobrados en el periodo, por forma
+  desgloseAbonos: Partial<Record<FormaPago, number>>; // abonos de crédito cobrados en el periodo, por forma, NETOS de reversos (puede ser negativo si solo hubo reversos)
   ganancia: {
     monto: number;           // centavos — sum((precio - costo) * cantidad), solo de líneas con costo conocido
     totalLineas: number;     // líneas vendidas en el periodo (para dar contexto a las dos cuentas de abajo)
@@ -201,170 +198,44 @@ export type ReporteVentas = {
   cuentasPorCobrarTotal: number; // centavos — saldo total de clientes (Crédito)
 };
 
-type VentaLineaEmbed = {
-  producto_id: string | null;
-  nombre: string;
-  cantidad: number;
-  importe: number;
-  precio_unitario: number;
-  costo_unitario: number | null;
-  producto: { costo: number | null; vendido_por: "unidad" | "peso" } | { costo: number | null; vendido_por: "unidad" | "peso" }[] | null;
-};
-type PagoEmbed = { forma: FormaPago; monto: number };
-type VentaEmbed = { id: string; total: number; venta_linea: VentaLineaEmbed[]; pago: PagoEmbed[] };
-
-function unoOPrimero<T>(v: T | T[] | null): T | null {
-  return Array.isArray(v) ? (v[0] ?? null) : v;
-}
+// Lo que regresa reporte_periodo(): todo menos el periodo y las dos cifras
+// que se derivan aquí (cobradoEfectivo y ticketPromedio).
+type ReporteRpc = Omit<ReporteVentas, "periodo" | "cobradoEfectivo" | "ticketPromedio">;
 
 export async function reportePeriodo(seleccion: PeriodoSeleccion): Promise<ReporteVentas> {
+  await requireRol("dueno_admin");
   const periodo = resolverPeriodo(seleccion);
   const supabase = await createClient();
 
-  // Ventas del periodo con sus líneas (+ el producto actual embebido, para el
-  // costo de respaldo y la unidad de venta) y sus pagos reales — una sola
-  // consulta, tres niveles de embed, todo bajo RLS por tenant. Solo cobradas.
-  const qVentas = supabase
-    .from("venta")
-    .select(
-      "id, total, venta_linea ( producto_id, nombre, cantidad, importe, precio_unitario, costo_unitario, producto:producto_id ( costo, vendido_por ) ), pago ( forma, monto )",
-    )
-    .eq("estado", "cobrada")
-    .gte("created_at", periodo.inicio)
-    .lt("created_at", periodo.fin);
+  const { data, error } = await supabase.rpc("reporte_periodo", {
+    _inicio: periodo.inicio,
+    _fin: periodo.fin,
+    _top: TOP_PRODUCTOS,
+  });
+  if (error) throw new Error(error.message);
 
-  // Abonos de crédito cobrados en el periodo — independiente de qué ventas
-  // caen en el rango (un abono puede pagar una deuda de un periodo anterior).
-  const qAbonos = supabase
-    .from("movimiento_cuenta")
-    .select("forma, monto")
-    .eq("tipo", "abono")
-    .gte("created_at", periodo.inicio)
-    .lt("created_at", periodo.fin);
-
-  // Catálogo completo (para valor de inventario + stock bajo) — no depende
-  // del periodo ni de las otras dos consultas.
-  const qProductos = supabase
-    .from("producto")
-    .select("id, nombre, existencia, costo, stock_minimo, activo");
-
-  const [
-    { data: ventasData, error: errVentas },
-    { data: abonosData, error: errAbonos },
-    { data: productosData, error: errProductos },
-    porCobrar,
-  ] = await Promise.all([qVentas, qAbonos, qProductos, cuentasPorCobrar()]);
-
-  if (errVentas) throw new Error(errVentas.message);
-  if (errAbonos) throw new Error(errAbonos.message);
-  if (errProductos) throw new Error(errProductos.message);
-
-  const ventas = (ventasData ?? []) as unknown as VentaEmbed[];
-
-  let ventasIngreso = 0;
-  let creditoOtorgado = 0;
-  const desglosePagos: Partial<Record<FormaPago, number>> = {};
-  let gananciaMonto = 0;
-  let totalLineas = 0;
-  let lineasAproximadas = 0; // costo_unitario ausente, se usó producto.costo ACTUAL como respaldo
-  let lineasSinCosto = 0;    // ni costo_unitario ni producto.costo — no se pudo estimar, se excluye de la ganancia
-  const porProducto = new Map<string, ProductoVendido>();
-
-  for (const v of ventas) {
-    ventasIngreso += v.total;
-
-    let pagosVenta = 0;
-    for (const p of v.pago ?? []) {
-      pagosVenta += p.monto;
-      desglosePagos[p.forma] = (desglosePagos[p.forma] ?? 0) + p.monto;
-    }
-    // La parte a crédito de esta venta = lo que NO cubrieron pagos reales.
-    // Se apoya en el mismo invariante que valida crear_venta() (pagos +
-    // crédito = subtotal) — no hace falta otra consulta a movimiento_cuenta.
-    creditoOtorgado += Math.max(0, v.total - pagosVenta);
-
-    for (const l of v.venta_linea ?? []) {
-      totalLineas += 1;
-      const producto = unoOPrimero(l.producto);
-      const costoUsado = l.costo_unitario ?? producto?.costo ?? null;
-      if (costoUsado == null) {
-        // Ni costo histórico ni costo actual: NO se inventa un $0 de costo (eso
-        // inflaría la ganancia en silencio) — la línea se excluye del cálculo y
-        // se cuenta aparte, para que el reporte lo diga en vez de mostrar una
-        // ganancia que en realidad es "no se sabe".
-        lineasSinCosto += 1;
-      } else {
-        if (l.costo_unitario == null) lineasAproximadas += 1; // usó el costo ACTUAL, no el histórico
-        gananciaMonto += Math.round((l.precio_unitario - costoUsado) * l.cantidad);
-      }
-
-      const clave = l.producto_id ?? `sin-producto:${l.nombre}`;
-      const existente = porProducto.get(clave);
-      if (existente) {
-        existente.cantidad += l.cantidad;
-        existente.importe += l.importe;
-      } else {
-        porProducto.set(clave, {
-          productoId: l.producto_id,
-          nombre: l.nombre,
-          vendidoPor: producto?.vendido_por ?? null,
-          cantidad: l.cantidad,
-          importe: l.importe,
-        });
-      }
-    }
-  }
-
-  const desgloseAbonos: Partial<Record<FormaPago, number>> = {};
-  for (const a of (abonosData ?? []) as { forma: FormaPago; monto: number }[]) {
-    desgloseAbonos[a.forma] = (desgloseAbonos[a.forma] ?? 0) + a.monto;
-  }
-
-  const cobradoEfectivo = (desglosePagos.efectivo ?? 0) + (desgloseAbonos.efectivo ?? 0);
-
-  const masVendidos = [...porProducto.values()]
-    .sort((a, b) => b.importe - a.importe)
-    .slice(0, TOP_PRODUCTOS);
-
-  const productos = (productosData ?? []) as {
-    id: string; nombre: string; existencia: number; costo: number | null;
-    stock_minimo: number | null; activo: boolean;
-  }[];
-
-  let valorTotal = 0;
-  let productosSinCosto = 0;
-  const stockBajo: ProductoStockBajo[] = [];
-  for (const p of productos) {
-    if (p.costo != null) {
-      valorTotal += Math.round(p.existencia * p.costo);
-    } else if (p.existencia > 0) {
-      productosSinCosto += 1;
-    }
-    if (p.activo && p.stock_minimo != null && p.existencia <= p.stock_minimo) {
-      stockBajo.push({ id: p.id, nombre: p.nombre, existencia: p.existencia, stockMinimo: p.stock_minimo });
-    }
-  }
-  stockBajo.sort((a, b) => a.existencia - b.existencia);
-
-  const numTickets = ventas.length;
+  const r = data as ReporteRpc;
+  // jsonb trae los numeric (cantidades a granel, existencias) como número;
+  // Number() solo blinda por si algún día llegan como texto.
+  const masVendidos = r.masVendidos.map((p) => ({ ...p, cantidad: Number(p.cantidad) }));
+  const stockBajo = r.inventario.stockBajo.map((p) => ({
+    ...p,
+    existencia: Number(p.existencia),
+    stockMinimo: Number(p.stockMinimo),
+  }));
 
   return {
     periodo,
-    numTickets,
-    ventasIngreso,
-    creditoOtorgado,
-    cobradoEfectivo,
-    ticketPromedio: numTickets > 0 ? Math.round(ventasIngreso / numTickets) : 0,
-    desglosePagos,
-    desgloseAbonos,
-    ganancia: {
-      monto: gananciaMonto,
-      totalLineas,
-      lineasAproximadas,
-      lineasSinCosto,
-    },
+    numTickets: r.numTickets,
+    ventasIngreso: r.ventasIngreso,
+    creditoOtorgado: r.creditoOtorgado,
+    cobradoEfectivo: (r.desglosePagos.efectivo ?? 0) + (r.desgloseAbonos.efectivo ?? 0),
+    ticketPromedio: r.numTickets > 0 ? Math.round(r.ventasIngreso / r.numTickets) : 0,
+    desglosePagos: r.desglosePagos,
+    desgloseAbonos: r.desgloseAbonos,
+    ganancia: r.ganancia,
     masVendidos,
-    inventario: { valorTotal, productosSinCosto, stockBajo },
-    cuentasPorCobrarTotal: porCobrar.totalSaldo,
+    inventario: { ...r.inventario, stockBajo },
+    cuentasPorCobrarTotal: r.cuentasPorCobrarTotal,
   };
 }

@@ -10,6 +10,7 @@
 // reembolso del precio congelado. Ver supabase/migrations/20260712000001_devoluciones.sql.
 
 import { createClient } from "@/lib/supabase/server";
+import { leerTodas } from "@/lib/supabase/leer-todas";
 import { requireSesion } from "@/lib/auth/dal";
 import type { Devolucion, EstadoVenta, FormaPago, Pago, Venta } from "@/lib/types";
 
@@ -81,26 +82,41 @@ function aResumen(v: VentaListaRow): VentaResumen {
 export async function listarVentasDelTurno(turnoId: string): Promise<VentaResumen[]> {
   await requireSesion();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("venta")
-    .select(SELECT_LISTA)
-    .eq("turno_id", turnoId)
-    .order("created_at", { ascending: false });
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as VentaListaRow[]).map(aResumen);
+  // Por páginas (A5): un turno largo pasa de 1000 ventas. Se lee de la más
+  // vieja a la más nueva (orden estable) y se voltea para mostrar.
+  const filas = await leerTodas<VentaListaRow>(
+    (desde, hasta) =>
+      supabase
+        .from("venta")
+        .select(SELECT_LISTA, { count: "exact" })
+        .eq("turno_id", turnoId)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta)
+        .overrideTypes<VentaListaRow[], { merge: false }>(),
+    (v) => v.id,
+  );
+  return filas.reverse().map(aResumen);
 }
 
 // Todas las ventas de HOY (calendario de la tienda), tengan o no turno.
 export async function listarVentasDeHoy(): Promise<VentaResumen[]> {
   await requireSesion();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("venta")
-    .select(SELECT_LISTA)
-    .gte("created_at", inicioDeHoy().toISOString())
-    .order("created_at", { ascending: false });
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as VentaListaRow[]).map(aResumen);
+  const inicio = inicioDeHoy().toISOString();
+  const filas = await leerTodas<VentaListaRow>(
+    (desde, hasta) =>
+      supabase
+        .from("venta")
+        .select(SELECT_LISTA, { count: "exact" })
+        .gte("created_at", inicio)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta)
+        .overrideTypes<VentaListaRow[], { merge: false }>(),
+    (v) => v.id,
+  );
+  return filas.reverse().map(aResumen);
 }
 
 // ---- Detalle de una venta ---------------------------------------------------
