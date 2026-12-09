@@ -63,3 +63,6 @@ next-env.d.ts
 
 # graphify (grafo de conocimiento local, se regenera con graphify update)
 graphify-out/
+
+# configuración de alta de una tienda (scripts/crear-tienda.mjs): trae correos reales
+/tienda*.json

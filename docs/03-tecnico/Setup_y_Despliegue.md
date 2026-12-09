@@ -88,6 +88,8 @@ npm run db:seed    # crea los usuarios del piloto en Supabase Auth
 
 **Conexión:** la conexión **directa** (`db.<ref>.supabase.co:5432`) requiere IPv6; si no tienes, usa el **Session pooler** (IPv4, 5432) del dashboard.
 
+**Alta de una tienda nueva** (`scripts/crear-tienda.mjs`, 9-dic-2026): crea tenant + sucursal + roles + usuarios en un tenant limpio, copiando los módulos de la tienda piloto. Sin `--aplicar` solo muestra el plan; con `--aplicar --credenciales <archivo fuera del repo>` crea lo que falte y anota ahí las contraseñas iniciales (nunca las imprime). Se puede correr dos veces sin pisar nada. Ver el encabezado del script para el formato de `tienda.json` (no se commitea).
+
 **Usuarios demo (cámbialos):**
 
 | Email | Contraseña | Rol |
