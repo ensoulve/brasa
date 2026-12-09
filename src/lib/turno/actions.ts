@@ -7,6 +7,7 @@
 // necesitan RPC.
 
 import { createClient } from "@/lib/supabase/server";
+import { leerTodas } from "@/lib/supabase/leer-todas";
 import { requireSesion } from "@/lib/auth/dal";
 import type {
   EstadoVenta,
@@ -111,36 +112,75 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
   // efectivo de todas — una venta cancelada igual metió efectivo al cajón; su
   // reembolso se resta como devolución (filtrar Y restar sería doble-conteo).
   // Espejo exacto de cerrar_turno() (§4 de 20260712000001_devoluciones.sql).
-  const qVentas = supabase
-    .from("venta")
-    .select("id, total, estado, pago ( forma, monto )")
-    .eq("turno_id", turno.id);
+  //
+  // Todas las listas van por páginas (auditoría 9-dic-2026, A5): un turno
+  // largo pasa de 1000 ventas y PostgREST cortaría en silencio — el
+  // efectivo esperado saldría de menos.
+  type FilaVenta = { id: string; total: number; estado: EstadoVenta; pago: { forma: FormaPago; monto: number }[] };
+  const qVentas = leerTodas<FilaVenta>(
+    (desde, hasta) =>
+      supabase
+        .from("venta")
+        .select("id, total, estado, pago ( forma, monto )", { count: "exact" })
+        .eq("turno_id", turno.id)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta)
+        .overrideTypes<FilaVenta[], { merge: false }>(),
+    (v) => v.id,
+  );
 
   // Abonos atribuidos a este turno (por movimiento_cuenta.turno_id, igual que
   // el corte congelado — no por ventana de tiempo), NETOS de reversos: un
   // reverso_abono resta (espejo del neteo de cerrar_turno).
-  const qAbonos = supabase
-    .from("movimiento_cuenta")
-    .select("forma, monto, tipo")
-    .eq("turno_id", turno.id)
-    .in("tipo", ["abono", "reverso_abono"]);
+  type FilaAbono = { id: string; forma: FormaPago; monto: number; tipo: MovimientoCuenta["tipo"] };
+  const qAbonos = leerTodas<FilaAbono>(
+    (desde, hasta) =>
+      supabase
+        .from("movimiento_cuenta")
+        .select("id, forma, monto, tipo", { count: "exact" })
+        .eq("turno_id", turno.id)
+        .in("tipo", ["abono", "reverso_abono"])
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta)
+        .overrideTypes<FilaAbono[], { merge: false }>(),
+    (a) => a.id,
+  );
 
   // Devoluciones EN EFECTIVO del turno (a_cuenta=false): reembolsos que salieron
   // del cajón y bajan el esperado. Las notas de crédito (a_cuenta=true, Sprint
   // 10B) bajan el saldo del cliente, no el efectivo → se excluyen. Espejo del
   // filtro de cerrar_turno (20260712000002_devolucion_credito.sql).
-  const qDevoluciones = supabase
-    .from("devolucion")
-    .select("total")
-    .eq("turno_id", turno.id)
-    .eq("a_cuenta", false);
+  const qDevoluciones = leerTodas<{ id: string; total: number }>(
+    (desde, hasta) =>
+      supabase
+        .from("devolucion")
+        .select("id, total", { count: "exact" })
+        .eq("turno_id", turno.id)
+        .eq("a_cuenta", false)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta)
+        .overrideTypes<{ id: string; total: number }[], { merge: false }>(),
+    (d) => d.id,
+  );
 
   // Movimientos de caja del turno (Sprint 13): entradas suman, salidas restan al
   // esperado, netas de reversos. Espejo del sumando de cerrar_turno.
-  const qMovimientos = supabase
-    .from("movimiento_caja")
-    .select("tipo, monto")
-    .eq("turno_id", turno.id);
+  type FilaMovimiento = { id: string; tipo: MovimientoCaja["tipo"]; monto: number };
+  const qMovimientos = leerTodas<FilaMovimiento>(
+    (desde, hasta) =>
+      supabase
+        .from("movimiento_caja")
+        .select("id, tipo, monto", { count: "exact" })
+        .eq("turno_id", turno.id)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta)
+        .overrideTypes<FilaMovimiento[], { merge: false }>(),
+    (m) => m.id,
+  );
 
   let qSinTurno = supabase
     .from("venta")
@@ -151,25 +191,15 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
 
   // Las consultas son independientes (filtros distintos) — van en paralelo.
   const [
-    { data: ventas, error },
-    { data: abonos, error: errorAbonos },
-    { data: devoluciones, error: errorDev },
-    { data: movimientos, error: errorMov },
+    filas,
+    abonos,
+    devoluciones,
+    movimientos,
     { count: ventasSinTurno, error: errorSinTurno },
   ] = await Promise.all([qVentas, qAbonos, qDevoluciones, qMovimientos, qSinTurno]);
 
-  if (error) throw new Error(error.message);
-  if (errorAbonos) throw new Error(errorAbonos.message);
-  if (errorDev) throw new Error(errorDev.message);
-  if (errorMov) throw new Error(errorMov.message);
   if (errorSinTurno) throw new Error(errorSinTurno.message);
 
-  const filas = (ventas ?? []) as {
-    id: string;
-    total: number;
-    estado: EstadoVenta;
-    pago: { forma: FormaPago; monto: number }[];
-  }[];
   const totalesFormaPago: Partial<Record<FormaPago, number>> = {};
   let totalVentas = 0;
   let numVentas = 0;
@@ -187,18 +217,18 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
   }
 
   const totalesAbonos: Partial<Record<FormaPago, number>> = {};
-  for (const a of (abonos ?? []) as { forma: FormaPago; monto: number; tipo: MovimientoCuenta["tipo"] }[]) {
+  for (const a of abonos) {
     const signo = a.tipo === "reverso_abono" ? -1 : 1;
     totalesAbonos[a.forma] = (totalesAbonos[a.forma] ?? 0) + signo * a.monto;
   }
 
-  const totalDevoluciones = ((devoluciones ?? []) as { total: number }[]).reduce((s, d) => s + d.total, 0);
+  const totalDevoluciones = devoluciones.reduce((s, d) => s + d.total, 0);
 
   // Entradas y salidas de caja NETAS de reversos (mismo signo que cerrar_turno):
   // entrada +, reverso_entrada −; salida +, reverso_salida − (cada total ≥ 0).
   let totalEntradasCaja = 0;
   let totalSalidasCaja = 0;
-  for (const m of (movimientos ?? []) as { tipo: MovimientoCaja["tipo"]; monto: number }[]) {
+  for (const m of movimientos) {
     if (m.tipo === "entrada") totalEntradasCaja += m.monto;
     else if (m.tipo === "reverso_entrada") totalEntradasCaja -= m.monto;
     else if (m.tipo === "salida") totalSalidasCaja += m.monto;
@@ -234,14 +264,19 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
 export async function listarMovimientosCaja(turnoId: string): Promise<MovimientoCaja[]> {
   await requireSesion();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("movimiento_caja")
-    .select("*")
-    .eq("turno_id", turnoId)
-    .order("created_at", { ascending: false });
-
-  if (error) throw new Error(error.message);
-  return (data ?? []) as MovimientoCaja[];
+  // Por páginas (A5), del más viejo al más nuevo, y se voltea para mostrar.
+  const filas = await leerTodas<MovimientoCaja>(
+    (desde, hasta) =>
+      supabase
+        .from("movimiento_caja")
+        .select("*", { count: "exact" })
+        .eq("turno_id", turnoId)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta),
+    (m) => m.id,
+  );
+  return filas.reverse();
 }
 
 export async function registrarMovimientoCaja(

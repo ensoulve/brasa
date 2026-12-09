@@ -9,6 +9,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { leerTodas } from "@/lib/supabase/leer-todas";
 import { requireSesion, requireRol } from "@/lib/auth/dal";
 import type { Cliente, FormaPago, MovimientoCuenta, SaldoCliente } from "@/lib/types";
 
@@ -23,35 +24,26 @@ function signoMovimiento(tipo: MovimientoCuenta["tipo"]): 1 | -1 {
 // Lectura
 // ---------------------------------------------------------------------------
 
-export async function listarClientes(opts: {
-  query?: string;
-  soloActivos?: boolean;
-} = {}): Promise<Cliente[]> {
-  const supabase = await createClient();
-  let q = supabase.from("cliente").select("*").order("nombre", { ascending: true });
-
-  if (opts.soloActivos) q = q.eq("activo", true);
-  if (opts.query) {
-    const like = `%${opts.query}%`;
-    q = q.or(`nombre.ilike.${like},telefono.ilike.${like}`);
-  }
-
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data ?? []) as Cliente[];
-}
-
 // Cliente + su saldo (de la vista) en una sola pasada. Útil para el picker de
 // crédito en /cobro y la lista de /clientes.
+// Todos, por páginas (A5): el picker de crédito busca sobre esta lista.
 export async function listarClientesConSaldo(opts: {
   soloActivos?: boolean;
 } = {}): Promise<SaldoCliente[]> {
   const supabase = await createClient();
-  let q = supabase.from("saldo_cliente").select("*").order("nombre", { ascending: true });
-  if (opts.soloActivos) q = q.eq("activo", true);
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data ?? []) as SaldoCliente[];
+  const filas = await leerTodas<SaldoCliente>(
+    (desde, hasta) => {
+      let q = supabase
+        .from("saldo_cliente")
+        .select("*", { count: "exact" })
+        .order("cliente_id", { ascending: true })
+        .range(desde, hasta);
+      if (opts.soloActivos) q = q.eq("activo", true);
+      return q;
+    },
+    (c) => c.cliente_id,
+  );
+  return filas.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }
 
 export type EstadoDeCuenta = {
@@ -67,21 +59,28 @@ export async function estadoDeCuenta(clienteId: string): Promise<EstadoDeCuenta>
   // van en paralelo.
   const [
     { data: cliente, error: errCliente },
-    { data: movimientos, error: errMovs },
+    movimientos,
   ] = await Promise.all([
     supabase.from("cliente").select("*").eq("id", clienteId).maybeSingle(),
-    supabase
-      .from("movimiento_cuenta")
-      .select("*")
-      .eq("cliente_id", clienteId)
-      .order("created_at", { ascending: false }),
+    // El saldo se suma de TODOS los movimientos: por páginas (A5), del más
+    // viejo al más nuevo, y se voltea para mostrar el más reciente primero.
+    leerTodas<MovimientoCuenta>(
+      (desde, hasta) =>
+        supabase
+          .from("movimiento_cuenta")
+          .select("*", { count: "exact" })
+          .eq("cliente_id", clienteId)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(desde, hasta),
+      (m) => m.id,
+    ),
   ]);
 
   if (errCliente) throw new Error(errCliente.message);
-  if (errMovs) throw new Error(errMovs.message);
   if (!cliente) throw new Error("Cliente no encontrado.");
 
-  const filas = (movimientos ?? []) as MovimientoCuenta[];
+  const filas = movimientos.reverse();
   const saldo = filas.reduce((acc, m) => acc + signoMovimiento(m.tipo) * m.monto, 0);
 
   return { cliente: cliente as Cliente, movimientos: filas, saldo };
@@ -96,14 +95,17 @@ export type CuentasPorCobrar = {
 // dueño-admin (el candado de permiso vive en la página).
 export async function cuentasPorCobrar(): Promise<CuentasPorCobrar> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("saldo_cliente")
-    .select("*")
-    .gt("saldo", 0)
-    .order("saldo", { ascending: false });
-
-  if (error) throw new Error(error.message);
-  const clientes = (data ?? []) as SaldoCliente[];
+  const clientes = await leerTodas<SaldoCliente>(
+    (desde, hasta) =>
+      supabase
+        .from("saldo_cliente")
+        .select("*", { count: "exact" })
+        .gt("saldo", 0)
+        .order("cliente_id", { ascending: true })
+        .range(desde, hasta),
+    (c) => c.cliente_id,
+  );
+  clientes.sort((a, b) => b.saldo - a.saldo);
   const totalSaldo = clientes.reduce((acc, c) => acc + c.saldo, 0);
   return { totalSaldo, clientes };
 }

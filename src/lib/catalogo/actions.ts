@@ -6,6 +6,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireSesion } from "@/lib/auth/dal";
+import { leerTodas } from "@/lib/supabase/leer-todas";
 import type { PrecioNivel, Producto } from "@/lib/types";
 
 // Select con los niveles de precio embebidos (Sprint 9A). El precio "normal"
@@ -28,25 +29,30 @@ function normalizarProducto(row: Record<string, unknown>): Producto {
 // Lectura
 // ---------------------------------------------------------------------------
 
-export async function listarProductos(opts: {
-  query?: string;
-  soloActivos?: boolean;
-}): Promise<Producto[]> {
+// Catálogo COMPLETO, por páginas (auditoría 9-dic-2026, A5): /cobro busca y
+// escanea sobre esta lista (también sin internet), así que un producto que no
+// llegara aquí "no existe" en el mostrador. Se pagina por created_at + id (no
+// cambian) y se ordena por nombre ya en memoria. Ya no acepta texto de
+// búsqueda: nadie lo usaba y armaba el filtro de PostgREST con el texto del
+// usuario (hallazgo B4).
+export async function listarProductos(opts: { soloActivos?: boolean } = {}): Promise<Producto[]> {
   const supabase = await createClient();
-  let q = supabase
-    .from("producto")
-    .select(PRODUCTO_SELECT)
-    .order("nombre", { ascending: true });
-
-  if (opts.soloActivos) q = q.eq("activo", true);
-  if (opts.query) {
-    const like = `%${opts.query}%`;
-    q = q.or(`nombre.ilike.${like},codigo_barras.eq.${opts.query}`);
-  }
-
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((row) => normalizarProducto(row as Record<string, unknown>));
+  const filas = await leerTodas(
+    (desde, hasta) => {
+      let q = supabase
+        .from("producto")
+        .select(PRODUCTO_SELECT, { count: "exact" })
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta);
+      if (opts.soloActivos) q = q.eq("activo", true);
+      return q;
+    },
+    (row) => (row as { id: string }).id,
+  );
+  return filas
+    .map((row) => normalizarProducto(row as Record<string, unknown>))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }
 
 export async function buscarPorBarcode(

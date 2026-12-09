@@ -10,6 +10,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { leerTodas } from "@/lib/supabase/leer-todas";
 import { requireSesion, requireRol } from "@/lib/auth/dal";
 import type { Compra, Proveedor, SaldoProveedor } from "@/lib/types";
 
@@ -17,35 +18,26 @@ import type { Compra, Proveedor, SaldoProveedor } from "@/lib/types";
 // Lectura
 // ---------------------------------------------------------------------------
 
-export async function listarProveedores(opts: {
-  query?: string;
-  soloActivos?: boolean;
-} = {}): Promise<Proveedor[]> {
-  const supabase = await createClient();
-  let q = supabase.from("proveedor").select("*").order("nombre", { ascending: true });
-
-  if (opts.soloActivos) q = q.eq("activo", true);
-  if (opts.query) {
-    const like = `%${opts.query}%`;
-    q = q.or(`nombre.ilike.${like},telefono.ilike.${like}`);
-  }
-
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data ?? []) as Proveedor[];
-}
-
 // Proveedor + su saldo pendiente (de la vista) en una sola pasada. Para la
 // lista de /proveedores y el picker de "Recibir mercancía".
 export async function listarProveedoresConSaldo(opts: {
   soloActivos?: boolean;
 } = {}): Promise<SaldoProveedor[]> {
   const supabase = await createClient();
-  let q = supabase.from("saldo_proveedor").select("*").order("nombre", { ascending: true });
-  if (opts.soloActivos) q = q.eq("activo", true);
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data ?? []) as SaldoProveedor[];
+  // Todos, por páginas (A5).
+  const filas = await leerTodas<SaldoProveedor>(
+    (desde, hasta) => {
+      let q = supabase
+        .from("saldo_proveedor")
+        .select("*", { count: "exact" })
+        .order("proveedor_id", { ascending: true })
+        .range(desde, hasta);
+      if (opts.soloActivos) q = q.eq("activo", true);
+      return q;
+    },
+    (p) => p.proveedor_id,
+  );
+  return filas.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }
 
 export type ProveedorDetalle = {
@@ -59,21 +51,28 @@ export async function obtenerProveedorDetalle(proveedorId: string): Promise<Prov
 
   const [
     { data: proveedor, error: errProveedor },
-    { data: compras, error: errCompras },
+    compras,
   ] = await Promise.all([
     supabase.from("proveedor").select("*").eq("id", proveedorId).maybeSingle(),
-    supabase
-      .from("compra")
-      .select("*")
-      .eq("proveedor_id", proveedorId)
-      .order("created_at", { ascending: false }),
+    // El saldo se suma de TODAS las compras: por páginas (A5), de la más
+    // vieja a la más nueva, y se voltea para mostrar la más reciente primero.
+    leerTodas<Compra>(
+      (desde, hasta) =>
+        supabase
+          .from("compra")
+          .select("*", { count: "exact" })
+          .eq("proveedor_id", proveedorId)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(desde, hasta),
+      (c) => c.id,
+    ),
   ]);
 
   if (errProveedor) throw new Error(errProveedor.message);
-  if (errCompras) throw new Error(errCompras.message);
   if (!proveedor) throw new Error("Proveedor no encontrado.");
 
-  const filas = (compras ?? []) as Compra[];
+  const filas = compras.reverse();
   const saldo = filas.reduce((acc, c) => acc + (c.estado === "pendiente" ? c.total : 0), 0);
 
   return { proveedor: proveedor as Proveedor, compras: filas, saldo };
@@ -87,14 +86,17 @@ export type CuentasPorPagar = {
 // Reporte para el panel del dueño — espejo exacto de cuentasPorCobrar().
 export async function cuentasPorPagar(): Promise<CuentasPorPagar> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("saldo_proveedor")
-    .select("*")
-    .gt("saldo", 0)
-    .order("saldo", { ascending: false });
-
-  if (error) throw new Error(error.message);
-  const proveedores = (data ?? []) as SaldoProveedor[];
+  const proveedores = await leerTodas<SaldoProveedor>(
+    (desde, hasta) =>
+      supabase
+        .from("saldo_proveedor")
+        .select("*", { count: "exact" })
+        .gt("saldo", 0)
+        .order("proveedor_id", { ascending: true })
+        .range(desde, hasta),
+    (p) => p.proveedor_id,
+  );
+  proveedores.sort((a, b) => b.saldo - a.saldo);
   const totalSaldo = proveedores.reduce((acc, p) => acc + p.saldo, 0);
   return { totalSaldo, proveedores };
 }

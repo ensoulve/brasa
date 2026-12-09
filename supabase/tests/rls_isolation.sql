@@ -3254,6 +3254,135 @@ begin
 end $$;
 
 -- ============================================================================
+-- reporte_periodo(): el reporte se calcula en la base (auditoría 9-dic-2026,
+-- A5). Escenario fijo en un día de 2099 que ninguna otra prueba toca, con
+-- cuentas conocidas a mano — incluidos los redondeos de medio centavo.
+-- ============================================================================
+reset role;
+select set_config('request.jwt.claims', '{}', true); -- sin usuario: el trigger de bajas no aplica al armado
+
+-- Producto propio del escenario, con costo actual conocido (1500).
+insert into public.producto (tenant_id, codigo_barras, nombre, precio, costo, existencia) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000A51', 'Arroz reporte', 2500, 1500, 0);
+
+insert into public.venta (id, tenant_id, folio, estado, subtotal, total, created_at) values
+  ('a5a5a5a5-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'RP-1', 'cobrada',   1000, 1000, '2099-01-01 12:00-07'),
+  ('a5a5a5a5-0000-0000-0000-000000000002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'RP-2', 'cancelada', 9999, 9999, '2099-01-01 13:00-07'),
+  ('a5a5a5a5-0000-0000-0000-000000000003', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'RP-3', 'cobrada',   5555, 5555, '2099-01-01 14:00-07');
+
+insert into public.pago (venta_id, tenant_id, forma, monto) values
+  ('a5a5a5a5-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'efectivo', 600),
+  ('a5a5a5a5-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'tarjeta',  100),
+  ('a5a5a5a5-0000-0000-0000-000000000002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'efectivo', 9999),
+  ('a5a5a5a5-0000-0000-0000-000000000003', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'efectivo', 5555);
+
+-- Líneas de RP-1: (101−100)×0.5 = +0.5 → 1 · (100−101)×0.5 = −0.5 → 0 (como
+-- Math.round, NO −1) · Arroz sin costo congelado → costo actual 1500, aprox.
+-- · línea sin producto ni costo → excluida. Ganancia = 1 + 0 + 1000 = 1001.
+insert into public.venta_linea (venta_id, tenant_id, producto_id, nombre, precio_unitario, cantidad, importe, costo_unitario)
+select 'a5a5a5a5-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', x.producto_id, x.nombre, x.precio, x.cantidad, x.importe, x.costo
+from (values
+  ((select id from public.producto where codigo_barras = '7500000000003' and tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 'Aceite 1L',  101, 0.5, 51,   100),
+  ((select id from public.producto where codigo_barras = '7500000000003' and tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 'Aceite 1L',  100, 0.5, 50,   101),
+  ((select id from public.producto where codigo_barras = '7500000000A51' and tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 'Arroz 1kg', 2500, 1,   2500, null),
+  (null::uuid,                                                                                                                       'Genérico',   700, 1,   700,  null)
+) as x(producto_id, nombre, precio, cantidad, importe, costo);
+-- La línea de la venta cancelada no debe contar.
+insert into public.venta_linea (venta_id, tenant_id, producto_id, nombre, precio_unitario, cantidad, importe)
+values ('a5a5a5a5-0000-0000-0000-000000000002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', null, 'Cancelado', 9999, 1, 9999);
+
+-- Abono de 400 y su reverso de 100 en el mismo día: neto 300 en efectivo.
+insert into public.movimiento_cuenta (id, tenant_id, cliente_id, tipo, monto, forma, created_at) values
+  ('a5a5a5a5-0000-0000-0000-0000000000a1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ffffffff-ffff-ffff-ffff-fffffffffff1', 'abono', 400, 'efectivo', '2099-01-01 15:00-07');
+insert into public.movimiento_cuenta (tenant_id, cliente_id, tipo, monto, forma, revierte_a, created_at) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ffffffff-ffff-ffff-ffff-fffffffffff1', 'reverso_abono', 100, 'efectivo', 'a5a5a5a5-0000-0000-0000-0000000000a1', '2099-01-01 16:00-07');
+
+-- Lo que el inventario y las cuentas por cobrar deben dar, calculado aquí
+-- directo de las tablas de la tienda A.
+create temporary table _rp_esperado as
+select
+  (select coalesce(sum(round(existencia * costo)), 0) from public.producto
+    where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and costo is not null)::bigint as valor_total,
+  (select count(*) from public.producto
+    where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and costo is null and existencia > 0) as sin_costo,
+  (select count(*) from public.producto
+    where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and activo and stock_minimo is not null
+      and existencia <= stock_minimo) as stock_bajo,
+  (select coalesce(sum(saldo), 0) from public.saldo_cliente
+    where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and saldo > 0)::bigint as por_cobrar;
+grant select on _rp_esperado to authenticated;
+
+-- Dueño A: cifras exactas del día, sin nada de la tienda B.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  r jsonb := public.reporte_periodo('2099-01-01 00:00-07', '2099-01-02 00:00-07', 10);
+  e record;
+begin
+  select * into e from _rp_esperado;
+  assert (r ->> 'numTickets')::int = 1, format('reporte: numTickets %s, esperaba 1 (sin cancelada ni tienda B)', r ->> 'numTickets');
+  assert (r ->> 'ventasIngreso')::int = 1000, format('reporte: ventasIngreso %s', r ->> 'ventasIngreso');
+  assert (r ->> 'creditoOtorgado')::int = 300, format('reporte: creditoOtorgado %s', r ->> 'creditoOtorgado');
+  assert r -> 'desglosePagos' = '{"efectivo": 600, "tarjeta": 100}'::jsonb, format('reporte: desglosePagos %s', r -> 'desglosePagos');
+  assert r -> 'desgloseAbonos' = '{"efectivo": 300}'::jsonb, format('reporte: abonos netos de reversos %s', r -> 'desgloseAbonos');
+  assert r -> 'ganancia' = '{"monto": 1001, "totalLineas": 4, "lineasAproximadas": 1, "lineasSinCosto": 1}'::jsonb,
+    format('reporte: ganancia %s', r -> 'ganancia');
+  assert jsonb_array_length(r -> 'masVendidos') = 3, format('reporte: masVendidos %s', r -> 'masVendidos');
+  assert r -> 'masVendidos' -> 0 ->> 'nombre' = 'Arroz 1kg' and (r -> 'masVendidos' -> 0 ->> 'importe')::int = 2500,
+    format('reporte: el más vendido debía ser Arroz %s', r -> 'masVendidos' -> 0);
+  assert r -> 'masVendidos' -> 1 ->> 'nombre' = 'Genérico' and r -> 'masVendidos' -> 1 -> 'productoId' = 'null'::jsonb,
+    format('reporte: la línea sin producto va por nombre %s', r -> 'masVendidos' -> 1);
+  assert (r -> 'masVendidos' -> 2 ->> 'cantidad')::numeric = 1 and (r -> 'masVendidos' -> 2 ->> 'importe')::int = 101,
+    format('reporte: Aceite debía sumar sus dos líneas %s', r -> 'masVendidos' -> 2);
+  assert (r -> 'inventario' ->> 'valorTotal')::bigint = e.valor_total,
+    format('reporte: valorTotal %s, esperaba %s', r -> 'inventario' ->> 'valorTotal', e.valor_total);
+  assert (r -> 'inventario' ->> 'productosSinCosto')::int = e.sin_costo, 'reporte: productosSinCosto no cuadra';
+  assert jsonb_array_length(r -> 'inventario' -> 'stockBajo') = e.stock_bajo, 'reporte: stockBajo no cuadra';
+  assert (r ->> 'cuentasPorCobrarTotal')::bigint = e.por_cobrar,
+    format('reporte: cuentasPorCobrar %s, esperaba %s', r ->> 'cuentasPorCobrarTotal', e.por_cobrar);
+
+  -- _top recorta.
+  r := public.reporte_periodo('2099-01-01 00:00-07', '2099-01-02 00:00-07', 1);
+  assert jsonb_array_length(r -> 'masVendidos') = 1, 'reporte: _top = 1 debía dejar un solo producto';
+
+  -- Un periodo al revés no es "cero ventas": es un error.
+  begin
+    perform public.reporte_periodo('2099-01-02 00:00-07', '2099-01-01 00:00-07');
+    raise exception 'reporte: aceptó un periodo con fin antes del inicio';
+  exception when invalid_parameter_value then null;
+  end;
+end $$;
+
+-- El cajero no ve reportes (traen costos y ganancias).
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.reporte_periodo('2099-01-01 00:00-07', '2099-01-02 00:00-07');
+    raise exception 'FUGA: un cajero pudo leer reporte_periodo()';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- anon ni siquiera puede ejecutarla.
+reset role;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+set local role anon;
+do $$
+begin
+  begin
+    perform public.reporte_periodo('2099-01-01 00:00-07', '2099-01-02 00:00-07');
+    raise exception 'FUGA: anon pudo ejecutar reporte_periodo()';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- ============================================================================
 -- Sesión ligada al JWT y bajas de empleados (auditoría 9-dic-2026, A7 y M3).
 -- ============================================================================
 

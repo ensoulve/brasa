@@ -21,8 +21,14 @@ interface Props {
   esDueno: boolean;
 }
 
+// La lista completa vive en el cliente (la búsqueda filtra sobre todos), pero
+// la tabla solo pinta una tajada — mismo patrón que /catalogo (AGENTS.md:
+// "No renderices listas largas completas").
+const PAGINA = 50;
+
 export function ProveedoresClient({ proveedoresIniciales, esDueno }: Props) {
   const [proveedores, setProveedores] = useState(proveedoresIniciales);
+  const [visibles, setVisibles] = useState(PAGINA);
   const [query, setQuery]             = useState("");
   const [mostrarForm, setMostrarForm] = useState(false);
   const [editando, setEditando]       = useState<ProveedorEditable | null>(null);
@@ -85,7 +91,10 @@ export function ProveedoresClient({ proveedoresIniciales, esDueno }: Props) {
             type="search"
             placeholder="Buscar por nombre o teléfono…"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setVisibles(PAGINA);
+            }}
             autoFocus
             className="h-11 pl-9"
           />
@@ -125,7 +134,7 @@ export function ProveedoresClient({ proveedoresIniciales, esDueno }: Props) {
               </tr>
             </thead>
             <tbody>
-              {filtrados.map((p, i) => (
+              {filtrados.slice(0, visibles).map((p, i) => (
                 <tr
                   key={p.proveedor_id}
                   className={cn(
@@ -176,6 +185,13 @@ export function ProveedoresClient({ proveedoresIniciales, esDueno }: Props) {
               ))}
             </tbody>
           </table>
+        )}
+        {filtrados.length > visibles && (
+          <div className="flex justify-center border-t border-border p-3">
+            <Button variant="outline" onClick={() => setVisibles((v) => v + PAGINA)} className="h-11">
+              Mostrar más ({filtrados.length - visibles} restantes)
+            </Button>
+          </div>
         )}
       </div>
     </>
