@@ -3262,6 +3262,17 @@ begin
   end;
 end $$;
 
+-- Tampoco TRUNCATE (no pasa por RLS) ni, para anon, ninguna escritura
+-- (auditoría 9-dic-2026, hallazgos bajos).
+reset role;
+do $$
+begin
+  assert not has_table_privilege('authenticated', 'public._zz_default_acl_test', 'truncate'),
+    'FUGA: una tabla nueva de public nació con TRUNCATE para authenticated';
+  assert not has_table_privilege('anon', 'public._zz_default_acl_test', 'truncate'),
+    'FUGA: una tabla nueva de public nació con TRUNCATE para anon';
+end $$;
+
 -- Se borra ya: en Supabase el event trigger `ensure_rls` le prende RLS a toda
 -- tabla nueva, y la revisión del final ("toda tabla con RLS lleva el candado
 -- de bajas") la contaría como hueco. En la base de CI no existe ese trigger.
@@ -3733,6 +3744,76 @@ begin
   exception when raise_exception then null;
   end;
 end $$;
+
+-- ============================================================================
+-- Hallazgos bajos (auditoría 9-dic-2026, B1, B2, B5 y TRUNCATE).
+-- ============================================================================
+reset role;
+do $$
+declare
+  v_lista text;
+begin
+  -- B1: ninguna función nuestra de public se puede llamar sin sesión.
+  select string_agg(p.oid::regprocedure::text, ', ') into v_lista
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+     and has_function_privilege('anon', p.oid, 'execute');
+  assert v_lista is null, format('FUGA (B1): anon puede ejecutar %s', v_lista);
+
+  -- Las que la app llama siguen abiertas para authenticated.
+  assert has_function_privilege('authenticated', 'public.crear_venta(uuid, jsonb, jsonb, uuid, timestamptz, uuid, boolean)', 'execute'),
+    'B1: authenticated perdió crear_venta()';
+  assert has_function_privilege('authenticated', 'public.mi_sesion()', 'execute'),
+    'B1: authenticated perdió mi_sesion()';
+  assert has_function_privilege('authenticated', 'public.current_tenant_id()', 'execute'),
+    'B1: authenticated perdió current_tenant_id() (la usan las políticas)';
+  -- Y las internas siguen cerradas.
+  assert not has_function_privilege('authenticated', 'public.valor_en(text, uuid, uuid, integer, timestamptz)', 'execute'),
+    'FUGA (B1): authenticated puede llamar valor_en()';
+
+  -- TRUNCATE no pasa por RLS: nadie con sesión (ni sin ella) lo tiene.
+  select string_agg(format('%s:%s', g, c.relname), ', ') into v_lista
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    cross join unnest(array['anon', 'authenticated']) as g
+   where n.nspname = 'public' and c.relkind in ('r', 'p')
+     and has_table_privilege(g, c.oid, 'truncate');
+  assert v_lista is null, format('FUGA: TRUNCATE en %s', v_lista);
+
+  -- anon no escribe en ninguna tabla.
+  select string_agg(c.relname, ', ') into v_lista
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relkind in ('r', 'p')
+     and (has_table_privilege('anon', c.oid, 'insert') or has_table_privilege('anon', c.oid, 'update')
+          or has_table_privilege('anon', c.oid, 'delete'));
+  assert v_lista is null, format('FUGA: anon puede escribir en %s', v_lista);
+
+  -- B5: las tablas de dinero no tienen escritura directa para authenticated,
+  -- ni por GRANT de tabla ni de columna.
+  select string_agg(t, ', ') into v_lista
+    from unnest(array['venta', 'venta_linea', 'pago', 'folio_contador', 'turno', 'movimiento_inventario',
+                      'movimiento_cuenta', 'movimiento_caja', 'devolucion', 'devolucion_linea', 'compra',
+                      'compra_linea', 'cambio_precio', 'resolucion_offline']) as t
+   where has_table_privilege('authenticated', 'public.' || t, 'insert')
+      or has_table_privilege('authenticated', 'public.' || t, 'update')
+      or has_table_privilege('authenticated', 'public.' || t, 'delete')
+      or has_any_column_privilege('authenticated', 'public.' || t, 'insert')
+      or has_any_column_privilege('authenticated', 'public.' || t, 'update');
+  assert v_lista is null, format('FUGA (B5): authenticated puede escribir directo en %s', v_lista);
+end $$;
+
+-- B2: un tenant_id en la raíz del JWT (no en app_metadata) no cuenta.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}', true);
+set local role authenticated;
+do $$
+declare v_n int;
+begin
+  assert public.current_tenant_id() is null, 'FUGA (B2): current_tenant_id() aceptó un tenant_id fuera de app_metadata';
+  select count(*) into v_n from public.venta;
+  assert v_n = 0, format('FUGA (B2): con el tenant en la raíz del JWT se leyeron %s venta(s)', v_n);
+end $$;
+reset role;
 
 -- ============================================================================
 -- Sesión ligada al JWT y bajas de empleados (auditoría 9-dic-2026, A7 y M3).
