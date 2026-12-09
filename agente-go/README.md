@@ -223,6 +223,8 @@ corre en primer plano con el banner (modo portable/dev de siempre).
 
 ## Compilar (los dos targets)
 
+> **Publicar una versión** (firmar, instalador, GitHub Release, manifiesto): ver [`../docs/03-tecnico/Release_del_Agente.md`](../docs/03-tecnico/Release_del_Agente.md). Los `.exe` ya no se commitean: viven en el Release `agente-vN`.
+
 Requiere **Go 1.20** en el `PATH` (la última versión con soporte Windows 7).
 Descarga: <https://go.dev/dl/> → `go1.20.14`.
 

@@ -63,3 +63,7 @@ next-env.d.ts
 
 # graphify (grafo de conocimiento local, se regenera con graphify update)
 graphify-out/
+
+# binarios del agente de impresión — viven en GitHub Releases (`agente-vN`),
+# deploy.yml los baja antes del build. Ver docs/03-tecnico/Release_del_Agente.md.
+/public/descargas/*.exe

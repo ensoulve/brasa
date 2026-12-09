@@ -32,6 +32,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Los .exe del agente no viven en git (B8): se bajan del GitHub Release
+      # de la versión que dice el manifiesto y se comprueba su sha256 antes de
+      # que el build los copie a los assets del Worker.
+      - name: Bajar los binarios del agente (GitHub Release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./public/descargas/agente-manifest.json').version")
+          gh release download "agente-v${version}" --repo "$GITHUB_REPOSITORY" --dir public/descargas --pattern '*.exe'
+          node scripts/agente/verificar-descargas.mjs
       - name: Build (OpenNext) + Deploy (Cloudflare Workers)
         run: npm run deploy
         env:
