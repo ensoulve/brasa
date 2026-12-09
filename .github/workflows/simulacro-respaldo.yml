@@ -1,0 +1,75 @@
+name: Simulacro de restauración
+
+# Un respaldo que nunca se ha restaurado es una esperanza, no un respaldo
+# (plan de lanzamiento, Fase 1). Este workflow corre scripts/restore-drill.sh:
+# baja de R2 el respaldo MÁS RECIENTE y lo restaura en una base de Supabase
+# desechable dentro del propio runner (`supabase db start`, la misma imagen de
+# Postgres que usa Supabase, con sus roles y extensiones), NUNCA en el piloto.
+# Después compara la huella del candado (permisos, RLS, políticas, SECURITY
+# DEFINER) con la que se guardó junto al respaldo y truena si difiere en una
+# sola línea, y cuenta ventas, productos y turnos.
+#
+# Cuándo corre: el día 1 de cada mes (correo de GitHub si falla), a mano desde
+# la pestaña Actions, y en los PR que cambian el drill o este workflow.
+# Lee los mismos secrets que respaldo.yml (R2_*). No usa SUPABASE_DB_URL: no
+# se conecta a la base real.
+on:
+  schedule:
+    - cron: "0 15 1 * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/simulacro-respaldo.yml
+      - scripts/restore-drill.sh
+      - scripts/respaldo/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulacro-respaldo
+  cancel-in-progress: false
+
+jobs:
+  simulacro:
+    name: Restaurar el último respaldo en una base desechable
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # psql 17, igual que el pg_dump 17 que genera el respaldo (un psql más
+      # viejo no entiende todo lo que escribe pg_dump 17).
+      - name: Instalar postgresql-client 17
+        run: |
+          sudo mkdir -p /etc/apt/keyrings
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/keyrings/postgresql.gpg
+          echo "deb [signed-by=/etc/apt/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      # Proyecto vacío en una carpeta aparte (sin las migraciones del repo: la
+      # base debe quedar como un proyecto de Supabase recién creado, y el
+      # respaldo trae todo lo demás). Postgres 17, como el piloto.
+      - name: Levantar una base de Supabase desechable
+        run: |
+          mkdir -p "$RUNNER_TEMP/simulacro"
+          cd "$RUNNER_TEMP/simulacro"
+          supabase init --force
+          sed -i 's/^major_version = .*/major_version = 17/' supabase/config.toml
+          grep '^major_version' supabase/config.toml
+          supabase db start
+
+      - name: Restaurar y comprobar
+        env:
+          R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          TARGET_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: bash scripts/restore-drill.sh
