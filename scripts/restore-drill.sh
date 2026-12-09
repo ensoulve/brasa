@@ -79,10 +79,26 @@ echo "== 4/6 Restaurando en la base de PRUEBA =="
 # Sin ON_ERROR_STOP: en un proyecto Supabase los schemas de la plataforma
 # (auth, storage, extensiones…) ya existen y esas líneas dan error esperado.
 # Lo que importa se comprueba abajo (huella de permisos + conteos).
-gunzip -c "$TMP/${LATEST}" | psql "$TARGET_DB_URL" -X -q >/dev/null 2>"$TMP/restaurar.log" || true
-ERRORES=$(grep -c 'ERROR' "$TMP/restaurar.log" || true)
-echo "   Errores durante la carga: ${ERRORES} (revisa abajo; los de auth/storage/extensiones son esperados)"
-grep 'ERROR' "$TMP/restaurar.log" | head -n 30 || true
+# -b (--echo-errors) agrega la sentencia que falló después de cada ERROR.
+gunzip -c "$TMP/${LATEST}" | psql "$TARGET_DB_URL" -X -q -b >/dev/null 2>"$TMP/restaurar.log" || true
+ERRORES=$(grep -c '^ERROR' "$TMP/restaurar.log" || true)
+echo "   Errores durante la carga: ${ERRORES} (los de auth/storage/extensiones son esperados)."
+echo "   Agrupados (veces · error · inicio de la sentencia):"
+# Solo la línea ERROR y la primera línea de su STATEMENT. A propósito NO se
+# imprimen CONTEXT ni DETAIL: en un COPY fallido traen filas de datos reales
+# (correos, montos) y el log de Actions no es lugar para eso.
+awk '
+  /^ERROR:/     { if (err != "") { print err " · (sin sentencia)" }; err = substr($0, 9); next }
+  END           { if (err != "") { print err " · (sin sentencia)" } }
+  /^STATEMENT:/ {
+    st = substr($0, 13, 110)
+    # En un COPY el mensaje puede citar el valor de la fila ("invalid input
+    # syntax ...: \"<valor>\""): se tapa.
+    if (substr(st, 1, 5) == "COPY ") gsub(/"[^"]*"/, "\"…\"", err)
+    if (err != "") { print err " · " st }
+    err = ""; next
+  }
+' "$TMP/restaurar.log" | sort | uniq -c | sort -rn || true
 
 echo "== 5/6 Comprobando el candado (permisos, RLS, políticas, SECURITY DEFINER) =="
 psql "$TARGET_DB_URL" -X -q -t -A -v ON_ERROR_STOP=1 -f "$PERMISOS_SQL" > "$TMP/permisos_restaurada.txt"
@@ -96,12 +112,71 @@ if ! diff -u "$TMP/${PERMISOS}" "$TMP/permisos_restaurada.txt" > "$TMP/permisos.
 fi
 echo "   ✓ Idéntico a producción ($(wc -l < "$TMP/${PERMISOS}") líneas comparadas)."
 
-echo "== 6/6 Verificación rápida (conteos) =="
-psql "$TARGET_DB_URL" -X -c "select 'venta' as tabla, count(*) as filas from public.venta \
- union all select 'producto', count(*) from public.producto \
- union all select 'turno', count(*) from public.turno;"
+echo "== 6/6 Comprobando que llegaron TODAS las filas =="
+# Los errores del paso 4 no se pueden revisar a ojo uno por uno (cientos, casi
+# todos de schemas de la plataforma). Lo que sí se puede exigir: cada tabla
+# trae en el dump un bloque COPY con N filas (una por línea, hasta "\."), y la
+# base restaurada debe tener exactamente N. Obligatorio para todo `public`
+# (el negocio), brasa_migraciones (sin el registro, db:push se niega a correr)
+# y auth.users / auth.identities (sin ellos nadie puede entrar y perfil queda
+# huérfano). El resto de auth/storage/realtime es de la plataforma: el
+# proyecto nuevo trae lo suyo, solo se informa.
+bash "$DIR/respaldo/filas-del-dump.sh" "$TMP/${LATEST}" > "$TMP/filas_dump.tsv"
+if [ ! -s "$TMP/filas_dump.tsv" ]; then
+  echo "✗ El dump no trae ningún bloque COPY: no hay datos que comprobar."
+  exit 1
+fi
+{
+  sep=""
+  while IFS=$'\t' read -r tabla _; do
+    lit=${tabla//\'/\'\'}
+    # Si la tabla no existe en la base nueva (p. ej. una tabla de la
+    # plataforma de otra versión) sale vacío en vez de tronar la consulta.
+    printf "%sselect '%s', case when to_regclass('%s') is not null then (xpath('/row/c/text()', query_to_xml('select count(*) as c from %s', false, true, '')))[1]::text end\n" \
+      "$sep" "$lit" "$lit" "${lit}"
+    sep="union all "
+  done < "$TMP/filas_dump.tsv"
+  echo ";"
+} > "$TMP/contar.sql"
+psql "$TARGET_DB_URL" -X -q -t -A -F $'\t' -v ON_ERROR_STOP=1 -f "$TMP/contar.sql" \
+  > "$TMP/filas_restaurada.tsv"
+
+FALTAN=0
+INFORMATIVAS=0
+TABLAS=0
+FILAS=0
+while IFS=$'\t' read -r tabla esperado; do
+  real=$(awk -F'\t' -v t="$tabla" '$1 == t { print $2 }' "$TMP/filas_restaurada.tsv")
+  case "$tabla" in
+    public.*|brasa_migraciones.*|auth.users|auth.identities) obligatoria=1 ;;
+    *) obligatoria=0 ;;
+  esac
+  if [ "$obligatoria" = 1 ]; then
+    TABLAS=$((TABLAS + 1))
+    FILAS=$((FILAS + esperado))
+  fi
+  if [ "${real:-x}" != "$esperado" ]; then
+    if [ "$obligatoria" = 1 ]; then
+      echo "   ✗ $tabla: el respaldo trae $esperado filas y se restauraron ${real:-?}"
+      FALTAN=$((FALTAN + 1))
+    else
+      echo "   · $tabla (plataforma): respaldo $esperado, base nueva ${real:-?} — informativo"
+      INFORMATIVAS=$((INFORMATIVAS + 1))
+    fi
+  fi
+done < "$TMP/filas_dump.tsv"
+
+if [ "$FALTAN" -gt 0 ]; then
+  echo ""
+  echo "✗ $FALTAN tabla(s) del negocio o de usuarios no quedaron completas."
+  echo "  Esta restauración NO sirve como base real. Revisa los errores del paso 4."
+  exit 1
+fi
+echo "   ✓ $TABLAS tablas (public, migraciones y usuarios) con sus $FILAS filas, igual que el respaldo."
+for t in public.venta public.producto public.turno public.perfil auth.users; do
+  awk -F'\t' -v t="$t" '$1 == t { printf "     %-16s %s\n", $1, $2 }' "$TMP/filas_dump.tsv"
+done
 
 echo ""
-echo "✓ Restauración de prueba COMPLETADA: datos cargados y candado idéntico al de producción."
-echo "  Si los conteos son coherentes, el respaldo es válido y restaurable."
+echo "✓ Restauración de prueba COMPLETADA: todas las filas cargadas y candado idéntico al de producción."
 echo "  Borra la base de prueba cuando termines."
