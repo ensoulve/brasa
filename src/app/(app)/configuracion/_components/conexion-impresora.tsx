@@ -116,7 +116,7 @@ export function ConexionImpresora() {
     try {
       const token = crypto.randomUUID();
       const nueva: ConfigAgenteLocal = { ...config, token };
-      await emparejarAgente(nueva, token);
+      await emparejarAgente(nueva, token, config.token || undefined);
       guardarConfigAgente(nueva);
       setConfig(nueva);
       const v = await calcularEstado(nueva, true); // ya emparejado -> a elegir

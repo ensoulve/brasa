@@ -5,6 +5,7 @@ package agente
 import (
 	"bytes"
 	"net/http"
+	"path/filepath"
 	"testing"
 )
 
@@ -239,5 +240,90 @@ func TestConfigurarSinAnchoPapelConservaElYaElegido(t *testing.T) {
 	}
 	if cfgDisco.AnchoPapel != 58 {
 		t.Fatalf("anchoPapel debía conservarse en 58, quedó en %d", cfgDisco.AnchoPapel)
+	}
+}
+
+// M8 (auditoría 9-dic-2026): un agente ya emparejado no deja que cualquier
+// página permitida le cambie el token sin presentar el vigente.
+func TestEmparejarYaEmparejadoSinTokenEs409(t *testing.T) {
+	_, imp := armarEspia([]string{"EPSON TM-T20III"})
+	cfg := configSinEmparejar(TransporteRed)
+	cfg.Token = "token-vigente"
+	base, ruta, cerrar := levantarConRuta(t, cfg, imp)
+	defer cerrar()
+
+	h := map[string]string{"content-type": "application/json", "origin": origenOK}
+	codigo, _ := pedir(t, http.MethodPost, base+"/emparejar", h, `{"token":"token-del-atacante"}`)
+	if codigo != 409 {
+		t.Fatalf("/emparejar sin el token vigente debe dar 409, dio %d", codigo)
+	}
+	h["x-agente-token"] = "otro-token"
+	if codigo, _ := pedir(t, http.MethodPost, base+"/emparejar", h, `{"token":"token-del-atacante"}`); codigo != 409 {
+		t.Fatalf("/emparejar con un token equivocado debe dar 409, dio %d", codigo)
+	}
+	if cfgDisco, _ := CargarConfig(ruta); cfgDisco.Token == "token-del-atacante" {
+		t.Fatal("el token vigente no debió cambiar")
+	}
+	ok := map[string]string{"x-agente-token": "token-vigente", "origin": origenOK}
+	if codigo, _ := pedir(t, http.MethodGet, base+"/impresoras", ok, ""); codigo != 200 {
+		t.Fatalf("el token vigente debía seguir autorizando, dio %d", codigo)
+	}
+}
+
+func TestEmparejarRotaConElTokenVigente(t *testing.T) {
+	_, imp := armarEspia([]string{"EPSON TM-T20III"})
+	cfg := configSinEmparejar(TransporteRed)
+	cfg.Token = "token-vigente"
+	base, _, cerrar := levantarConRuta(t, cfg, imp)
+	defer cerrar()
+
+	h := map[string]string{"content-type": "application/json", "origin": origenOK, "x-agente-token": "token-vigente"}
+	if codigo, cuerpo := pedir(t, http.MethodPost, base+"/emparejar", h, `{"token":"token-nuevo"}`); codigo != 200 {
+		t.Fatalf("rotar con el token vigente debe dar 200, dio %d (%s)", codigo, cuerpo)
+	}
+	viejo := map[string]string{"x-agente-token": "token-vigente", "origin": origenOK}
+	if codigo, _ := pedir(t, http.MethodGet, base+"/impresoras", viejo, ""); codigo != 401 {
+		t.Fatalf("el token viejo ya no debe autorizar, dio %d", codigo)
+	}
+}
+
+// El token de ejemplo está publicado en el repositorio: no autoriza y cuenta
+// como "sin emparejar".
+func TestTokenDeEjemploNoAutorizaYDejaEmparejar(t *testing.T) {
+	_, imp := armarEspia([]string{"EPSON TM-T20III"})
+	cfg := configSinEmparejar(TransporteRed)
+	cfg.Token = TokenDeEjemplo
+	base, _, cerrar := levantarConRuta(t, cfg, imp)
+	defer cerrar()
+
+	conEjemplo := map[string]string{"x-agente-token": TokenDeEjemplo, "origin": origenOK}
+	if codigo, _ := pedir(t, http.MethodGet, base+"/impresoras", conEjemplo, ""); codigo != 401 {
+		t.Fatalf("el token de ejemplo no debe autorizar, dio %d", codigo)
+	}
+	h := map[string]string{"content-type": "application/json", "origin": origenOK}
+	if codigo, _ := pedir(t, http.MethodPost, base+"/emparejar", h, `{"token":"token-propio"}`); codigo != 200 {
+		t.Fatalf("con el token de ejemplo debe dejar emparejar, dio %d", codigo)
+	}
+}
+
+func TestDesemparejarBorraElTokenYConservaLoDemas(t *testing.T) {
+	ruta := filepath.Join(t.TempDir(), "config.json")
+	cfg := configSinEmparejar(TransporteRed)
+	cfg.Token = "token-vigente"
+	if err := GuardarConfig(ruta, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Desemparejar(ruta); err != nil {
+		t.Fatal(err)
+	}
+	cfgDisco, err := CargarConfig(ruta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !SinEmparejar(cfgDisco.Token) {
+		t.Fatalf("Desemparejar debía borrar el token, quedó %q", cfgDisco.Token)
+	}
+	if cfgDisco.Transporte != TransporteRed || len(cfgDisco.OrigenesPermitidos) == 0 {
+		t.Fatalf("Desemparejar no conservó el resto del config: %+v", cfgDisco)
 	}
 }

@@ -41,6 +41,8 @@ func main() {
 			terminarSi("iniciar servicio", iniciarServicio())
 		case "stop", "detener":
 			terminarSi("detener servicio", detenerServicio())
+		case "desemparejar", "unpair":
+			desemparejar()
 		case "run", "correr":
 			arrancar()
 		case "help", "-h", "--help", "/?":
@@ -113,6 +115,30 @@ func correrEnConsola() {
 	}
 }
 
+// desemparejar borra el token para volver a conectar desde la app (cuando el
+// navegador perdió el suyo). Solo se puede hacer frente a esta computadora: es
+// lo que impide que una página cualquiera le cambie el token al agente
+// (auditoría 9-dic-2026, M8). Si corre como servicio, lo reinicia para que
+// tome el cambio.
+func desemparejar() {
+	ruta, err := agente.Desemparejar("")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "agente: no se pudo desemparejar (%s): %v\n", ruta, err)
+		os.Exit(1)
+	}
+	fmt.Printf("agente: token borrado en %s\n", ruta)
+	if errDet := detenerServicio(); errDet == nil {
+		if errIni := iniciarServicio(); errIni != nil {
+			fmt.Fprintf(os.Stderr, "agente: el servicio se detuvo pero no volvió a arrancar: %v\n  Corre: agente.exe start\n", errIni)
+			os.Exit(1)
+		}
+		fmt.Println("agente: servicio reiniciado.")
+	} else {
+		fmt.Println("agente: si el agente está corriendo, reinícialo para que tome el cambio.")
+	}
+	fmt.Println("Ahora conéctalo desde la app: Configuración → Conectar impresora.")
+}
+
 func terminarSi(accion string, err error) {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "agente: %s: %v\n", accion, err)
@@ -131,6 +157,7 @@ Uso:
   agente.exe uninstall       detiene y elimina el servicio                    [requiere Administrador]
   agente.exe start           inicia el servicio                               [requiere Administrador]
   agente.exe stop            detiene el servicio                              [requiere Administrador]
+  agente.exe desemparejar    borra el token para volver a conectar desde la app [requiere Administrador]
   agente.exe help            muestra esta ayuda
 
 Config: %ProgramData%\ENSOULVE\agente\config.json (servicio) o config.json junto al .exe (portable).

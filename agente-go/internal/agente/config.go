@@ -39,7 +39,39 @@ const (
 )
 
 // Token de ejemplo — si el agente arranca con este, avisa que hay que cambiarlo.
+// OrigenProduccion: la app en producción. Siempre permitido aunque config.json
+// no lo liste (un .exe recién descargado debe poder emparejar).
+const OrigenProduccion = "https://brasa.ensoulve.com"
+
 const TokenDeEjemplo = "CAMBIA-ESTE-TOKEN-POR-UNO-UNICO-POR-INSTALACION"
+
+// SinEmparejar: el agente no tiene un token propio. El token de ejemplo es
+// público (está en este repositorio), así que cuenta igual que no tener
+// ninguno: no autoriza nada y deja emparejar (auditoría 9-dic-2026, M8).
+func SinEmparejar(token string) bool {
+	return token == "" || token == TokenDeEjemplo
+}
+
+// Desemparejar borra el token guardado en config.json (conserva el resto).
+// Es la salida cuando el navegador perdió su token: como /emparejar ya no
+// deja reemplazar un token vigente sin presentarlo, volver a emparejar exige
+// estar frente a la computadora del agente (agente.exe desemparejar).
+func Desemparejar(rutaConfig string) (string, error) {
+	ruta := rutaConfig
+	if ruta == "" {
+		r, err := RutaConfig()
+		if err != nil {
+			return "", err
+		}
+		ruta = r
+	}
+	cfg, err := CargarConfig(ruta)
+	if err != nil {
+		return ruta, err
+	}
+	cfg.Token = ""
+	return ruta, GuardarConfig(ruta, cfg)
+}
 
 // AnchoPapelDefecto es el ancho de rollo (mm) cuando la instalación no elige
 // otro — 80mm, el comportamiento fijo que tenía el agente antes de este ajuste
