@@ -29,9 +29,11 @@ interface Props {
   clientesIniciales: SaldoCliente[];
   negocio: string;
   cajero: string | null;
+  usuarioId: string;
+  esDueno: boolean;
 }
 
-export function CobroGate({ hayTurnoInicial, productosIniciales, clientesIniciales, negocio, cajero }: Props) {
+export function CobroGate({ hayTurnoInicial, productosIniciales, clientesIniciales, negocio, cajero, usuarioId, esDueno }: Props) {
   const [hayTurno, setHayTurno] = useState(hayTurnoInicial);
 
   useEffect(() => {
@@ -66,6 +68,8 @@ export function CobroGate({ hayTurnoInicial, productosIniciales, clientesInicial
       clientesIniciales={clientesIniciales}
       negocio={negocio}
       cajero={cajero}
+      usuarioId={usuarioId}
+      esDueno={esDueno}
     />
   );
 }

@@ -5,8 +5,9 @@
 // inmediato, igual que en /turno.
 //
 // No escribe nada nuevo: usa la acción y la cola que ya existían. /turno
-// conserva su propio código a propósito (Abraham tiene cambios locales sin
-// subir en esa pantalla; no se tocan desde aquí).
+// conserva su propio código. Las dos pantallas aplican la misma regla de
+// quién puede mover efectivo (src/lib/turno/permiso.ts), por eso el turno
+// resuelto lleva su cajero.
 import { desenvolver } from "@/lib/acciones/resultado";
 import { registrarMovimientoCaja, turnoAbierto } from "@/lib/turno/actions";
 import { esErrorDeRed } from "./cola";
@@ -15,6 +16,8 @@ import { ajustarMovimientoCajaLocal, esIdTurnoLocal, leerEstadoTurnoLocalCrudo }
 
 export interface TurnoParaMovimiento {
   id: string;
+  // Quien abrió el turno (null en uno abierto sin red en este dispositivo).
+  cajero_id: string | null;
   // Clave de la apertura, si este dispositivo la conoce: con ella la cola
   // resuelve el id real de un turno que se abrió offline.
   aperturaIdempotencia: string | null;
@@ -27,13 +30,16 @@ export async function resolverTurnoParaMovimiento(): Promise<TurnoParaMovimiento
   const local = await leerEstadoTurnoLocalCrudo();
   const turnoLocal = local?.turno ?? null;
   const delLocal = (): TurnoParaMovimiento | null =>
-    turnoLocal ? { id: turnoLocal.id, aperturaIdempotencia: local?.idempotenciaApertura ?? null } : null;
+    turnoLocal
+      ? { id: turnoLocal.id, cajero_id: turnoLocal.cajero_id, aperturaIdempotencia: local?.idempotenciaApertura ?? null }
+      : null;
 
   try {
     const enServidor = await turnoAbierto();
     if (enServidor) {
       return {
         id: enServidor.id,
+        cajero_id: enServidor.cajero_id,
         aperturaIdempotencia: turnoLocal?.id === enServidor.id ? (local?.idempotenciaApertura ?? null) : null,
       };
     }

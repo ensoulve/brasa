@@ -11,6 +11,9 @@ export default async function TurnoPage() {
     ? await Promise.all([resumenTurno(turno), listarMovimientosCaja(turno.id)])
     : [null, []];
 
+  const cajeroId = sesion.id;
+  const esDuenoAdmin = sesion.roles.includes("dueno_admin");
+
   return (
     <div className="flex flex-col gap-5">
       <div>
@@ -22,7 +25,13 @@ export default async function TurnoPage() {
         </h1>
       </div>
 
-      <TurnoClient turnoInicial={turno} resumenInicial={resumen} movimientosInicial={movimientos} />
+      <TurnoClient
+        turnoInicial={turno}
+        resumenInicial={resumen}
+        movimientosInicial={movimientos}
+        cajeroId={cajeroId}
+        esDuenoAdmin={esDuenoAdmin}
+      />
     </div>
   );
 }

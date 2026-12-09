@@ -51,6 +51,8 @@ export default async function CobroPage() {
         clientesIniciales={clientes}
         negocio={sesion.tenant.nombre}
         cajero={sesion.nombre}
+        usuarioId={sesion.id}
+        esDueno={sesion.roles.includes("dueno_admin")}
       />
     </div>
   );

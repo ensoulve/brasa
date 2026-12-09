@@ -196,9 +196,11 @@ interface Props {
   clientesIniciales: SaldoCliente[]; // con saldo (Sprint 7)
   negocio: string;       // sesion.tenant.nombre — header del ticket
   cajero: string | null; // sesion.nombre
+  usuarioId: string;     // sesion.id — entradas/salidas solo de quien abrió el turno o del dueño
+  esDueno: boolean;
 }
 
-export function CobroClient({ productosIniciales, clientesIniciales, negocio, cajero }: Props) {
+export function CobroClient({ productosIniciales, clientesIniciales, negocio, cajero, usuarioId, esDueno }: Props) {
   const [productos, setProductos]   = useState(productosIniciales);
   const [clientes, setClientes]     = useState(clientesIniciales);
   const [carrito, setCarrito]       = useState<CarritoLinea[]>([]);
@@ -1209,6 +1211,8 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       <MovimientoCajaDialogo
         abierto={movCajaAbierto}
         onCerrar={() => setMovCajaAbierto(false)}
+        usuarioId={usuarioId}
+        esDueno={esDueno}
       />
       <VerificadorPrecios
         abierto={verificadorAbierto}
