@@ -17,8 +17,26 @@ export function sonidoErrorHabilitado(): boolean {
   return window.localStorage.getItem(CLAVE_SONIDO) !== "false";
 }
 
+// Suscripción para useSyncExternalStore (Configuración): avisa cuando cambia
+// la preferencia en esta pestaña (fijarSonidoError) o en otra (evento
+// "storage", que el navegador solo manda a las DEMÁS pestañas).
+const oyentesSonido = new Set<() => void>();
+
+export function suscribirSonidoError(aviso: () => void): () => void {
+  const alCambiarEnOtraPestana = (e: StorageEvent) => {
+    if (e.key === CLAVE_SONIDO) aviso();
+  };
+  window.addEventListener("storage", alCambiarEnOtraPestana);
+  oyentesSonido.add(aviso);
+  return () => {
+    window.removeEventListener("storage", alCambiarEnOtraPestana);
+    oyentesSonido.delete(aviso);
+  };
+}
+
 export function fijarSonidoError(habilitado: boolean) {
   window.localStorage.setItem(CLAVE_SONIDO, habilitado ? "true" : "false");
+  oyentesSonido.forEach((aviso) => aviso());
 }
 
 let ctx: AudioContext | null = null;

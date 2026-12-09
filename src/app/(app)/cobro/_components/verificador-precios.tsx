@@ -40,12 +40,22 @@ export function VerificadorPrecios({ abierto, productos, onCerrar, onAgregar }: 
   const volverBtnRef = useRef<HTMLButtonElement>(null);
   const disparadorRef = useRef<HTMLElement | null>(null);
 
+  // Cada apertura empieza con la búsqueda vacía. Se ajusta durante el render
+  // (patrón de React para "reiniciar estado cuando cambia una prop"), no en el
+  // efecto: un setState síncrono dentro del efecto pinta dos veces.
+  const [abiertoPrevio, setAbiertoPrevio] = useState(abierto);
+  if (abierto !== abiertoPrevio) {
+    setAbiertoPrevio(abierto);
+    if (abierto) {
+      setQuery("");
+      setResaltado(0);
+      setSeleccionado(null);
+    }
+  }
+
   useEffect(() => {
     if (!abierto) return;
     disparadorRef.current = document.activeElement as HTMLElement | null;
-    setQuery("");
-    setResaltado(0);
-    setSeleccionado(null);
     buscadorRef.current?.focus();
     return () => {
       disparadorRef.current?.focus?.();

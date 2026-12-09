@@ -51,6 +51,7 @@ export function PinEntradaClient() {
       const resultado = await intentarPin(pin);
       if (resultado.ok) {
         activarModoPin(resultado.identidad);
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- navegación real a propósito: sin internet solo una navegación completa la atiende el service worker
         window.location.href = "/cobro";
         return;
       }

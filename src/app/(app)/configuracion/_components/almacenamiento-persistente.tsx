@@ -32,11 +32,21 @@ export function AlmacenamientoPersistente() {
   const [estado, setEstado] = useState<Estado>("cargando");
 
   useEffect(() => {
-    if (typeof navigator === "undefined" || !navigator.storage?.persisted) {
-      setEstado("no-soportado");
-      return;
-    }
-    navigator.storage.persisted().then((persistido) => setEstado(persistido ? "concedido" : "negado"));
+    // Todo se resuelve en la promesa (también "no soportado"): el estado se
+    // fija en el callback, nunca de forma síncrona dentro del efecto.
+    let vigente = true;
+    const consulta: Promise<Estado> =
+      typeof navigator !== "undefined" && navigator.storage?.persisted
+        ? navigator.storage.persisted().then((persistido) => (persistido ? "concedido" : "negado"))
+        : Promise.resolve("no-soportado");
+    consulta
+      .catch((): Estado => "no-soportado")
+      .then((resultado) => {
+        if (vigente) setEstado(resultado);
+      });
+    return () => {
+      vigente = false;
+    };
   }, []);
 
   const { texto, clase } = DETALLE[estado];
