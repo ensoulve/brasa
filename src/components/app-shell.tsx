@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BarChart3, BookOpen, Briefcase, ChevronDown, Clock, KeyRound, LayoutDashboard, LogOut, ReceiptText, ScanLine, Settings, Store, Truck, Users } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -11,8 +11,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuLinkItem, DropdownMenuTr
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SyncIndicator } from "@/components/sync-indicator";
 import { cerrarSesion } from "@/lib/auth/actions";
-import { desactivarModoPin, leerModoPin } from "@/lib/offline/pin";
+import { desactivarModoPin, leerModoPin, suscribirModoPin } from "@/lib/offline/pin";
 import type { Sesion } from "@/lib/types";
+
+// Valor del modo PIN en el servidor y durante la hidratación (ver AppShell).
+const sinModoPinEnServidor = () => null;
 
 type NavItem = {
   href: string;
@@ -72,16 +75,13 @@ export function AppShell({
   const pathname = usePathname();
 
   // Modo PIN (Sprint 20 · Parte A1): sessionStorage no existe en el servidor,
-  // así que el primer render del cliente arranca igual que el servidor (sin
-  // modo PIN) y se corrige en el efecto de abajo — mismo patrón ya usado por
-  // useSincronizacion para `online` (evita un hydration-mismatch ruidoso; ver
-  // su comentario de cabecera). Offline, lo que se está hidratando de todos
-  // modos es una foto congelada, así que este único frame de diferencia no
-  // expone nada que la foto ya no mostrara.
-  const [modoPin, setModoPin] = useState<ReturnType<typeof leerModoPin>>(null);
-  useEffect(() => {
-    setModoPin(leerModoPin());
-  }, []);
+  // así que la hidratación usa el valor del servidor (sin modo PIN) y React
+  // lo corrige justo después con la lectura real (useSyncExternalStore) —
+  // evita un hydration-mismatch ruidoso, igual que useSincronizacion con
+  // `online`. Offline, lo que se está hidratando de todos modos es una foto
+  // congelada, así que ese único frame de diferencia no expone nada que la
+  // foto ya no mostrara.
+  const modoPin = useSyncExternalStore(suscribirModoPin, leerModoPin, sinModoPinEnServidor);
 
   // navigator.storage.persist() — Sprint 20 · Parte A4. Una sola vez por
   // sesión de navegador (sessionStorage como bandera; llamar de más no
@@ -110,6 +110,7 @@ export function AppShell({
   // intercepta el service worker en modo "navigate" (ver A2).
   useEffect(() => {
     if (modoPin && RUTAS_ADMINISTRACION.some((r) => pathname === r || pathname.startsWith(r + "/"))) {
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- navegación real a propósito: sin internet solo una navegación completa la atiende el service worker
       window.location.href = "/cobro";
     }
   }, [modoPin, pathname]);
@@ -137,6 +138,7 @@ export function AppShell({
   // pasaría por ese camino y fallaría distinto (ver AGENTS.md / A2).
   function alSalirDeModoPin() {
     desactivarModoPin();
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- navegación real a propósito: sin internet solo una navegación completa la atiende el service worker
     window.location.href = "/login";
   }
 
@@ -161,9 +163,14 @@ export function AppShell({
   const navRefs = useRef<(HTMLElement | null)[]>([]);
   const [focoNav, setFocoNav] = useState(() => (activeIndex >= 0 ? activeIndex : 0));
 
-  useEffect(() => {
+  // Al cambiar de ruta, el Tab-stop regresa a la sección activa. Se ajusta
+  // durante el render (patrón de React para "estado que sigue a una prop"),
+  // no en un efecto: un setState síncrono dentro del efecto pinta dos veces.
+  const [activeIndexPrevio, setActiveIndexPrevio] = useState(activeIndex);
+  if (activeIndex !== activeIndexPrevio) {
+    setActiveIndexPrevio(activeIndex);
     if (activeIndex >= 0) setFocoNav(activeIndex);
-  }, [activeIndex]);
+  }
 
   function handleNavKeyDown(e: React.KeyboardEvent<HTMLElement>) {
     if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;

@@ -43,13 +43,23 @@ export function ProductoLibre({ abierto, onCancelar, onConfirmar }: Props) {
   const descripcionRef = useRef<CampoBusquedaHandle>(null);
   const disparadorRef = useRef<HTMLElement | null>(null);
 
+  // Cada apertura empieza con el formulario limpio. Se ajusta durante el
+  // render (patrón de React para "reiniciar estado cuando cambia una prop"),
+  // no en el efecto: un setState síncrono dentro del efecto pinta dos veces.
+  const [abiertoPrevio, setAbiertoPrevio] = useState(abierto);
+  if (abierto !== abiertoPrevio) {
+    setAbiertoPrevio(abierto);
+    if (abierto) {
+      setDescripcion("");
+      setCantidadStr("1");
+      setPrecioStr("");
+      setError(null);
+    }
+  }
+
   useEffect(() => {
     if (!abierto) return;
     disparadorRef.current = document.activeElement as HTMLElement | null;
-    setDescripcion("");
-    setCantidadStr("1");
-    setPrecioStr("");
-    setError(null);
     descripcionRef.current?.focus();
     return () => {
       disparadorRef.current?.focus?.();

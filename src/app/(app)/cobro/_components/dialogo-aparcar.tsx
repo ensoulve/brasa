@@ -25,10 +25,18 @@ export function DialogoAparcar({ abierto, onCancelar, onConfirmar }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const disparadorRef = useRef<HTMLElement | null>(null);
 
+  // Cada apertura empieza con el campo vacío. Se ajusta durante el render
+  // (patrón de React para "reiniciar estado cuando cambia una prop"), no en el
+  // efecto: un setState síncrono dentro del efecto pinta dos veces.
+  const [abiertoPrevio, setAbiertoPrevio] = useState(abierto);
+  if (abierto !== abiertoPrevio) {
+    setAbiertoPrevio(abierto);
+    if (abierto) setNombre("");
+  }
+
   useEffect(() => {
     if (!abierto) return;
     disparadorRef.current = document.activeElement as HTMLElement | null;
-    setNombre("");
     inputRef.current?.focus();
     return () => {
       disparadorRef.current?.focus?.();

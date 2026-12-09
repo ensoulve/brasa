@@ -1,0 +1,80 @@
+name: CI
+
+# Red de seguridad (auditoría 9-dic-2026, hallazgos M5 y M6): nada llega a
+# producción sin pasar por aquí.
+#   * En cada pull request: si algo truena, el PR queda en rojo.
+#   * Antes de cada deploy: deploy.yml llama a este mismo workflow y solo
+#     despliega si pasa (un push a main ya no se publica roto).
+#
+# Un solo job a propósito: el cupo gratuito de GitHub Actions ya se agotó una
+# vez (ver respaldo.yml) y cada job se cobra redondeado al minuto. Sin el
+# build de Next: lo hace deploy.yml, y si falla no se publica nada.
+#
+# La base de datos es un Postgres desechable del propio runner (servicio de
+# abajo), NUNCA la del piloto: scripts/db-local.mjs le pone lo mínimo de
+# Supabase, aplica todas las migraciones desde cero y corre el candado.
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    name: Lint, tipos, pruebas, agente y base
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        # La versión mayor del proyecto de Supabase (respaldo.yml usa pg_dump 17).
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: agente-go/go.mod
+          cache-dependency-path: agente-go/go.sum
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Lint (sin advertencias)
+        run: npm run lint -- --max-warnings 0
+
+      - name: Tipos (tsc)
+        run: npx tsc --noEmit
+
+      - name: Pruebas unitarias
+        run: npm run test:unit
+
+      - name: Agente de impresión (go vet + go test)
+        working-directory: agente-go
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Base de datos (migraciones desde cero + candado del dinero)
+        run: npm run db:test
+        env:
+          LOCAL_DB_URL: postgresql://postgres:postgres@localhost:5432/postgres

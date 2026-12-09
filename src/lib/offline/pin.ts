@@ -148,19 +148,52 @@ export async function sincronizarRevocacionesPin(): Promise<void> {
 // sobrevive un reinicio del navegador debilitaría justo esa protección).
 const LLAVE_MODO_PIN = "brasa-modo-pin";
 
+// Oyentes para useSyncExternalStore (app-shell.tsx). sessionStorage es de
+// esta pestaña: el evento "storage" del navegador no llega aquí, así que
+// activarModoPin avisa a mano (desactivarModoPin no: ver su comentario).
+const oyentesModoPin = new Set<() => void>();
+
+export function suscribirModoPin(aviso: () => void): () => void {
+  oyentesModoPin.add(aviso);
+  return () => {
+    oyentesModoPin.delete(aviso);
+  };
+}
+
 export function activarModoPin(identidad: IdentidadPin): void {
   sessionStorage.setItem(LLAVE_MODO_PIN, JSON.stringify(identidad));
+  oyentesModoPin.forEach((aviso) => aviso());
 }
+
+// Devuelve el MISMO objeto mientras el texto guardado no cambie:
+// useSyncExternalStore compara por referencia y, con un objeto nuevo en cada
+// lectura, volvería a pintar sin fin.
+let ultimaLectura: { raw: string | null; valor: IdentidadPin | null } = { raw: null, valor: null };
 
 export function leerModoPin(): IdentidadPin | null {
+  let raw: string | null;
   try {
-    const raw = sessionStorage.getItem(LLAVE_MODO_PIN);
-    return raw ? (JSON.parse(raw) as IdentidadPin) : null;
+    raw = sessionStorage.getItem(LLAVE_MODO_PIN);
   } catch {
-    return null;
+    raw = null;
   }
+  if (raw !== ultimaLectura.raw) {
+    let valor: IdentidadPin | null = null;
+    try {
+      valor = raw ? (JSON.parse(raw) as IdentidadPin) : null;
+    } catch {
+      valor = null;
+    }
+    ultimaLectura = { raw, valor };
+  }
+  return ultimaLectura.valor;
 }
 
+// NO avisa a los oyentes, a propósito: quien la llama navega de inmediato a
+// /login (app-shell, "Salir del modo PIN") o no tiene el encabezado montado
+// (la propia pantalla de login). Avisar haría que el encabezado se pintara un
+// instante con la sesión real de la foto congelada (p. ej. el menú
+// "Administración" del dueño) mientras la navegación está en curso.
 export function desactivarModoPin(): void {
   sessionStorage.removeItem(LLAVE_MODO_PIN);
 }

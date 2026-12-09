@@ -44,10 +44,18 @@ export function TicketsEnEspera({ abierto, tickets, onClose, onElegir }: Props) 
   const disparadorRef = useRef<HTMLElement | null>(null);
   const [resaltado, setResaltado] = useState(0);
 
+  // Cada apertura resalta el primer ticket. Se ajusta durante el render
+  // (patrón de React para "reiniciar estado cuando cambia una prop"), no en el
+  // efecto: un setState síncrono dentro del efecto pinta dos veces.
+  const [abiertoPrevio, setAbiertoPrevio] = useState(abierto);
+  if (abierto !== abiertoPrevio) {
+    setAbiertoPrevio(abierto);
+    if (abierto) setResaltado(0);
+  }
+
   useEffect(() => {
     if (!abierto) return;
     disparadorRef.current = document.activeElement as HTMLElement | null;
-    setResaltado(0);
     (filaRefs.current[0] ?? cerrarBtnRef.current)?.focus();
     return () => {
       disparadorRef.current?.focus?.();

@@ -4,21 +4,18 @@
 // una preferencia de cuenta ni de negocio). El sonido en sí vive en
 // src/lib/cobro/sonido.ts.
 
-import { useEffect, useState } from "react";
-import { fijarSonidoError, sonidoErrorHabilitado } from "@/lib/cobro/sonido";
+import { useSyncExternalStore } from "react";
+import { fijarSonidoError, sonidoErrorHabilitado, suscribirSonidoError } from "@/lib/cobro/sonido";
+
+// En el servidor (y durante la hidratación) vale true, el default de
+// sonidoErrorHabilitado; justo después React lee localStorage. Así no hay
+// desajuste servidor/cliente (el mismo tipo que ya mordió con el tema).
+const enServidor = () => true;
 
 export function SonidoErrorToggle() {
-  // Arranca en true (el default de sonidoErrorHabilitado) hasta que el efecto
-  // lea localStorage — evita el mismo tipo de desajuste servidor/cliente que
-  // ya mordió con el tema (ver AGENTS.md, service worker).
-  const [habilitado, setHabilitado] = useState(true);
-
-  useEffect(() => {
-    setHabilitado(sonidoErrorHabilitado());
-  }, []);
+  const habilitado = useSyncExternalStore(suscribirSonidoError, sonidoErrorHabilitado, enServidor);
 
   function alCambiar(e: React.ChangeEvent<HTMLInputElement>) {
-    setHabilitado(e.target.checked);
     fijarSonidoError(e.target.checked);
   }
 

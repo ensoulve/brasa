@@ -1,6 +1,13 @@
 // Corre la prueba de aislamiento RLS contra SUPABASE_DB_URL.
 // El SQL lanza EXCEPTION si el aislamiento se rompe y hace ROLLBACK siempre.
 //   SUPABASE_DB_URL=postgres://... node scripts/run-rls-test.mjs
+//
+// Dos formas de llegar aquí:
+//   * npm run db:test         -> scripts/db-local.mjs arma una base de prueba
+//                                desechable y llama a este script contra ELLA.
+//   * npm run db:test:remoto  -> contra la base de .env.local (la real). Solo
+//                                para confirmar el candado después de aplicar
+//                                una migración allá; no es la prueba del día a día.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
