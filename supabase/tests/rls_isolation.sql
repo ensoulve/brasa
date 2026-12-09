@@ -3810,6 +3810,78 @@ begin
 end $$;
 
 -- ============================================================================
+-- Nombre de la tienda (Configuración, 9-dic-2026): el dueño cambia el nombre
+-- de SU tienda y nada más de esa fila; la cajera no cambia nada.
+-- ============================================================================
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_n int;
+begin
+  update public.tenant set nombre = 'Tienda de la cajera' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  get diagnostics v_n = row_count;
+  assert v_n = 0, 'FUGA: la cajera cambió el nombre de la tienda';
+end $$;
+
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_n      int;
+  v_nombre text;
+begin
+  update public.tenant set nombre = 'Abarrotes Prueba' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  get diagnostics v_n = row_count;
+  assert v_n = 1, 'el dueño debía poder cambiar el nombre de su tienda';
+  select nombre into v_nombre from public.tenant where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  assert v_nombre = 'Abarrotes Prueba', format('nombre de la tienda: %s', v_nombre);
+
+  -- Otra tienda: RLS la esconde (0 filas, sin error).
+  update public.tenant set nombre = 'Robada' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  get diagnostics v_n = row_count;
+  assert v_n = 0, 'FUGA: el dueño A cambió el nombre de la tienda B';
+
+  -- Plan, suscripción, módulos y giro no son columnas del dueño.
+  begin
+    update public.tenant set plan = 'completo' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: el dueño cambió su plan directo';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.tenant set estado_suscripcion = 'activa' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: el dueño cambió su estado de suscripción';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.tenant set modulos_activos = '{}'::jsonb where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: el dueño cambió sus módulos directo';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.tenant (id, nombre, tipo_negocio, familia) values (gen_random_uuid(), 'Nueva', 'abarrotes', 'comercio');
+    raise exception 'FUGA: un usuario creó una tienda directo';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Nombre vacío o demasiado largo: el CHECK lo rechaza.
+  begin
+    update public.tenant set nombre = '   ' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: el nombre de la tienda quedó vacío';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.tenant set nombre = repeat('x', 61) where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: el nombre de la tienda pasó de 60 caracteres';
+  exception when check_violation then null;
+  end;
+end $$;
+
+-- ============================================================================
 -- Hallazgos bajos (auditoría 9-dic-2026, B1, B2, B5 y TRUNCATE).
 -- ============================================================================
 reset role;

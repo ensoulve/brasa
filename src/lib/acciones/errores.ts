@@ -27,6 +27,7 @@ export const MENSAJE_GENERICO = "No se pudo completar la operación. Intenta de 
 const MENSAJES_CHECK: Record<string, string> = {
   producto_precio_positivo: "El precio debe ser mayor a $0.",
   producto_costo_no_negativo: "El costo no puede ser negativo.",
+  tenant_nombre_valido: "El nombre de la tienda debe tener entre 1 y 60 caracteres.",
 };
 
 // Traduce un error de PostgREST. Los mensajes de nuestras funciones
