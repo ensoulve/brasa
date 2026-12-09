@@ -103,10 +103,15 @@ async function leerError(res: Response): Promise<string> {
  * en su config.json. No requiere token previo (lo está estableciendo), pero sí
  * que la petición venga de un Origin permitido — de eso se encarga el navegador.
  */
-export async function emparejarAgente(config: ConfigAgenteLocal, token: string): Promise<void> {
+// tokenVigente: el que este navegador ya tenía. Si el agente ya está
+// emparejado, solo acepta cambiar el token presentando el vigente (409 si no;
+// su mensaje explica cómo desemparejar desde la computadora del agente).
+export async function emparejarAgente(config: ConfigAgenteLocal, token: string, tokenVigente?: string): Promise<void> {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (tokenVigente) headers["x-agente-token"] = tokenVigente;
   const res = await fetch(urlAgente(config, "/emparejar"), {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers,
     body: JSON.stringify({ token }),
     signal: AbortSignal.timeout(TIMEOUT_SETUP_MS),
   });
