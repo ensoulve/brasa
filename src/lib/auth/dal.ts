@@ -1,88 +1,95 @@
 import "server-only";
 import { cache } from "react";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Sesion, RolClave, Familia } from "@/lib/types";
 
-type TenantRow = {
+type SesionRpc = {
   id: string;
   nombre: string;
-  tipo_negocio: string;
-  familia: Familia;
-  modulos_activos: Record<string, boolean> | null;
+  activo: boolean;
+  email: string | null;
+  tenant: {
+    id: string;
+    nombre: string;
+    tipo_negocio: string;
+    familia: Familia;
+    modulos_activos: Record<string, boolean> | null;
+  };
+  roles: string[];
 };
 
-type RolClaveEmbed = { clave: string } | { clave: string }[] | null;
-type PerfilConRoles = {
-  nombre: string;
-  tenant: TenantRow | TenantRow[] | null;
-  usuario_rol: { rol: RolClaveEmbed }[] | null;
-};
+// Resultado completo de resolver la sesión: además de "hay / no hay", dice
+// POR QUÉ no hay, para que requireSesion mande a la pantalla correcta.
+export type EstadoSesion =
+  | { tipo: "ok"; sesion: Sesion }
+  | { tipo: "sin-sesion" }   // no hay JWT válido (o el middleware no corrió)
+  | { tipo: "baja" }         // el dueño dio de baja a este usuario
+  | { tipo: "sin-perfil" };  // JWT válido pero sin perfil en su tienda
 
-// Capa de acceso a datos (DAL). Centraliza la verificación de sesión + el
-// tenant y los roles del usuario. `cache` evita repetir la consulta por render.
+// Capa de acceso a datos (DAL). Centraliza la sesión: usuario, tienda y roles
+// en UNA llamada (`mi_sesion()`), con `cache` para no repetirla en el mismo
+// render.
 //
-// El id del usuario se lee del header `x-user-id`, que pone el middleware
-// (src/middleware.ts) tras validar la sesión con auth.getUser() (esa sí pega
-// a la red, contra Supabase Auth). El middleware corre SIEMPRE antes de
-// cualquier Server Component o Server Action (su matcher cubre todas las
-// rutas no estáticas) y es la única fuente de verdad de la sesión — volver a
-// llamar auth.getUser() aquí repetiría ese mismo viaje de red en cada
-// navegación sin verificar nada nuevo. perfil + tenant + roles van en UNA
-// sola consulta (antes eran dos, en serie) para ahorrar otro viaje de red.
-export const getSesion = cache(async (): Promise<Sesion | null> => {
-  const h = await headers();
-  const userId = h.get("x-user-id");
-  if (!userId) return null;
-
+// La identidad sale del JWT de la cookie, verificado por PostgREST con las
+// llaves del proyecto (auth.uid() dentro de mi_sesion) — NO de un header.
+// Antes se leía `x-user-id`, que solo el middleware limpiaba: si el
+// middleware no corría (un bypass del framework, una ruta fuera del matcher),
+// un cajero con sesión podía mandar el id del dueño y pasar requireRol
+// (auditoría 9-dic-2026, A7). Cuesta lo mismo que antes: sustituye a la
+// consulta de perfil + tienda + roles que ya se hacía; el auth.getUser() del
+// middleware sigue siendo la única verificación contra Supabase Auth.
+export const resolverSesion = cache(async (): Promise<EstadoSesion> => {
   const supabase = await createClient();
-  // maybeSingle() (no single()): "sin filas" es un perfil legítimamente
-  // inexistente -> sin sesión (data null, error null). Cualquier otro
-  // resultado con error es un fallo real de Supabase, no "no tiene perfil";
-  // no lo tragamos en silencio como si el usuario no existiera. A diferencia
-  // de single(), esto no depende de un código de error concreto de PostgREST.
-  const { data: perfil, error } = await supabase
-    .from("perfil")
-    .select(
-      "nombre, tenant:tenant_id ( id, nombre, tipo_negocio, familia, modulos_activos ), usuario_rol ( rol:rol_id ( clave ) )",
-    )
-    .eq("id", userId)
-    .maybeSingle();
+  const { data, error } = await supabase.rpc("mi_sesion");
 
   if (error) {
-    throw new Error(`getSesion: error al leer perfil — ${error.message}`);
+    // JWT ausente, vencido o inválido (PostgREST: PGRST301/PGRST302/401), o
+    // un anónimo sin permiso de ejecutar (42501): no hay sesión utilizable.
+    if (error.code === "42501" || error.code?.startsWith("PGRST3")) {
+      return { tipo: "sin-sesion" };
+    }
+    throw new Error(`getSesion: error al leer la sesión — ${error.message}`);
   }
-  if (!perfil) return null;
+  if (!data) return { tipo: "sin-perfil" };
 
-  const p = perfil as unknown as PerfilConRoles;
-  const tenant = Array.isArray(p.tenant) ? p.tenant[0] : p.tenant;
-  if (!tenant) return null;
+  const p = data as SesionRpc;
+  if (!p.activo) return { tipo: "baja" };
 
-  const roles = (p.usuario_rol ?? [])
-    .map((r) => (Array.isArray(r.rol) ? r.rol[0]?.clave : r.rol?.clave))
-    .filter((c): c is RolClave => c === "cajero" || c === "dueno_admin");
+  const roles = (p.roles ?? []).filter(
+    (c): c is RolClave => c === "cajero" || c === "dueno_admin",
+  );
 
   return {
-    id: userId,
-    email: h.get("x-user-email"),
-    nombre: p.nombre,
-    tenant: {
-      id: tenant.id,
-      nombre: tenant.nombre,
-      tipo_negocio: tenant.tipo_negocio,
-      familia: tenant.familia,
-      modulos_activos: tenant.modulos_activos ?? {},
+    tipo: "ok",
+    sesion: {
+      id: p.id,
+      email: p.email,
+      nombre: p.nombre,
+      tenant: {
+        id: p.tenant.id,
+        nombre: p.tenant.nombre,
+        tipo_negocio: p.tenant.tipo_negocio,
+        familia: p.tenant.familia,
+        modulos_activos: p.tenant.modulos_activos ?? {},
+      },
+      roles,
     },
-    roles,
   };
 });
 
-// Exige sesión; si no hay, manda a /login.
+export const getSesion = cache(async (): Promise<Sesion | null> => {
+  const estado = await resolverSesion();
+  return estado.tipo === "ok" ? estado.sesion : null;
+});
+
+// Exige sesión. Si no la hay, cierra la cookie (si quedó una) y manda a
+// /login con el motivo: mandar directo a /login con una cookie válida haría un
+// ciclo (el middleware regresa a /cobro a quien trae sesión de Supabase).
 export const requireSesion = cache(async (): Promise<Sesion> => {
-  const sesion = await getSesion();
-  if (!sesion) redirect("/login");
-  return sesion;
+  const estado = await resolverSesion();
+  if (estado.tipo === "ok") return estado.sesion;
+  redirect(`/auth/salir?motivo=${estado.tipo}`);
 });
 
 // Exige un rol concreto; si no lo tiene, regresa al cobro.

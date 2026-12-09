@@ -131,16 +131,21 @@ insert into public.folio_contador (tenant_id, siguiente) values
 -- que A. Existe para probar que el rol no basta — que un cajero no puede tocar
 -- el turno de otro (§6.11). Sin este fixture, "cajero" y "dueño del turno" se
 -- confunden porque solo había un cajero.
+-- 00bb = usuario del TENANT B (auditoría 9-dic, M3): desde que el acceso exige
+-- ser miembro ACTIVO de la tienda del JWT, las pruebas de aislamiento del lado
+-- de B necesitan un perfil real en B.
 insert into auth.users (id) values
   ('00000000-0000-0000-0000-00000000000a'),
   ('00000000-0000-0000-0000-00000000000b'),
-  ('00000000-0000-0000-0000-00000000000c')
+  ('00000000-0000-0000-0000-00000000000c'),
+  ('00000000-0000-0000-0000-0000000000bb')
 on conflict do nothing;
 
 insert into public.perfil (id, tenant_id, nombre) values
   ('00000000-0000-0000-0000-00000000000a', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Cajero A'),
   ('00000000-0000-0000-0000-00000000000b', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sin Rol'),
-  ('00000000-0000-0000-0000-00000000000c', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Cajero B')
+  ('00000000-0000-0000-0000-00000000000c', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Cajero B'),
+  ('00000000-0000-0000-0000-0000000000bb', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Usuario B')
 on conflict do nothing;
 
 insert into public.rol (id, tenant_id, clave, nombre) values
@@ -371,13 +376,13 @@ end $$;
 -- ---- crear_venta() preserva la hora real del cobro (_creado_en) ----------
 -- Sin esto, una venta offline "viajaría en el tiempo" a la hora en que el
 -- navegador logró reconectar, no a la hora real en que el cajero cobró.
--- Se quita "sub" del JWT de prueba (cajero_id queda NULL, la columna lo
--- permite) para que este insert nuevo no dependa de un perfil real en
--- auth.users, que este fixture no tiene — current_tenant_id() no usa "sub",
--- así que el aislamiento por tenant sigue intacto.
+-- Opera "Sin Rol" (000b, perfil real de A sin ningún rol): desde la auditoría
+-- del 9-dic (M3) todo JWT de la app debe ser de un miembro activo de la
+-- tienda — antes esta prueba quitaba "sub", cosa que un JWT real de Supabase
+-- nunca hace. crear_venta no exige rol, así que la prueba no cambia.
 select set_config(
   'request.jwt.claims',
-  '{"role":"authenticated","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000b","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
   true
 );
 
@@ -1409,13 +1414,13 @@ end $$;
 -- mostrador → gate a dueño-admin, y REVERSIBLE para deshacer un error.
 
 -- (a) Un usuario SIN rol dueño-admin NO puede marcar pagada ni revertir. El
---     contexto de tenant A viene sin "sub" desde la prueba de _creado_en, así
---     que auth.uid() es null y has_rol('dueno_admin') es false — representa a
---     un cajero (o a cualquiera sin ese rol).
+--     contexto de tenant A es "Sin Rol" (000b, igual que en la prueba de
+--     _creado_en), así que has_rol('dueno_admin') es false — representa a un
+--     cajero (o a cualquiera sin ese rol).
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"role":"authenticated","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000b","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
   true
 );
 set local role authenticated;
@@ -3113,7 +3118,7 @@ end $$;
 reset role;
 select set_config(
   'request.jwt.claims',
-  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000b","app_metadata":{"tenant_id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}}',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000bb","app_metadata":{"tenant_id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}}',
   true
 );
 set local role authenticated;
@@ -3246,6 +3251,195 @@ begin
   exception
     when insufficient_privilege then null; -- esperado
   end;
+end $$;
+
+-- Se borra ya: en Supabase el event trigger `ensure_rls` le prende RLS a toda
+-- tabla nueva, y la revisión del final ("toda tabla con RLS lleva el candado
+-- de bajas") la contaría como hueco. En la base de CI no existe ese trigger.
+reset role;
+drop table public._zz_default_acl_test;
+
+-- ============================================================================
+-- Sesión ligada al JWT y bajas de empleados (auditoría 9-dic-2026, A7 y M3).
+-- ============================================================================
+
+-- (1) mi_sesion(): la identidad sale del JWT, no de un parámetro.
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","email":"cajero.a@prueba.mx","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare v jsonb := public.mi_sesion();
+begin
+  assert v ->> 'id' = '00000000-0000-0000-0000-00000000000a', format('mi_sesion: id equivocado %s', v);
+  assert (v ->> 'activo')::boolean, 'mi_sesion: el cajero A debía salir activo';
+  assert v ->> 'email' = 'cajero.a@prueba.mx', 'mi_sesion: el correo debe salir del JWT';
+  assert v -> 'tenant' ->> 'id' = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'mi_sesion: tienda equivocada';
+  assert v -> 'roles' = '["cajero"]'::jsonb, format('mi_sesion: roles equivocados %s', v -> 'roles');
+end $$;
+
+-- Un JWT de otra tienda no "presta" el perfil: 000a no es miembro de B.
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}}', true);
+set local role authenticated;
+do $$
+declare v_n int;
+begin
+  assert public.mi_sesion() is null, 'mi_sesion: un perfil de A no debe servir con un JWT de B';
+  select count(*) into v_n from public.producto;
+  assert v_n = 0, format('FUGA: alguien sin perfil en B leyó %s producto(s) de B', v_n);
+end $$;
+
+-- anon no puede ni preguntar.
+reset role;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+set local role anon;
+do $$
+begin
+  begin
+    perform public.mi_sesion();
+    raise exception 'FUGA: anon pudo ejecutar mi_sesion()';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- (2) Nadie se reactiva (ni se desactiva) solo: de su perfil solo edita el nombre.
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000c","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+begin
+  begin
+    update public.perfil set activo = true where id = '00000000-0000-0000-0000-00000000000c';
+    raise exception 'FUGA: un usuario pudo cambiar su propio perfil.activo';
+  exception when insufficient_privilege then null;
+  end;
+  update public.perfil set nombre = 'Cajero B' where id = '00000000-0000-0000-0000-00000000000c';
+  assert found, 'el usuario debe poder editar su propio nombre';
+
+  -- Un cajero no da de baja a nadie.
+  begin
+    perform public.cambiar_activo_usuario('00000000-0000-0000-0000-00000000000a', false);
+    raise exception 'FUGA: un cajero pudo dar de baja a otro usuario';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- (3) El dueño da de baja al Cajero B; no puede darse de baja a sí mismo.
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.cambiar_activo_usuario('00000000-0000-0000-0000-0000000000da', false);
+    raise exception 'el dueño no debe poder darse de baja a sí mismo';
+  exception when raise_exception then
+    if sqlerrm not like 'No puedes darte de baja%' then raise; end if;
+  end;
+  -- Un usuario de otra tienda no se encuentra.
+  begin
+    perform public.cambiar_activo_usuario('00000000-0000-0000-0000-0000000000bb', false);
+    raise exception 'FUGA: el dueño de A pudo dar de baja a un usuario de B';
+  exception when raise_exception then
+    if sqlerrm not like 'Usuario no encontrado%' then raise; end if;
+  end;
+
+  perform public.cambiar_activo_usuario('00000000-0000-0000-0000-00000000000c', false);
+end $$;
+
+reset role;
+do $$
+begin
+  assert (select not activo and pin_revocado_en is not null from public.perfil
+           where id = '00000000-0000-0000-0000-00000000000c'),
+    'la baja debe dejar activo = false y revocar el PIN local';
+end $$;
+
+-- (4) Dado de baja: no lee, no escribe, no tiene rol, no reactiva su PIN.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000c","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_n int;
+  v jsonb := public.mi_sesion();
+begin
+  assert v is not null and not (v ->> 'activo')::boolean and v -> 'roles' = '[]'::jsonb,
+    format('mi_sesion de un usuario dado de baja debe decir activo=false sin roles: %s', v);
+  assert not public.has_rol('cajero'), 'FUGA: un usuario dado de baja conserva su rol';
+
+  select count(*) into v_n from public.producto;
+  assert v_n = 0, format('FUGA: un usuario dado de baja leyó %s producto(s)', v_n);
+  select count(*) into v_n from public.venta;
+  assert v_n = 0, format('FUGA: un usuario dado de baja leyó %s venta(s)', v_n);
+
+  begin
+    update public.cliente set telefono = '0' where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: un usuario dado de baja pudo escribir clientes';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- La RPC de cobro no exige rol y salta RLS: la frena el trigger.
+  begin
+    perform public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', 'a5000000-0000-0000-0000-000000000005', 'cantidad', 1)),
+      jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3000, 'recibido', 3000)),
+      'dddddddd-dddd-dddd-dddd-0000000000c1'::uuid
+    );
+    raise exception 'FUGA: un usuario dado de baja pudo cobrar con crear_venta()';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    perform public.limpiar_revocacion_pin_propio();
+    raise exception 'FUGA: un usuario dado de baja pudo reactivar su PIN local';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- (5) El dueño lo reactiva y vuelve a operar.
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+select public.cambiar_activo_usuario('00000000-0000-0000-0000-00000000000c', true);
+
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000c","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare v_n int;
+begin
+  select count(*) into v_n from public.producto;
+  assert v_n > 0, 'el usuario reactivado debe volver a ver el catálogo';
+  assert public.has_rol('cajero'), 'el usuario reactivado debe recuperar su rol';
+end $$;
+
+-- (6) Estructural: TODA tabla de public con RLS lleva la policy restrictiva
+--     y el trigger de usuario activo. Una tabla nueva sin ellos truena aquí.
+reset role;
+do $$
+declare v_faltan text;
+begin
+  select string_agg(c.relname, ', ' order by c.relname) into v_faltan
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity
+    and (
+      not exists (select 1 from pg_policies p
+                  where p.schemaname = 'public' and p.tablename = c.relname
+                    and p.policyname = 'usuario_activo' and p.permissive = 'RESTRICTIVE')
+      or not exists (select 1 from pg_trigger t
+                     where t.tgrelid = c.oid and t.tgname = 'trg_exigir_usuario_activo')
+    );
+  assert v_faltan is null,
+    format('Tablas sin policy usuario_activo o sin trigger trg_exigir_usuario_activo: %s', v_faltan);
 end $$;
 
 reset role;

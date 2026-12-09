@@ -4,6 +4,7 @@ import { ConexionImpresora } from "./_components/conexion-impresora";
 import { SonidoErrorToggle } from "./_components/sonido-error-toggle";
 import { AlmacenamientoPersistente } from "./_components/almacenamiento-persistente";
 import { RevocarPinBoton } from "./_components/revocar-pin-boton";
+import { BajaUsuarioBoton } from "./_components/baja-usuario-boton";
 
 // Solo dueño-admin (un cajero es redirigido a /cobro). Lee datos del tenant
 // bajo RLS: lo que se ve aquí ya viene filtrado al tenant del usuario.
@@ -19,7 +20,7 @@ export default async function ConfiguracionPage() {
     supabase.from("sucursal").select("nombre, zona_horaria").order("nombre"),
     supabase
       .from("perfil")
-      .select("id, nombre, pin_revocado_en, usuario_rol ( rol:rol_id ( nombre ) )")
+      .select("id, nombre, activo, pin_revocado_en, usuario_rol ( rol:rol_id ( nombre ) )")
       .order("nombre"),
   ]);
 
@@ -75,10 +76,11 @@ export default async function ConfiguracionPage() {
         <section className="clay-panel rounded-xl bg-card p-4">
           <h2 className="mono mb-3 text-[11px] text-muted-foreground">Equipo</h2>
           <ul className="flex flex-col gap-2 text-sm">
-            {(personas ?? []).map((p, i) => {
+            {(personas ?? []).map((p) => {
               const persona = p as {
                 id: string;
                 nombre: string;
+                activo: boolean;
                 pin_revocado_en: string | null;
                 usuario_rol: { rol: { nombre: string } | { nombre: string }[] | null }[];
               };
@@ -86,16 +88,35 @@ export default async function ConfiguracionPage() {
                 .map((ur) => (Array.isArray(ur.rol) ? ur.rol[0]?.nombre : ur.rol?.nombre))
                 .filter(Boolean)
                 .join(", ");
+              const esUnoMismo = persona.id === sesion.id;
               return (
-                <li key={i} className="flex items-center justify-between gap-2">
-                  <div className="flex flex-col">
-                    <span>{persona.nombre}</span>
-                    <span className="mono text-[11px] text-muted-foreground">{roles || "—"}</span>
+                <li key={persona.id} className="flex flex-col gap-1.5 border-b border-border pb-2 last:border-b-0 last:pb-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-col">
+                      <span className={persona.activo ? undefined : "text-muted-foreground line-through"}>
+                        {persona.nombre}
+                      </span>
+                      <span className="mono text-[11px] text-muted-foreground">
+                        {persona.activo ? roles || "—" : "Dado de baja"}
+                      </span>
+                    </div>
+                    {/* PIN local (Sprint 20 · Parte A1): revocación por persona
+                        — surte efecto en la próxima sincronización de SU
+                        dispositivo. La key incluye la marca para que, al dar
+                        de baja (que también revoca), el botón se actualice. */}
+                    {persona.activo && (
+                      <RevocarPinBoton
+                        key={persona.pin_revocado_en ?? "vigente"}
+                        usuarioId={persona.id}
+                        yaRevocado={persona.pin_revocado_en != null}
+                      />
+                    )}
                   </div>
-                  {/* PIN local (Sprint 20 · Parte A1): revocación por persona
-                      — surte efecto en la próxima sincronización de SU
-                      dispositivo. */}
-                  <RevocarPinBoton usuarioId={persona.id} yaRevocado={persona.pin_revocado_en != null} />
+                  {/* Baja de empleado (M3): el dueño no puede darse de baja a
+                      sí mismo (la base también lo impide). */}
+                  {!esUnoMismo && (
+                    <BajaUsuarioBoton usuarioId={persona.id} nombre={persona.nombre} activo={persona.activo} />
+                  )}
                 </li>
               );
             })}

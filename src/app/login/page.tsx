@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { Suspense, useActionState, useEffect, useState } from "react";
 import { Store } from "lucide-react";
 
 import { iniciarSesion, type LoginState } from "./actions";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PinEntradaClient } from "./_components/pin-entrada-client";
+import { AvisoSalida } from "./_components/aviso-salida";
 import { desactivarModoPin } from "@/lib/offline/pin";
 
 export default function LoginPage() {
@@ -89,6 +90,12 @@ export default function LoginPage() {
               </p>
             </div>
           </div>
+
+          {/* useSearchParams necesita su propio Suspense para no sacar toda
+              la página del render estático. */}
+          <Suspense fallback={null}>
+            <AvisoSalida />
+          </Suspense>
 
           {online ? (
             <form
