@@ -4,10 +4,14 @@
 
 // Error de negocio lanzado a propósito por una acción ("El carrito está
 // vacío.", "Solo el dueño puede…"). Su mensaje SÍ llega a la pantalla.
+// `codigo` deja que el que llama distinga casos sin leer el texto (p. ej. la
+// cola offline: "otra_sesion" significa "espera a su dueño", no "error").
 export class ErrorDeNegocio extends Error {
-  constructor(mensaje: string) {
+  readonly codigo?: string;
+  constructor(mensaje: string, codigo?: string) {
     super(mensaje);
     this.name = "ErrorDeNegocio";
+    this.codigo = codigo;
   }
 }
 

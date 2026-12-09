@@ -7,7 +7,7 @@
 // conectado pero sin internet real) ni tardar de más en cuanto vuelve.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listarAbonosPendientes, listarPendientes, type VentaPendiente } from "./cola";
+import { listarAbonosPendientes, listarPendientes, type AbonoPendiente, type VentaPendiente } from "./cola";
 import { listarEventosTurnoPendientes, type EventoTurnoPendiente } from "./cola-turno";
 import { sincronizarTodoEnOrden } from "./sincronizar";
 import { marcarSincronizacionExitosa } from "./frescura";
@@ -27,7 +27,7 @@ export function useSincronizacion() {
     typeof window === "undefined" ? true : navigator.onLine,
   );
   const [pendientes, setPendientes] = useState<VentaPendiente[]>([]);
-  const [abonosPendientes, setAbonosPendientes] = useState(0);
+  const [abonosPendientes, setAbonosPendientes] = useState<AbonoPendiente[]>([]);
   const [turnoPendientes, setTurnoPendientes] = useState<EventoTurnoPendiente[]>([]);
   const [sincronizando, setSincronizando] = useState(false);
 
@@ -35,8 +35,11 @@ export function useSincronizacion() {
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const montadoRef = useRef(true);
 
-  // Cuenta TODO lo pendiente (ventas + abonos + eventos de turno). Devuelve
-  // el total para decidir si seguir reintentando en backoff.
+  // Lee TODO lo pendiente (ventas + abonos + eventos de turno). Devuelve
+  // cuántos vale la pena seguir reintentando en backoff: lo que espera a otra
+  // persona u otra tienda no se va a resolver con esta sesión, así que se
+  // reintenta al volver a cargar la página (cuando entra su dueño), con
+  // "Reintentar ahora" o desde "Revisar pendientes", no cada 30 s.
   const refrescarPendientes = useCallback(async () => {
     const [ventas, abonos, turno] = await Promise.all([
       listarPendientes(),
@@ -45,10 +48,11 @@ export function useSincronizacion() {
     ]);
     if (montadoRef.current) {
       setPendientes(ventas);
-      setAbonosPendientes(abonos.length);
+      setAbonosPendientes(abonos);
       setTurnoPendientes(turno);
     }
-    return ventas.length + abonos.length + turno.length;
+    const reintentable = (r: { esperando?: string }) => !r.esperando;
+    return ventas.filter(reintentable).length + abonos.filter(reintentable).length + turno.filter(reintentable).length;
   }, []);
 
   const sincronizar = useCallback(async function syncFn() {
@@ -79,6 +83,8 @@ export function useSincronizacion() {
 
     const totalPendiente = await refrescarPendientes();
     if (totalPendiente === 0) {
+      // (Puede quedar algo esperando a su dueño: la frescura solo dice
+      // cuándo contestó el servidor por última vez.)
       backoffRef.current = BACKOFF_INICIAL_MS;
       // Marca frescura SOLO si de verdad hay conexión — con la cola vacía
       // offline (nada que sincronizar) este ciclo también "termina en 0"
@@ -124,5 +130,5 @@ export function useSincronizacion() {
     };
   }, [sincronizar]);
 
-  return { online, pendientes, abonosPendientes, turnoPendientes, sincronizando, reintentarAhora };
+  return { online, pendientes, abonosPendientes, turnoPendientes, sincronizando, reintentarAhora, refrescarPendientes };
 }

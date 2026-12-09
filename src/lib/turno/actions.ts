@@ -17,7 +17,9 @@ import type {
   Turno,
 } from "@/lib/types";
 import { ErrorDeNegocio, errorDeBase } from "@/lib/acciones/errores";
-import { comoResultado } from "@/lib/acciones/servidor";
+import { comoResultado, exigirDuenoOperacion } from "@/lib/acciones/servidor";
+import { rpcIdempotente } from "@/lib/acciones/rpc-idempotente";
+import type { OperacionEsperada } from "@/lib/acciones/dueno-operacion";
 
 export async function turnoAbierto(): Promise<Turno | null> {
   await requireSesion();
@@ -39,16 +41,22 @@ export async function turnoAbierto(): Promise<Turno | null> {
 export type AbrirTurnoOpciones = {
   idempotencia?: string;
   creadoEn?: string;
+  // Cola offline (M4): de quién es la operación. Si no coincide con la
+  // sesión, no se registra y regresa el código "otra_sesion"/"otra_tienda".
+  esperado?: OperacionEsperada;
 };
 
 async function abrirTurnoBase(fondoInicial: number, opciones: AbrirTurnoOpciones = {}): Promise<Turno> {
-  await requireSesion();
+  exigirDuenoOperacion(await requireSesion(), opciones.esperado);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("abrir_turno", {
-    _fondo_inicial: fondoInicial,
-    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
-    _creado_en: opciones.creadoEn ?? null,
-  });
+  const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
+  const { data, error } = await rpcIdempotente(() =>
+    supabase.rpc("abrir_turno", {
+      _fondo_inicial: fondoInicial,
+      _idempotencia: idempotencia,
+      _creado_en: opciones.creadoEn ?? null,
+    }),
+  );
 
   if (error) throw errorDeBase(error);
   return data as Turno;
@@ -57,6 +65,9 @@ async function abrirTurnoBase(fondoInicial: number, opciones: AbrirTurnoOpciones
 export type CerrarTurnoOpciones = {
   idempotencia?: string;
   creadoEn?: string;
+  // Cola offline (M4): de quién es la operación. Si no coincide con la
+  // sesión, no se registra y regresa el código "otra_sesion"/"otra_tienda".
+  esperado?: OperacionEsperada;
 };
 
 async function cerrarTurnoBase(
@@ -64,14 +75,17 @@ async function cerrarTurnoBase(
   conteoEfectivo: number,
   opciones: CerrarTurnoOpciones = {},
 ): Promise<Turno> {
-  await requireSesion();
+  exigirDuenoOperacion(await requireSesion(), opciones.esperado);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("cerrar_turno", {
-    _turno_id: turnoId,
-    _conteo_efectivo: conteoEfectivo,
-    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
-    _cerrado_en: opciones.creadoEn ?? null,
-  });
+  const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
+  const { data, error } = await rpcIdempotente(() =>
+    supabase.rpc("cerrar_turno", {
+      _turno_id: turnoId,
+      _conteo_efectivo: conteoEfectivo,
+      _idempotencia: idempotencia,
+      _cerrado_en: opciones.creadoEn ?? null,
+    }),
+  );
 
   if (error) throw errorDeBase(error);
   return data as Turno;
@@ -285,9 +299,9 @@ async function registrarMovimientoCajaBase(
   turnoId: string,
   tipo: "entrada" | "salida",
   monto: number,
-  opciones: { motivo?: string; idempotencia?: string; creadoEn?: string } = {},
+  opciones: { motivo?: string; idempotencia?: string; creadoEn?: string; esperado?: OperacionEsperada } = {},
 ): Promise<MovimientoCaja> {
-  await requireSesion();
+  exigirDuenoOperacion(await requireSesion(), opciones.esperado);
   if (monto <= 0) throw new ErrorDeNegocio("El monto del movimiento debe ser mayor a cero.");
   const motivo = opciones.motivo?.trim() ?? "";
   if (tipo === "salida" && motivo === "") {
@@ -295,14 +309,17 @@ async function registrarMovimientoCajaBase(
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("registrar_movimiento_caja", {
-    _turno_id: turnoId,
-    _tipo: tipo,
-    _monto: monto,
-    _motivo: motivo === "" ? null : motivo,
-    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
-    _creado_en: opciones.creadoEn ?? null,
-  });
+  const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
+  const { data, error } = await rpcIdempotente(() =>
+    supabase.rpc("registrar_movimiento_caja", {
+      _turno_id: turnoId,
+      _tipo: tipo,
+      _monto: monto,
+      _motivo: motivo === "" ? null : motivo,
+      _idempotencia: idempotencia,
+      _creado_en: opciones.creadoEn ?? null,
+    }),
+  );
 
   if (error) throw errorDeBase(error);
   return data as MovimientoCaja;
@@ -310,14 +327,17 @@ async function registrarMovimientoCajaBase(
 
 async function cancelarMovimientoCajaBase(
   movimientoId: string,
-  opciones: { idempotencia?: string } = {},
+  opciones: { idempotencia?: string; esperado?: OperacionEsperada } = {},
 ): Promise<MovimientoCaja> {
-  await requireSesion();
+  exigirDuenoOperacion(await requireSesion(), opciones.esperado);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("cancelar_movimiento_caja", {
-    _movimiento_id: movimientoId,
-    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
-  });
+  const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
+  const { data, error } = await rpcIdempotente(() =>
+    supabase.rpc("cancelar_movimiento_caja", {
+      _movimiento_id: movimientoId,
+      _idempotencia: idempotencia,
+    }),
+  );
 
   if (error) throw errorDeBase(error);
   return data as MovimientoCaja;

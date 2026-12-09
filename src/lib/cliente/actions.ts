@@ -13,7 +13,9 @@ import { leerTodas } from "@/lib/supabase/leer-todas";
 import { requireSesion, requireRol } from "@/lib/auth/dal";
 import type { Cliente, FormaPago, MovimientoCuenta, SaldoCliente } from "@/lib/types";
 import { ErrorDeNegocio, errorDeBase } from "@/lib/acciones/errores";
-import { comoResultado } from "@/lib/acciones/servidor";
+import { comoResultado, exigirDuenoOperacion } from "@/lib/acciones/servidor";
+import { rpcIdempotente } from "@/lib/acciones/rpc-idempotente";
+import type { OperacionEsperada } from "@/lib/acciones/dueno-operacion";
 
 // Saldo derivado del libro: cargo (+), abono (−), reverso_abono (+, deshace el
 // abono), nota_credito (−, devolución a crédito). Misma regla que la vista
@@ -184,6 +186,9 @@ export type RegistrarAbonoOpciones = {
   // negativo. La RPC lo rechaza salvo que esto sea true (espejo del sobregiro
   // en una venta a crédito). Lo activa la confirmación de un paso de la UI.
   permitirSaldoAFavor?: boolean;
+  // Cola offline (M4): de quién es la operación. Si no coincide con la
+  // sesión, no se registra y regresa el código "otra_sesion"/"otra_tienda".
+  esperado?: OperacionEsperada;
 };
 
 async function registrarAbonoBase(
@@ -192,20 +197,22 @@ async function registrarAbonoBase(
   forma: FormaPago,
   opciones: RegistrarAbonoOpciones = {},
 ): Promise<MovimientoCuenta> {
-  await requireSesion();
+  exigirDuenoOperacion(await requireSesion(), opciones.esperado);
   if (monto <= 0) throw new ErrorDeNegocio("El abono debe ser mayor a cero.");
 
   const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("registrar_abono", {
-    _cliente_id: clienteId,
-    _monto: monto,
-    _forma: forma,
-    _creado_en: opciones.creadoEn ?? null,
-    _idempotencia: idempotencia,
-    _permitir_saldo_a_favor: opciones.permitirSaldoAFavor ?? false,
-  });
+  const { data, error } = await rpcIdempotente(() =>
+    supabase.rpc("registrar_abono", {
+      _cliente_id: clienteId,
+      _monto: monto,
+      _forma: forma,
+      _creado_en: opciones.creadoEn ?? null,
+      _idempotencia: idempotencia,
+      _permitir_saldo_a_favor: opciones.permitirSaldoAFavor ?? false,
+    }),
+  );
 
   if (error) throw errorDeBase(error);
   revalidatePath("/clientes");
