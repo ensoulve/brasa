@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { crearProveedor, actualizarProveedor } from "@/lib/proveedor/actions";
 import type { Proveedor } from "@/lib/types";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 export type ProveedorEditable = {
   proveedor_id: string;
@@ -40,20 +41,20 @@ export function ProveedorForm({ proveedor, onClose, onGuardado }: Props) {
     startTransition(async () => {
       try {
         const guardado = proveedor
-          ? await actualizarProveedor(proveedor.proveedor_id, {
+          ? desenvolver(await actualizarProveedor(proveedor.proveedor_id, {
               nombre: nombre.trim(),
               contacto: contacto.trim() || null,
               telefono: telefono.trim() || null,
-            })
-          : await crearProveedor({
+            }))
+          : desenvolver(await crearProveedor({
               nombre: nombre.trim(),
               contacto: contacto.trim() || null,
               telefono: telefono.trim() || null,
-            });
+            }));
         onGuardado(guardado);
         onClose();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Error al guardar el proveedor.");
+        setError(mensajeDeError(err, "Error al guardar el proveedor."));
       }
     });
   }

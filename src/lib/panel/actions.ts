@@ -6,8 +6,10 @@
 
 import { requireRol } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
+import { leerTodas } from "@/lib/supabase/leer-todas";
 import { resumenTurno } from "@/lib/turno/actions";
 import type { FormaPago, Turno } from "@/lib/types";
+import { errorDeBase } from "@/lib/acciones/errores";
 
 // Zona horaria de la tienda del piloto (Mazatlán, Sinaloa). "Hoy" se calcula
 // en esta zona, no en UTC (ni en la del servidor) — si el corte fuera a
@@ -88,20 +90,22 @@ export async function resumenHoy(): Promise<ResumenHoy> {
   const ahora = new Date();
   const { inicio, fin } = rangoHoy(ZONA_TIENDA, ahora);
 
-  const { data: ventas, error } = await supabase
-    .from("venta")
-    .select("id, total, pago ( forma, monto )")
-    .eq("estado", "cobrada")
-    .gte("created_at", inicio)
-    .lt("created_at", fin);
-
-  if (error) throw new Error(error.message);
-
-  const filas = (ventas ?? []) as {
-    id: string;
-    total: number;
-    pago: { forma: FormaPago; monto: number }[];
-  }[];
+  // Por páginas (A5): un día con más de 1000 tickets no debe sumar de menos.
+  type FilaVenta = { id: string; total: number; pago: { forma: FormaPago; monto: number }[] };
+  const filas = await leerTodas<FilaVenta>(
+    (desde, hasta) =>
+      supabase
+        .from("venta")
+        .select("id, total, pago ( forma, monto )", { count: "exact" })
+        .eq("estado", "cobrada")
+        .gte("created_at", inicio)
+        .lt("created_at", fin)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta)
+        .overrideTypes<FilaVenta[], { merge: false }>(),
+    (v) => v.id,
+  );
 
   const totalesFormaPago: Partial<Record<FormaPago, number>> = {};
   let totalVentas = 0;
@@ -143,7 +147,7 @@ export async function turnoActual(): Promise<TurnoActualPanel> {
     .eq("estado", "abierto")
     .maybeSingle();
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   if (!data) return null;
 
   const { cajero, ...turno } = data as Turno & { cajero: CajeroEmbed };
@@ -191,46 +195,73 @@ export async function dineroFueraDeCorte(): Promise<DineroFueraDeCorte> {
   const desde = new Date(Date.now() - DIAS_FUERA_DE_CORTE * 24 * 60 * 60 * 1000).toISOString();
   const filtroTardeOSinTurno = "fuera_de_corte.eq.true,turno_id.is.null";
 
-  const [ventas, cuenta, devoluciones] = await Promise.all([
-    supabase
-      .from("venta")
-      .select("id, folio, created_at, fuera_de_corte, pago ( forma, monto )")
-      .or(filtroTardeOSinTurno)
-      .gte("created_at", desde)
-      .order("created_at", { ascending: false })
-      .limit(200),
-    supabase
-      .from("movimiento_cuenta")
-      .select("id, tipo, monto, forma, created_at, fuera_de_corte")
-      .in("tipo", ["abono", "reverso_abono"])
-      .eq("forma", "efectivo")
-      .or(filtroTardeOSinTurno)
-      .gte("created_at", desde)
-      .order("created_at", { ascending: false })
-      .limit(200),
-    supabase
-      .from("devolucion")
-      .select("id, total, created_at, venta:venta_id ( folio )")
-      .is("turno_id", null)
-      .eq("a_cuenta", false)
-      .gte("created_at", desde)
-      .order("created_at", { ascending: false })
-      .limit(200),
-  ]);
-
-  if (ventas.error) throw new Error(ventas.error.message);
-  if (cuenta.error) throw new Error(cuenta.error.message);
-  if (devoluciones.error) throw new Error(devoluciones.error.message);
-
-  const movimientos: MovimientoFueraDeCorte[] = [];
-
-  for (const v of (ventas.data ?? []) as {
+  // Todo, por páginas (A5): el neto se suma de la lista completa — un tope
+  // (antes .limit(200)) lo dejaba de menos sin avisar.
+  type FilaVenta = {
     id: string;
     folio: string;
     created_at: string;
     fuera_de_corte: boolean;
     pago: { forma: FormaPago; monto: number }[];
-  }[]) {
+  };
+  type FilaCuenta = {
+    id: string;
+    tipo: "abono" | "reverso_abono";
+    monto: number;
+    created_at: string;
+    fuera_de_corte: boolean;
+  };
+  type VentaEmbed = { folio: string } | { folio: string }[] | null;
+  type FilaDevolucion = { id: string; total: number; created_at: string; venta: VentaEmbed };
+
+  const [ventas, cuenta, devoluciones] = await Promise.all([
+    leerTodas<FilaVenta>(
+      (ini, fin) =>
+        supabase
+          .from("venta")
+          .select("id, folio, created_at, fuera_de_corte, pago ( forma, monto )", { count: "exact" })
+          .or(filtroTardeOSinTurno)
+          .gte("created_at", desde)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(ini, fin)
+          .overrideTypes<FilaVenta[], { merge: false }>(),
+      (v) => v.id,
+    ),
+    leerTodas<FilaCuenta>(
+      (ini, fin) =>
+        supabase
+          .from("movimiento_cuenta")
+          .select("id, tipo, monto, forma, created_at, fuera_de_corte", { count: "exact" })
+          .in("tipo", ["abono", "reverso_abono"])
+          .eq("forma", "efectivo")
+          .or(filtroTardeOSinTurno)
+          .gte("created_at", desde)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(ini, fin)
+          .overrideTypes<FilaCuenta[], { merge: false }>(),
+      (m) => m.id,
+    ),
+    leerTodas<FilaDevolucion>(
+      (ini, fin) =>
+        supabase
+          .from("devolucion")
+          .select("id, total, created_at, venta:venta_id ( folio )", { count: "exact" })
+          .is("turno_id", null)
+          .eq("a_cuenta", false)
+          .gte("created_at", desde)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(ini, fin)
+          .overrideTypes<FilaDevolucion[], { merge: false }>(),
+      (d) => d.id,
+    ),
+  ]);
+
+  const movimientos: MovimientoFueraDeCorte[] = [];
+
+  for (const v of ventas) {
     const efectivo = (v.pago ?? []).filter((p) => p.forma === "efectivo").reduce((s, p) => s + p.monto, 0);
     if (efectivo === 0) continue; // tarjeta/transferencia/crédito: no mueve el cajón
     movimientos.push({
@@ -243,13 +274,7 @@ export async function dineroFueraDeCorte(): Promise<DineroFueraDeCorte> {
     });
   }
 
-  for (const m of (cuenta.data ?? []) as {
-    id: string;
-    tipo: "abono" | "reverso_abono";
-    monto: number;
-    created_at: string;
-    fuera_de_corte: boolean;
-  }[]) {
+  for (const m of cuenta) {
     movimientos.push({
       id: m.id,
       clase: m.tipo,
@@ -260,8 +285,7 @@ export async function dineroFueraDeCorte(): Promise<DineroFueraDeCorte> {
     });
   }
 
-  type VentaEmbed = { folio: string } | { folio: string }[] | null;
-  for (const d of (devoluciones.data ?? []) as { id: string; total: number; created_at: string; venta: VentaEmbed }[]) {
+  for (const d of devoluciones) {
     if (d.total === 0) continue;
     const venta = Array.isArray(d.venta) ? d.venta[0] : d.venta;
     movimientos.push({

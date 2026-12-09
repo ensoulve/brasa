@@ -103,6 +103,15 @@ insert into public.precio_nivel (id, tenant_id, producto_id, nombre, precio, ord
     from public.producto
    where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' and codigo_barras = '7501055300114';
 
+-- Vistas de AUDITOR solo para esta prueba (se van con el rollback). Desde
+-- 20261209000004 (M1) `authenticated` ya no lee producto.costo ni
+-- venta_linea.costo_unitario; las aserciones que verifican el costo congelado
+-- leen por aquí (la vista corre con los privilegios de postgres). Que la
+-- cajera NO los pueda leer directo se prueba aparte, al final.
+create view public._t_venta_linea as select * from public.venta_linea;
+create view public._t_producto as select * from public.producto;
+grant select on public._t_venta_linea, public._t_producto to authenticated;
+
 -- venta de prueba por tenant (cajero_id NULL: no hay un perfil real en este
 -- fixture). Inserción directa como owner, sin pasar por crear_venta().
 -- idempotencia explícita (en vez de dejar el default gen_random_uuid()) para
@@ -1110,7 +1119,7 @@ begin
     'dddddddd-dddd-dddd-dddd-ddddddddaa01'::uuid
   ) into v_venta;
   assert v_venta.total = 7500, format('nivel mayoreo: 3 x 2500 debió cobrar 7500, cobró %s', v_venta.total);
-  select * into v_l from public.venta_linea where venta_id = v_venta.id;
+  select * into v_l from public._t_venta_linea where venta_id = v_venta.id;
   assert v_l.precio_unitario = 2500, format('precio_unitario debió ser 2500 (nivel), fue %s', v_l.precio_unitario);
   assert v_l.importe = 7500, format('importe debió ser round(2500 x 3)=7500, fue %s', v_l.importe);
   assert v_l.nivel_precio = 'mayoreo', format('nivel_precio debió ser "mayoreo", fue "%s"', v_l.nivel_precio);
@@ -1125,7 +1134,7 @@ begin
     jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 3000, 'recibido', 3000)),
     'dddddddd-dddd-dddd-dddd-ddddddddaa02'::uuid
   ) into v_venta;
-  select * into v_l from public.venta_linea where venta_id = v_venta.id;
+  select * into v_l from public._t_venta_linea where venta_id = v_venta.id;
   assert v_l.precio_unitario = 3000, format('sin nivel: precio_unitario debió ser 3000 (normal), fue %s', v_l.precio_unitario);
   assert v_l.nivel_precio = 'normal', format('sin nivel: nivel_precio debió ser "normal", fue "%s"', v_l.nivel_precio);
   assert v_l.costo_unitario = 1200, format('sin nivel: costo_unitario debió ser 1200, fue %s', v_l.costo_unitario);
@@ -1171,11 +1180,58 @@ begin
     'dddddddd-dddd-dddd-dddd-ddddddddaa05'::uuid
   ) into v_venta;
   assert v_venta.total = 8000, format('ticket mixto debió cobrar 8000 (3000 + 2x2500), cobró %s', v_venta.total);
-  select * into v_normal from public.venta_linea where venta_id = v_venta.id and nivel_precio = 'normal';
-  select * into v_niv    from public.venta_linea where venta_id = v_venta.id and nivel_precio = 'mayoreo';
+  select * into v_normal from public._t_venta_linea where venta_id = v_venta.id and nivel_precio = 'normal';
+  select * into v_niv    from public._t_venta_linea where venta_id = v_venta.id and nivel_precio = 'mayoreo';
   assert v_normal.precio_unitario = 3000, format('línea normal del ticket mixto debió ser 3000, fue %s', v_normal.precio_unitario);
   assert v_niv.precio_unitario = 2500, format('línea mayoreo del ticket mixto debió ser 2500, fue %s', v_niv.precio_unitario);
   assert v_niv.importe = 5000, format('línea mayoreo (2 x 2500) debió ser 5000, fue %s', v_niv.importe);
+end $$;
+
+-- ---- Sprint 21 · C: pago mixto real (dos formas que no son crédito) ---------
+-- crear_venta() siempre sumó cualquier número de pagos efectivo/tarjeta/
+-- transferencia; faltaba probarlo. Venta de 3000 (1 pieza normal): 4000 de
+-- tarjeta NO (pasa del total), y 1000 de tarjeta + 2000 en efectivo
+-- recibiendo 5000 sí: dos filas en pago, cambio 3000 solo en la de efectivo.
+do $$
+declare
+  v_prod  uuid := 'a5000000-0000-0000-0000-000000000005';
+  v_venta public.venta;
+  v_n     int;
+  v_ef    public.pago;
+  v_tj    public.pago;
+begin
+  begin
+    select * from public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+      jsonb_build_array(
+        jsonb_build_object('forma', 'tarjeta', 'monto', 4000),
+        jsonb_build_object('forma', 'efectivo', 'monto', 1000, 'recibido', 1000)
+      ),
+      'dddddddd-dddd-dddd-dddd-dddddddd2101'::uuid
+    ) into v_venta;
+    raise exception 'FUGA: crear_venta aceptó pagos que no cuadran con el total (5000 por 3000)';
+  exception when raise_exception then null;
+  end;
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(
+      jsonb_build_object('forma', 'tarjeta', 'monto', 1000),
+      jsonb_build_object('forma', 'efectivo', 'monto', 2000, 'recibido', 5000)
+    ),
+    'dddddddd-dddd-dddd-dddd-dddddddd2102'::uuid
+  ) into v_venta;
+  assert v_venta.total = 3000, format('pago mixto: el total debió ser 3000, fue %s', v_venta.total);
+  select count(*) into v_n from public.pago where venta_id = v_venta.id;
+  assert v_n = 2, format('pago mixto: debía haber 2 filas en pago, hay %s', v_n);
+  select * into v_ef from public.pago where venta_id = v_venta.id and forma = 'efectivo';
+  select * into v_tj from public.pago where venta_id = v_venta.id and forma = 'tarjeta';
+  assert v_ef.monto = 2000 and v_ef.recibido = 5000 and v_ef.cambio = 3000,
+    format('pago mixto: efectivo debió ser 2000/recibido 5000/cambio 3000, fue %s/%s/%s', v_ef.monto, v_ef.recibido, v_ef.cambio);
+  assert v_tj.monto = 1000 and v_tj.recibido is null and v_tj.cambio is null,
+    format('pago mixto: tarjeta debió ser 1000 sin recibido ni cambio, fue %s/%s/%s', v_tj.monto, v_tj.recibido, v_tj.cambio);
 end $$;
 
 -- ---- (§5A·6) Peso + nivel cuadra con redondeo a 3 decimales ----------------
@@ -1198,7 +1254,7 @@ begin
     'dddddddd-dddd-dddd-dddd-ddddddddaa06'::uuid
   ) into v_venta;
   assert v_venta.total = 3000, format('peso+nivel: 1.5 kg x 2000 debió cobrar 3000, cobró %s', v_venta.total);
-  select * into v_l from public.venta_linea where venta_id = v_venta.id;
+  select * into v_l from public._t_venta_linea where venta_id = v_venta.id;
   assert v_l.precio_unitario = 2000, format('peso+nivel: precio_unitario debió ser 2000 (nivel), fue %s', v_l.precio_unitario);
   assert v_l.cantidad = 1.5, format('peso+nivel: cantidad debió ser 1.5, fue %s', v_l.cantidad);
   assert v_l.nivel_precio = 'mayoreo granel', format('peso+nivel: nivel_precio debió ser "mayoreo granel", fue "%s"', v_l.nivel_precio);
@@ -1301,7 +1357,7 @@ begin
 
   -- existencia arrancó en 10, la venta previa de arriba (fixture de la
   -- prueba de inmutabilidad) ya descontó 1 -> 9; esta compra suma 20 -> 29.
-  select existencia, costo into v_existencia, v_costo from public.producto where id = v_producto_id;
+  select existencia, costo into v_existencia, v_costo from public._t_producto where id = v_producto_id;
   assert v_existencia = 29, format('existencia debió quedar en 29 (10 - 1 venta + 20 compra), quedó en %s', v_existencia);
   assert v_costo = 2200, format('producto.costo debió actualizarse a 2200 (costo de esta compra), quedó en %s', v_costo);
 
@@ -1529,14 +1585,14 @@ begin
     'eeeeeeee-eeee-eeee-eeee-eeeeeeeeee09'::uuid
   ) into v_venta;
 
-  select costo_unitario into v_costo from public.venta_linea where venta_id = v_venta.id;
+  select costo_unitario into v_costo from public._t_venta_linea where venta_id = v_venta.id;
   assert v_costo = 1500,
     format('venta_linea.costo_unitario debió congelar el costo del producto (1500), fue %s', v_costo);
 
   -- Sube el costo del producto DESPUÉS de la venta — el snapshot no debe moverse.
   update public.producto set costo = 9999 where id = v_prod;
 
-  select costo_unitario into v_costo from public.venta_linea where venta_id = v_venta.id;
+  select costo_unitario into v_costo from public._t_venta_linea where venta_id = v_venta.id;
   assert v_costo = 1500,
     format('costo_unitario no debe cambiar retroactivamente al editar producto.costo; quedó en %s', v_costo);
 end $$;
@@ -2451,7 +2507,7 @@ begin
   ) into v_venta;
   assert v_venta.total = 1500, format('3 x 500 debió cobrar 1500, cobró %s', v_venta.total);
 
-  select * into v_l from public.venta_linea where venta_id = v_venta.id;
+  select * into v_l from public._t_venta_linea where venta_id = v_venta.id;
   assert v_l.producto_id is null, 'FUGA: una línea genérica no debió llevar producto_id';
   assert v_l.costo_unitario is null, 'una línea genérica no tiene costo (no hay catálogo que consultar)';
   assert v_l.nombre = 'Chicle suelto', format('nombre debió ser la descripción libre, fue "%s"', v_l.nombre);
@@ -3253,11 +3309,705 @@ begin
   end;
 end $$;
 
+-- Tampoco TRUNCATE (no pasa por RLS) ni, para anon, ninguna escritura
+-- (auditoría 9-dic-2026, hallazgos bajos).
+reset role;
+do $$
+begin
+  assert not has_table_privilege('authenticated', 'public._zz_default_acl_test', 'truncate'),
+    'FUGA: una tabla nueva de public nació con TRUNCATE para authenticated';
+  assert not has_table_privilege('anon', 'public._zz_default_acl_test', 'truncate'),
+    'FUGA: una tabla nueva de public nació con TRUNCATE para anon';
+end $$;
+
 -- Se borra ya: en Supabase el event trigger `ensure_rls` le prende RLS a toda
 -- tabla nueva, y la revisión del final ("toda tabla con RLS lleva el candado
 -- de bajas") la contaría como hueco. En la base de CI no existe ese trigger.
 reset role;
 drop table public._zz_default_acl_test;
+
+-- ============================================================================
+-- reporte_periodo(): el reporte se calcula en la base (auditoría 9-dic-2026,
+-- A5). Escenario fijo en un día de 2099 que ninguna otra prueba toca, con
+-- cuentas conocidas a mano — incluidos los redondeos de medio centavo.
+-- ============================================================================
+reset role;
+select set_config('request.jwt.claims', '{}', true); -- sin usuario: el trigger de bajas no aplica al armado
+
+-- Producto propio del escenario, con costo actual conocido (1500).
+insert into public.producto (tenant_id, codigo_barras, nombre, precio, costo, existencia) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '7500000000A51', 'Arroz reporte', 2500, 1500, 0);
+
+insert into public.venta (id, tenant_id, folio, estado, subtotal, total, created_at) values
+  ('a5a5a5a5-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'RP-1', 'cobrada',   1000, 1000, '2099-01-01 12:00-07'),
+  ('a5a5a5a5-0000-0000-0000-000000000002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'RP-2', 'cancelada', 9999, 9999, '2099-01-01 13:00-07'),
+  ('a5a5a5a5-0000-0000-0000-000000000003', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'RP-3', 'cobrada',   5555, 5555, '2099-01-01 14:00-07');
+
+insert into public.pago (venta_id, tenant_id, forma, monto) values
+  ('a5a5a5a5-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'efectivo', 600),
+  ('a5a5a5a5-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'tarjeta',  100),
+  ('a5a5a5a5-0000-0000-0000-000000000002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'efectivo', 9999),
+  ('a5a5a5a5-0000-0000-0000-000000000003', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'efectivo', 5555);
+
+-- Líneas de RP-1: (101−100)×0.5 = +0.5 → 1 · (100−101)×0.5 = −0.5 → 0 (como
+-- Math.round, NO −1) · Arroz sin costo congelado → costo actual 1500, aprox.
+-- · línea sin producto ni costo → excluida. Ganancia = 1 + 0 + 1000 = 1001.
+insert into public.venta_linea (venta_id, tenant_id, producto_id, nombre, precio_unitario, cantidad, importe, costo_unitario)
+select 'a5a5a5a5-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', x.producto_id, x.nombre, x.precio, x.cantidad, x.importe, x.costo
+from (values
+  ((select id from public.producto where codigo_barras = '7500000000003' and tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 'Aceite 1L',  101, 0.5, 51,   100),
+  ((select id from public.producto where codigo_barras = '7500000000003' and tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 'Aceite 1L',  100, 0.5, 50,   101),
+  ((select id from public.producto where codigo_barras = '7500000000A51' and tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 'Arroz 1kg', 2500, 1,   2500, null),
+  (null::uuid,                                                                                                                       'Genérico',   700, 1,   700,  null)
+) as x(producto_id, nombre, precio, cantidad, importe, costo);
+-- La línea de la venta cancelada no debe contar.
+insert into public.venta_linea (venta_id, tenant_id, producto_id, nombre, precio_unitario, cantidad, importe)
+values ('a5a5a5a5-0000-0000-0000-000000000002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', null, 'Cancelado', 9999, 1, 9999);
+
+-- Abono de 400 y su reverso de 100 en el mismo día: neto 300 en efectivo.
+insert into public.movimiento_cuenta (id, tenant_id, cliente_id, tipo, monto, forma, created_at) values
+  ('a5a5a5a5-0000-0000-0000-0000000000a1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ffffffff-ffff-ffff-ffff-fffffffffff1', 'abono', 400, 'efectivo', '2099-01-01 15:00-07');
+insert into public.movimiento_cuenta (tenant_id, cliente_id, tipo, monto, forma, revierte_a, created_at) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ffffffff-ffff-ffff-ffff-fffffffffff1', 'reverso_abono', 100, 'efectivo', 'a5a5a5a5-0000-0000-0000-0000000000a1', '2099-01-01 16:00-07');
+
+-- Lo que el inventario y las cuentas por cobrar deben dar, calculado aquí
+-- directo de las tablas de la tienda A.
+create temporary table _rp_esperado as
+select
+  (select coalesce(sum(round(existencia * costo)), 0) from public.producto
+    where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and costo is not null)::bigint as valor_total,
+  (select count(*) from public.producto
+    where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and costo is null and existencia > 0) as sin_costo,
+  (select count(*) from public.producto
+    where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and activo and stock_minimo is not null
+      and existencia <= stock_minimo) as stock_bajo,
+  (select coalesce(sum(saldo), 0) from public.saldo_cliente
+    where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and saldo > 0)::bigint as por_cobrar;
+grant select on _rp_esperado to authenticated;
+
+-- Dueño A: cifras exactas del día, sin nada de la tienda B.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  r jsonb := public.reporte_periodo('2099-01-01 00:00-07', '2099-01-02 00:00-07', 10);
+  e record;
+begin
+  select * into e from _rp_esperado;
+  assert (r ->> 'numTickets')::int = 1, format('reporte: numTickets %s, esperaba 1 (sin cancelada ni tienda B)', r ->> 'numTickets');
+  assert (r ->> 'ventasIngreso')::int = 1000, format('reporte: ventasIngreso %s', r ->> 'ventasIngreso');
+  assert (r ->> 'creditoOtorgado')::int = 300, format('reporte: creditoOtorgado %s', r ->> 'creditoOtorgado');
+  assert r -> 'desglosePagos' = '{"efectivo": 600, "tarjeta": 100}'::jsonb, format('reporte: desglosePagos %s', r -> 'desglosePagos');
+  assert r -> 'desgloseAbonos' = '{"efectivo": 300}'::jsonb, format('reporte: abonos netos de reversos %s', r -> 'desgloseAbonos');
+  assert r -> 'ganancia' = '{"monto": 1001, "totalLineas": 4, "lineasAproximadas": 1, "lineasSinCosto": 1}'::jsonb,
+    format('reporte: ganancia %s', r -> 'ganancia');
+  assert jsonb_array_length(r -> 'masVendidos') = 3, format('reporte: masVendidos %s', r -> 'masVendidos');
+  assert r -> 'masVendidos' -> 0 ->> 'nombre' = 'Arroz 1kg' and (r -> 'masVendidos' -> 0 ->> 'importe')::int = 2500,
+    format('reporte: el más vendido debía ser Arroz %s', r -> 'masVendidos' -> 0);
+  assert r -> 'masVendidos' -> 1 ->> 'nombre' = 'Genérico' and r -> 'masVendidos' -> 1 -> 'productoId' = 'null'::jsonb,
+    format('reporte: la línea sin producto va por nombre %s', r -> 'masVendidos' -> 1);
+  assert (r -> 'masVendidos' -> 2 ->> 'cantidad')::numeric = 1 and (r -> 'masVendidos' -> 2 ->> 'importe')::int = 101,
+    format('reporte: Aceite debía sumar sus dos líneas %s', r -> 'masVendidos' -> 2);
+  assert (r -> 'inventario' ->> 'valorTotal')::bigint = e.valor_total,
+    format('reporte: valorTotal %s, esperaba %s', r -> 'inventario' ->> 'valorTotal', e.valor_total);
+  assert (r -> 'inventario' ->> 'productosSinCosto')::int = e.sin_costo, 'reporte: productosSinCosto no cuadra';
+  assert jsonb_array_length(r -> 'inventario' -> 'stockBajo') = e.stock_bajo, 'reporte: stockBajo no cuadra';
+  assert (r ->> 'cuentasPorCobrarTotal')::bigint = e.por_cobrar,
+    format('reporte: cuentasPorCobrar %s, esperaba %s', r ->> 'cuentasPorCobrarTotal', e.por_cobrar);
+
+  -- _top recorta.
+  r := public.reporte_periodo('2099-01-01 00:00-07', '2099-01-02 00:00-07', 1);
+  assert jsonb_array_length(r -> 'masVendidos') = 1, 'reporte: _top = 1 debía dejar un solo producto';
+
+  -- Un periodo al revés no es "cero ventas": es un error.
+  begin
+    perform public.reporte_periodo('2099-01-02 00:00-07', '2099-01-01 00:00-07');
+    raise exception 'reporte: aceptó un periodo con fin antes del inicio';
+  exception when invalid_parameter_value then null;
+  end;
+end $$;
+
+-- El cajero no ve reportes (traen costos y ganancias).
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+begin
+  begin
+    perform public.reporte_periodo('2099-01-01 00:00-07', '2099-01-02 00:00-07');
+    raise exception 'FUGA: un cajero pudo leer reporte_periodo()';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- anon ni siquiera puede ejecutarla.
+reset role;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+set local role anon;
+do $$
+begin
+  begin
+    perform public.reporte_periodo('2099-01-01 00:00-07', '2099-01-02 00:00-07');
+    raise exception 'FUGA: anon pudo ejecutar reporte_periodo()';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- ============================================================================
+-- Precios y costos (auditoría 9-dic-2026, A6 y M1): candado de datos, solo
+-- el dueño cambia precios/costos y niveles, bitácora, y costos ocultos a la
+-- cajera.
+-- ============================================================================
+reset role;
+select set_config('request.jwt.claims', '{}', true);
+
+-- (1) CHECKs: precio > 0, costo >= 0 (vacíos se permiten).
+do $$
+begin
+  begin
+    insert into public.producto (tenant_id, nombre, precio) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Precio cero', 0);
+    raise exception 'FUGA: se aceptó un producto con precio 0';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.producto (tenant_id, nombre, precio, costo) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Costo negativo', 100, -1);
+    raise exception 'FUGA: se aceptó un costo negativo';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.producto set precio = -500 where codigo_barras = '7500000000A51';
+    raise exception 'FUGA: se aceptó un precio negativo';
+  exception when check_violation then null;
+  end;
+end $$;
+
+-- Producto del escenario + un cambio hecho por "script" (sin usuario): pasa
+-- y queda en bitácora con usuario null.
+insert into public.producto (id, tenant_id, codigo_barras, nombre, precio, costo) values
+  ('a6a6a6a6-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '75000000A601', 'Galletas A6', 1500, 900);
+update public.producto set precio = 1600 where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+do $$
+begin
+  assert (select count(*) from public.cambio_precio
+           where producto_id = 'a6a6a6a6-0000-0000-0000-000000000001' and usuario_id is null) = 3,
+    'bitácora: el alta (precio y costo) y el cambio de precio por script debían quedar con usuario null';
+end $$;
+
+-- (2) y (5) Cajera A.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_id uuid;
+  v_n  int;
+  v_x  int;
+begin
+  -- No cambia precio ni costo de un producto existente.
+  begin
+    update public.producto set precio = 1 where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+    raise exception 'FUGA: la cajera cambió un precio';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.producto set costo = 1 where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+    raise exception 'FUGA: la cajera cambió un costo';
+  exception when insufficient_privilege then null;
+  end;
+  -- Sí edita lo demás (y eso no llena la bitácora).
+  update public.producto set nombre = 'Galletas A6 (caja)' where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+  get diagnostics v_n = row_count;
+  assert v_n = 1, 'la cajera debía poder renombrar un producto';
+
+  -- Da de alta con precio (queda en bitácora a su nombre), pero no con costo.
+  insert into public.producto (tenant_id, nombre, precio)
+  values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Alta de cajera', 2200)
+  returning id into v_id;
+  begin
+    insert into public.producto (tenant_id, nombre, precio, costo)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Alta con costo', 2200, 1000);
+    raise exception 'FUGA: la cajera capturó un costo';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- No lee costos: ni la columna, ni `*`, ni la RPC, ni compras, ni bitácora.
+  begin
+    select costo into v_x from public.producto where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+    raise exception 'FUGA: la cajera leyó producto.costo';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform * from public.producto limit 1;
+    raise exception 'FUGA: la cajera leyó producto con *';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    select costo_unitario into v_x from public.venta_linea limit 1;
+    raise exception 'FUGA: la cajera leyó venta_linea.costo_unitario';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.costos_productos();
+    raise exception 'FUGA: la cajera llamó costos_productos()';
+  exception when insufficient_privilege then null;
+  end;
+  select count(*) into v_n from public.compra;
+  assert v_n = 0, format('FUGA: la cajera vio %s compra(s) de proveedor', v_n);
+  select count(*) into v_n from public.compra_linea;
+  assert v_n = 0, format('FUGA: la cajera vio %s línea(s) de compra', v_n);
+  select count(*) into v_n from public.cambio_precio;
+  assert v_n = 0, format('FUGA: la cajera leyó %s renglón(es) de la bitácora', v_n);
+
+  -- Sí lee lo que necesita para vender.
+  select count(*) into v_n from public.producto where precio is not null;
+  assert v_n > 0, 'la cajera debía leer precios';
+
+  -- Niveles de precio: no los crea, cambia ni borra.
+  begin
+    insert into public.precio_nivel (tenant_id, producto_id, nombre, precio, orden)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a6a6a6a6-0000-0000-0000-000000000001', 'mayoreo', 1400, 0);
+    raise exception 'FUGA: la cajera creó un nivel de precio';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Sprint 21 · D: no saca productos del catálogo (ni los regresa).
+  begin
+    update public.producto set activo = false where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+    raise exception 'FUGA: la cajera desactivó un producto';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+reset role;
+do $$
+begin
+  assert exists (select 1 from public.cambio_precio
+                  where usuario_id = '00000000-0000-0000-0000-00000000000a'
+                    and campo = 'precio' and antes is null and despues = 2200),
+    'bitácora: el alta de la cajera debía quedar a su nombre';
+end $$;
+
+-- (2), (3) y (4) Dueño A.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_costos jsonb;
+  v_nivel  uuid;
+  v_n      int;
+begin
+  update public.producto set precio = 1700, costo = 950 where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+  get diagnostics v_n = row_count;
+  assert v_n = 1, 'el dueño debía poder cambiar precio y costo';
+
+  v_costos := public.costos_productos(array['a6a6a6a6-0000-0000-0000-000000000001'::uuid]);
+  assert v_costos = '{"a6a6a6a6-0000-0000-0000-000000000001": 950}'::jsonb,
+    format('costos_productos(_ids): %s', v_costos);
+  v_costos := public.costos_productos();
+  assert v_costos ? 'a6a6a6a6-0000-0000-0000-000000000001' and jsonb_typeof(v_costos) = 'object',
+    'costos_productos(): debía traer el catálogo de la tienda';
+  assert not exists (select 1 from public.producto p where p.tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'),
+    'FUGA: el dueño A vio productos de B';
+
+  -- Bitácora: el dueño la lee, con antes y después.
+  assert exists (select 1 from public.cambio_precio
+                  where producto_id = 'a6a6a6a6-0000-0000-0000-000000000001'
+                    and campo = 'precio' and antes = 1600 and despues = 1700
+                    and usuario_id = '00000000-0000-0000-0000-0000000000da'),
+    'bitácora: falta el cambio de precio 1600 → 1700 del dueño';
+  assert exists (select 1 from public.cambio_precio
+                  where producto_id = 'a6a6a6a6-0000-0000-0000-000000000001'
+                    and campo = 'costo' and antes = 900 and despues = 950),
+    'bitácora: falta el cambio de costo 900 → 950';
+
+  -- Niveles: el dueño sí, y cada cambio queda en bitácora.
+  insert into public.precio_nivel (tenant_id, producto_id, nombre, precio, orden)
+  values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a6a6a6a6-0000-0000-0000-000000000001', 'mayoreo', 1400, 0)
+  returning id into v_nivel;
+  update public.precio_nivel set precio = 1350 where id = v_nivel;
+  delete from public.precio_nivel where id = v_nivel;
+  select count(*) into v_n from public.cambio_precio where precio_nivel_id = v_nivel and campo = 'nivel';
+  assert v_n = 3, format('bitácora: alta, cambio y baja del nivel debían ser 3 renglones, hay %s', v_n);
+
+  -- Nadie escribe la bitácora a mano.
+  begin
+    insert into public.cambio_precio (tenant_id, producto_id, campo, antes, despues)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a6a6a6a6-0000-0000-0000-000000000001', 'precio', 1, 2);
+    raise exception 'FUGA: se escribió la bitácora a mano';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.cambio_precio where producto_id = 'a6a6a6a6-0000-0000-0000-000000000001';
+    raise exception 'FUGA: se borró la bitácora';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Compras: el dueño sí las ve.
+  select count(*) into v_n from public.compra;
+  assert v_n > 0, 'el dueño debía ver las compras de su tienda';
+
+  -- Sprint 21 · D: el dueño desactiva y reactiva (en lote: varias filas).
+  update public.producto set activo = false
+   where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+  get diagnostics v_n = row_count;
+  assert v_n = 1, 'el dueño debía poder desactivar un producto';
+  update public.producto set activo = true
+   where id = 'a6a6a6a6-0000-0000-0000-000000000001';
+  assert (select activo from public.producto where id = 'a6a6a6a6-0000-0000-0000-000000000001'),
+    'el dueño debía poder reactivar el producto';
+end $$;
+
+-- ============================================================================
+-- Cola offline (auditoría 9-dic-2026, M4, B10 y B3): una venta offline se
+-- cobra con los precios de su hora real, lo atorado tiene salida registrada,
+-- y la sucursal debe ser de la tienda.
+-- ============================================================================
+reset role;
+select set_config('request.jwt.claims', '{}', true);
+
+-- Producto con historia: hace 3 h se dio de alta a $10.00 (costo $6.00) con
+-- nivel mayoreo a $9.00; hace 1 h subió a $12.00 (costo $7.00) y el nivel a
+-- $9.50. Las horas de la bitácora se mueven a mano (en la prueba todo pasa en
+-- una sola transacción).
+insert into public.producto (id, tenant_id, codigo_barras, nombre, precio, costo) values
+  ('c4c4c4c4-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '75000000M401', 'Frijol M4', 1000, 600);
+insert into public.precio_nivel (id, tenant_id, producto_id, nombre, precio, orden) values
+  ('c4c4c4c4-0000-0000-0000-000000000002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'c4c4c4c4-0000-0000-0000-000000000001', 'mayoreo', 900, 0);
+update public.producto set precio = 1200, costo = 700 where id = 'c4c4c4c4-0000-0000-0000-000000000001';
+update public.precio_nivel set precio = 950 where id = 'c4c4c4c4-0000-0000-0000-000000000002';
+update public.cambio_precio set created_at = now() - interval '3 hours'
+ where producto_id = 'c4c4c4c4-0000-0000-0000-000000000001' and antes is null;
+update public.cambio_precio set created_at = now() - interval '1 hour'
+ where producto_id = 'c4c4c4c4-0000-0000-0000-000000000001' and antes is not null;
+select set_config('prueba.sucursal_b',
+  (select id::text from public.sucursal where tenant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' limit 1), true);
+
+-- Cajera A.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v       public.venta;
+  v_n     int;
+  linea   constant jsonb := '[{"producto_id":"c4c4c4c4-0000-0000-0000-000000000001","cantidad":2}]';
+  mayoreo constant jsonb := '[{"producto_id":"c4c4c4c4-0000-0000-0000-000000000001","cantidad":1,"nivel_id":"c4c4c4c4-0000-0000-0000-000000000002"}]';
+begin
+  -- (1) Venta offline de hace 2 h, cobrada a $10.00: entra con ese precio.
+  v := public.crear_venta(null, linea, '[{"forma":"efectivo","monto":2000,"recibido":2000}]',
+                          gen_random_uuid(), now() - interval '2 hours');
+  assert v.total = 2000, format('M4: la venta offline debía cobrarse a $10.00 c/u, total %s', v.total);
+  perform set_config('prueba.venta_vieja', v.id::text, true);
+
+  -- (2) Nivel de precio: el de esa hora ($9.00).
+  v := public.crear_venta(null, mayoreo, '[{"forma":"efectivo","monto":900,"recibido":900}]',
+                          gen_random_uuid(), now() - interval '2 hours');
+  assert v.total = 900, format('M4: el nivel debía cobrarse a $9.00, total %s', v.total);
+
+  -- (3) En línea: el precio de ahora; el viejo ya no cuadra.
+  begin
+    perform public.crear_venta(null, linea, '[{"forma":"efectivo","monto":2000,"recibido":2000}]', gen_random_uuid(), null);
+    raise exception 'FUGA: una venta en línea se cobró con el precio viejo';
+  exception when raise_exception then
+    if sqlerrm not like 'El pago%no coincide%' then raise; end if;
+  end;
+  v := public.crear_venta(null, linea, '[{"forma":"efectivo","monto":2400,"recibido":2400}]', gen_random_uuid(), null);
+  assert v.total = 2400, format('M4: en línea debía cobrar $12.00 c/u, total %s', v.total);
+  perform set_config('prueba.venta_nueva', v.id::text, true);
+
+  -- (4) Reloj de la caja atrasado: la hora dice "antes del cambio" pero la
+  -- cajera cobró el precio nuevo que veía en pantalla. Cuadra con el de ahora.
+  v := public.crear_venta(null, linea, '[{"forma":"efectivo","monto":2400,"recibido":2400}]',
+                          gen_random_uuid(), now() - interval '2 hours');
+  assert v.total = 2400, format('M4: con reloj atrasado debía aceptar el precio actual, total %s', v.total);
+
+  -- (5) Ni el precio de entonces ni el de ahora: truena como siempre.
+  begin
+    perform public.crear_venta(null, linea, '[{"forma":"efectivo","monto":2100,"recibido":2100}]',
+                               gen_random_uuid(), now() - interval '2 hours');
+    raise exception 'FUGA: se aceptó un monto que no es ningún precio del catálogo';
+  exception when raise_exception then
+    if sqlerrm not like 'El pago%no coincide%' then raise; end if;
+  end;
+
+  -- (6) B3: sucursal de otra tienda.
+  begin
+    perform public.crear_venta(current_setting('prueba.sucursal_b')::uuid, linea,
+                               '[{"forma":"efectivo","monto":2400,"recibido":2400}]', gen_random_uuid(), null);
+    raise exception 'FUGA: crear_venta aceptó una sucursal de otra tienda';
+  exception when raise_exception then
+    if sqlerrm <> 'Sucursal inválida.' then raise; end if;
+  end;
+
+  -- (7) La historia de precios/costos no se lee directo.
+  begin
+    perform public.valor_en('costo', 'c4c4c4c4-0000-0000-0000-000000000001', null, 0, now() - interval '2 hours');
+    raise exception 'FUGA: la cajera llamó valor_en() (expone costos)';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- (8) Resoluciones: solo el dueño las escribe y las lee.
+  begin
+    perform public.registrar_resolucion_offline(gen_random_uuid(), 'venta', 'descartada', 'me equivoqué');
+    raise exception 'FUGA: la cajera descartó una operación offline';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.resolucion_offline (tenant_id, idempotencia, tipo, accion, resuelto_por, motivo)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', gen_random_uuid(), 'venta', 'descartada',
+            '00000000-0000-0000-0000-00000000000a', 'a mano');
+    raise exception 'FUGA: se escribió resolucion_offline directo';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- El costo congelado también es el de la hora de la venta.
+reset role;
+do $$
+declare v_costo int;
+begin
+  select costo_unitario into v_costo from public._t_venta_linea where venta_id = current_setting('prueba.venta_vieja')::uuid;
+  assert v_costo = 600, format('M4: la venta vieja debía congelar el costo de entonces ($6.00), quedó %s', v_costo);
+  select costo_unitario into v_costo from public._t_venta_linea where venta_id = current_setting('prueba.venta_nueva')::uuid;
+  assert v_costo = 700, format('M4: la venta en línea debía congelar el costo actual ($7.00), quedó %s', v_costo);
+end $$;
+
+-- Dueño A: registra una resolución; repetirla no duplica.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  k  constant uuid := 'c4c4c4c4-0000-0000-0000-0000000000f1';
+  r1 public.resolucion_offline;
+  r2 public.resolucion_offline;
+  v_n int;
+begin
+  r1 := public.registrar_resolucion_offline(k, 'venta', 'descartada', '  El cliente devolvió todo  ',
+          '00000000-0000-0000-0000-00000000000a', 'El pago no coincide',
+          '{"folio_local":"LOCAL-000001","total":2000}', now() - interval '1 hour');
+  assert r1.resuelto_por = '00000000-0000-0000-0000-0000000000da' and r1.motivo = 'El cliente devolvió todo',
+    format('resolución mal guardada: %s', row_to_json(r1));
+  r2 := public.registrar_resolucion_offline(k, 'venta', 'descartada', 'otra vez');
+  assert r2.id = r1.id, 'repetir la misma resolución debía regresar la ya guardada';
+  select count(*) into v_n from public.resolucion_offline where idempotencia = k;
+  assert v_n = 1, format('el dueño debía ver 1 resolución, ve %s', v_n);
+
+  begin
+    perform public.registrar_resolucion_offline(gen_random_uuid(), 'venta', 'descartada', 'no');
+    raise exception 'FUGA: se aceptó un motivo vacío';
+  exception when raise_exception then null;
+  end;
+  begin
+    perform public.registrar_resolucion_offline(gen_random_uuid(), 'venta', 'subida_por_otro', 'Lupita ya no trabaja aquí',
+                                                '00000000-0000-0000-0000-0000000000bb');
+    raise exception 'FUGA: se aceptó un usuario original de otra tienda';
+  exception when raise_exception then null;
+  end;
+end $$;
+
+-- ============================================================================
+-- Nombre de la tienda (Configuración, 9-dic-2026): el dueño cambia el nombre
+-- de SU tienda y nada más de esa fila; la cajera no cambia nada.
+-- ============================================================================
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_n int;
+begin
+  update public.tenant set nombre = 'Tienda de la cajera' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  get diagnostics v_n = row_count;
+  assert v_n = 0, 'FUGA: la cajera cambió el nombre de la tienda';
+end $$;
+
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_n      int;
+  v_nombre text;
+begin
+  update public.tenant set nombre = 'Abarrotes Prueba' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  get diagnostics v_n = row_count;
+  assert v_n = 1, 'el dueño debía poder cambiar el nombre de su tienda';
+  select nombre into v_nombre from public.tenant where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  assert v_nombre = 'Abarrotes Prueba', format('nombre de la tienda: %s', v_nombre);
+
+  -- Otra tienda: RLS la esconde (0 filas, sin error).
+  update public.tenant set nombre = 'Robada' where id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+  get diagnostics v_n = row_count;
+  assert v_n = 0, 'FUGA: el dueño A cambió el nombre de la tienda B';
+
+  -- Plan, suscripción, módulos y giro no son columnas del dueño.
+  begin
+    update public.tenant set plan = 'completo' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: el dueño cambió su plan directo';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.tenant set estado_suscripcion = 'activa' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: el dueño cambió su estado de suscripción';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.tenant set modulos_activos = '{}'::jsonb where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: el dueño cambió sus módulos directo';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.tenant (id, nombre, tipo_negocio, familia) values (gen_random_uuid(), 'Nueva', 'abarrotes', 'comercio');
+    raise exception 'FUGA: un usuario creó una tienda directo';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Nombre vacío o demasiado largo: el CHECK lo rechaza.
+  begin
+    update public.tenant set nombre = '   ' where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: el nombre de la tienda quedó vacío';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.tenant set nombre = repeat('x', 61) where id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    raise exception 'FUGA: el nombre de la tienda pasó de 60 caracteres';
+  exception when check_violation then null;
+  end;
+end $$;
+
+-- ============================================================================
+-- Latido de caja (observabilidad, 9-dic-2026): la cajera reporta el resumen de
+-- su cola solo por la RPC; solo el dueño lo lee; tope de 20 cajas por tienda.
+-- ============================================================================
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_n int;
+  i   int;
+begin
+  perform public.registrar_latido_caja('1a71d000-0000-0000-0000-000000000001'::uuid, 3, 1, 0,
+                                       now() - interval '2 hours', 'Windows · Chrome', 'v-prueba');
+  -- Un segundo latido del mismo dispositivo actualiza, no duplica.
+  perform public.registrar_latido_caja('1a71d000-0000-0000-0000-000000000001'::uuid, 2, 1, 0,
+                                       now() - interval '2 hours', 'Windows · Chrome', 'v-prueba');
+
+  select count(*) into v_n from public.latido_caja;
+  assert v_n = 0, format('FUGA: la cajera leyó %s latido(s) de caja', v_n);
+  begin
+    insert into public.latido_caja (tenant_id, dispositivo_id, pendientes)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', gen_random_uuid(), 0);
+    raise exception 'FUGA: la cajera escribió latido_caja directo';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Tope: 25 dispositivos más dejan la tienda en 20 renglones.
+  for i in 1..25 loop
+    perform public.registrar_latido_caja(gen_random_uuid(), 0, 0, 0);
+  end loop;
+end $$;
+
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_n int;
+  v_l public.latido_caja;
+begin
+  select count(*) into v_n from public.latido_caja;
+  assert v_n = 20, format('latido: el tope debía dejar 20 cajas, hay %s', v_n);
+  assert not exists (select 1 from public.latido_caja
+                      where dispositivo_id = '1a71d000-0000-0000-0000-000000000001'),
+    'latido: la caja más vieja debía salir al pasar el tope';
+
+  perform public.registrar_latido_caja('1a71d000-0000-0000-0000-0000000000d1'::uuid, 4, 0, 1,
+                                       now() + interval '1 day', null, null);
+  select * into v_l from public.latido_caja where dispositivo_id = '1a71d000-0000-0000-0000-0000000000d1';
+  assert v_l.pendientes = 4 and v_l.en_espera = 1 and v_l.usuario_id = '00000000-0000-0000-0000-0000000000da',
+    format('latido del dueño: %s', row_to_json(v_l));
+  assert v_l.mas_viejo_en <= clock_timestamp(), 'latido: una hora futura debía recortarse a ahora';
+  assert v_l.tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'latido: la tienda la pone el servidor';
+end $$;
+
+-- ============================================================================
+-- Hallazgos bajos (auditoría 9-dic-2026, B1, B2, B5 y TRUNCATE).
+-- ============================================================================
+reset role;
+do $$
+declare
+  v_lista text;
+begin
+  -- B1: ninguna función nuestra de public se puede llamar sin sesión.
+  select string_agg(p.oid::regprocedure::text, ', ') into v_lista
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+     and has_function_privilege('anon', p.oid, 'execute');
+  assert v_lista is null, format('FUGA (B1): anon puede ejecutar %s', v_lista);
+
+  -- Las que la app llama siguen abiertas para authenticated.
+  assert has_function_privilege('authenticated', 'public.crear_venta(uuid, jsonb, jsonb, uuid, timestamptz, uuid, boolean)', 'execute'),
+    'B1: authenticated perdió crear_venta()';
+  assert has_function_privilege('authenticated', 'public.mi_sesion()', 'execute'),
+    'B1: authenticated perdió mi_sesion()';
+  assert has_function_privilege('authenticated', 'public.current_tenant_id()', 'execute'),
+    'B1: authenticated perdió current_tenant_id() (la usan las políticas)';
+  -- Y las internas siguen cerradas.
+  assert not has_function_privilege('authenticated', 'public.valor_en(text, uuid, uuid, integer, timestamptz)', 'execute'),
+    'FUGA (B1): authenticated puede llamar valor_en()';
+
+  -- TRUNCATE no pasa por RLS: nadie con sesión (ni sin ella) lo tiene.
+  select string_agg(format('%s:%s', g, c.relname), ', ') into v_lista
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    cross join unnest(array['anon', 'authenticated']) as g
+   where n.nspname = 'public' and c.relkind in ('r', 'p')
+     and has_table_privilege(g, c.oid, 'truncate');
+  assert v_lista is null, format('FUGA: TRUNCATE en %s', v_lista);
+
+  -- anon no escribe en ninguna tabla.
+  select string_agg(c.relname, ', ') into v_lista
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relkind in ('r', 'p')
+     and (has_table_privilege('anon', c.oid, 'insert') or has_table_privilege('anon', c.oid, 'update')
+          or has_table_privilege('anon', c.oid, 'delete'));
+  assert v_lista is null, format('FUGA: anon puede escribir en %s', v_lista);
+
+  -- B5: las tablas de dinero no tienen escritura directa para authenticated,
+  -- ni por GRANT de tabla ni de columna.
+  select string_agg(t, ', ') into v_lista
+    from unnest(array['venta', 'venta_linea', 'pago', 'folio_contador', 'turno', 'movimiento_inventario',
+                      'movimiento_cuenta', 'movimiento_caja', 'devolucion', 'devolucion_linea', 'compra',
+                      'compra_linea', 'cambio_precio', 'resolucion_offline']) as t
+   where has_table_privilege('authenticated', 'public.' || t, 'insert')
+      or has_table_privilege('authenticated', 'public.' || t, 'update')
+      or has_table_privilege('authenticated', 'public.' || t, 'delete')
+      or has_any_column_privilege('authenticated', 'public.' || t, 'insert')
+      or has_any_column_privilege('authenticated', 'public.' || t, 'update');
+  assert v_lista is null, format('FUGA (B5): authenticated puede escribir directo en %s', v_lista);
+end $$;
+
+-- B2: un tenant_id en la raíz del JWT (no en app_metadata) no cuenta.
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}', true);
+set local role authenticated;
+do $$
+declare v_n int;
+begin
+  assert public.current_tenant_id() is null, 'FUGA (B2): current_tenant_id() aceptó un tenant_id fuera de app_metadata';
+  select count(*) into v_n from public.venta;
+  assert v_n = 0, format('FUGA (B2): con el tenant en la raíz del JWT se leyeron %s venta(s)', v_n);
+end $$;
+reset role;
 
 -- ============================================================================
 -- Sesión ligada al JWT y bajas de empleados (auditoría 9-dic-2026, A7 y M3).

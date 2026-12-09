@@ -5,6 +5,7 @@ import { SonidoErrorToggle } from "./_components/sonido-error-toggle";
 import { AlmacenamientoPersistente } from "./_components/almacenamiento-persistente";
 import { RevocarPinBoton } from "./_components/revocar-pin-boton";
 import { BajaUsuarioBoton } from "./_components/baja-usuario-boton";
+import { NombreNegocioForm } from "./_components/nombre-negocio-form";
 
 // Solo dueño-admin (un cajero es redirigido a /cobro). Lee datos del tenant
 // bajo RLS: lo que se ve aquí ya viene filtrado al tenant del usuario.
@@ -47,8 +48,10 @@ export default async function ConfiguracionPage() {
         {/* Negocio */}
         <section className="clay-panel rounded-xl bg-card p-4">
           <h2 className="mono mb-3 text-[11px] text-muted-foreground">Negocio</h2>
+          <div className="mb-2 text-sm">
+            <NombreNegocioForm nombreInicial={sesion.tenant.nombre} />
+          </div>
           <dl className="flex flex-col gap-2 text-sm">
-            <Row k="Nombre" v={sesion.tenant.nombre} />
             <Row k="Giro" v={sesion.tenant.tipo_negocio} />
             <Row k="Familia" v={sesion.tenant.familia} />
           </dl>

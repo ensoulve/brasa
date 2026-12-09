@@ -17,13 +17,22 @@ import {
   cerrarTurno,
   registrarMovimientoCaja,
 } from "@/lib/turno/actions";
-import { esErrorDeRed, esErrorDeSesion } from "./cola";
+import {
+  esErrorDeRed,
+  esErrorDeSesion,
+  esperadoDe,
+  motivoDeEsperaDelError,
+  type DuenoEnCola,
+  type OpcionesProcesar,
+} from "./cola";
+import { operadorActual } from "./operador";
 import { STORE_TURNO_PENDIENTE, eliminar, guardar, obtenerTodos } from "./db";
 import { actualizarTurnoLocalPorApertura, esIdTurnoLocal, leerEstadoTurnoLocal } from "./turno-local";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 type EstadoPendiente = "pendiente" | "error";
 
-interface Base {
+interface Base extends DuenoEnCola {
   idempotencia: string;
   creadoEn: string; // ISO — hora real del evento
   estado: EstadoPendiente;
@@ -63,10 +72,14 @@ export type EventoTurnoPendiente = EventoAbrir | EventoCerrar | EventoMovimiento
 // Omit<Union, K> colapsa a solo las propiedades COMPARTIDAS entre variantes
 // (keyof de una unión no distribuye) — un condicional distributivo sí
 // preserva cada variante con sus propios campos menos estado/ultimoError.
-type SinEstado<T> = T extends unknown ? Omit<T, "estado" | "ultimoError"> : never;
+type SinEstado<T> = T extends unknown ? Omit<T, "estado" | "ultimoError" | "dueno" | "esperando"> : never;
 
 export async function encolarEventoTurno(evento: SinEstado<EventoTurnoPendiente>): Promise<void> {
-  await guardar<EventoTurnoPendiente>(STORE_TURNO_PENDIENTE, { ...evento, estado: "pendiente" } as EventoTurnoPendiente);
+  await guardar<EventoTurnoPendiente>(STORE_TURNO_PENDIENTE, {
+    ...evento,
+    estado: "pendiente",
+    dueno: operadorActual() ?? undefined,
+  } as EventoTurnoPendiente);
 }
 
 export async function listarEventosTurnoPendientes(): Promise<EventoTurnoPendiente[]> {
@@ -120,44 +133,82 @@ async function resolverTurnoId(
 // el registro sigue "pendiente" y se reintenta en el próximo ciclo).
 export type ResultadoSincronizacion = "listo" | "cortar";
 
+// Un cierre o movimiento cuyo turno se abrió offline necesita que la apertura
+// suba primero. Si la apertura sigue en la cola (esperando a su dueño, o con
+// error), este evento la espera con ella en vez de quedar en error; si ya no
+// está en ningún lado, sí es un error.
+async function esperarApertura(
+  evento: EventoCerrar | EventoMovimiento,
+  mensaje: string,
+): Promise<ResultadoSincronizacion> {
+  const apertura = evento.aperturaIdempotencia
+    ? (await obtenerTodos<EventoTurnoPendiente>(STORE_TURNO_PENDIENTE)).find(
+        (e) => e.idempotencia === evento.aperturaIdempotencia,
+      )
+    : undefined;
+  if (apertura?.estado === "error") {
+    throw new Error("La apertura de este turno no se pudo subir: revísala primero.");
+  }
+  if (apertura) {
+    await guardar<EventoTurnoPendiente>(STORE_TURNO_PENDIENTE, {
+      ...evento,
+      estado: "pendiente",
+      esperando: apertura.esperando,
+      ultimoError: undefined,
+    });
+    return "listo";
+  }
+  throw new Error(mensaje);
+}
+
 // Procesa UN evento de turno. `resueltos` (idempotencia de apertura -> id
 // real) lo comparte toda la corrida — ver resolverTurnoId.
 export async function procesarEventoTurno(
   evento: EventoTurnoPendiente,
   resueltos: Map<string, string>,
+  opciones: OpcionesProcesar = {},
 ): Promise<ResultadoSincronizacion> {
+  const esperado = opciones.aMiNombre ? undefined : esperadoDe(evento);
   try {
     if (evento.tipo === "abrir") {
-      const turno = await abrirTurno(evento.fondoInicial, {
+      const turno = desenvolver(await abrirTurno(evento.fondoInicial, {
         idempotencia: evento.idempotencia,
         creadoEn: evento.creadoEn,
-      });
+        esperado,
+      }));
       resueltos.set(evento.idempotencia, turno.id);
       await actualizarTurnoLocalPorApertura(evento.idempotencia, turno);
     } else if (evento.tipo === "cerrar") {
       const turnoId = await resolverTurnoId(evento.turnoId, evento.aperturaIdempotencia, resueltos);
-      if (!turnoId) throw new Error("El turno a cerrar todavía no sincroniza su apertura.");
-      await cerrarTurno(turnoId, evento.conteoEfectivo, {
+      if (!turnoId) return esperarApertura(evento, "El turno a cerrar todavía no sincroniza su apertura.");
+      desenvolver(await cerrarTurno(turnoId, evento.conteoEfectivo, {
         idempotencia: evento.idempotencia,
         creadoEn: evento.creadoEn,
-      });
+        esperado,
+      }));
     } else if (evento.tipo === "movimiento") {
       const turnoId = await resolverTurnoId(evento.turnoId, evento.aperturaIdempotencia, resueltos);
-      if (!turnoId) throw new Error("El turno de este movimiento todavía no sincroniza su apertura.");
-      await registrarMovimientoCaja(turnoId, evento.movTipo, evento.monto, {
+      if (!turnoId) return esperarApertura(evento, "El turno de este movimiento todavía no sincroniza su apertura.");
+      desenvolver(await registrarMovimientoCaja(turnoId, evento.movTipo, evento.monto, {
         motivo: evento.motivo ?? undefined,
         idempotencia: evento.idempotencia,
         creadoEn: evento.creadoEn,
-      });
+        esperado,
+      }));
     } else {
-      await cancelarMovimientoCaja(evento.movimientoId, { idempotencia: evento.idempotencia });
+      desenvolver(await cancelarMovimientoCaja(evento.movimientoId, { idempotencia: evento.idempotencia, esperado }));
     }
   } catch (e) {
     if (esErrorDeRed(e) || esErrorDeSesion(e)) return "cortar"; // sin red real, o sin sesión — reintentable
+    const espera = motivoDeEsperaDelError(e);
+    if (espera) {
+      await guardar<EventoTurnoPendiente>(STORE_TURNO_PENDIENTE, { ...evento, estado: "pendiente", esperando: espera, ultimoError: undefined });
+      return "listo";
+    }
     await guardar<EventoTurnoPendiente>(STORE_TURNO_PENDIENTE, {
       ...evento,
       estado: "error",
-      ultimoError: e instanceof Error ? e.message : "Error desconocido al sincronizar.",
+      ultimoError: mensajeDeError(e, "Error desconocido al sincronizar."),
     });
     return "listo";
   }

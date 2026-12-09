@@ -6,6 +6,7 @@
 
 import { useState, useTransition } from "react";
 import { cambiarActivoUsuario } from "@/lib/auth/equipo-actions";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 interface Props {
   usuarioId: string;
@@ -22,10 +23,10 @@ export function BajaUsuarioBoton({ usuarioId, nombre, activo }: Props) {
     setError(null);
     startTransition(async () => {
       try {
-        await cambiarActivoUsuario(usuarioId, nuevo);
+        desenvolver(await cambiarActivoUsuario(usuarioId, nuevo));
         setConfirmando(false);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "No se pudo guardar el cambio.");
+        setError(mensajeDeError(e, "No se pudo guardar el cambio."));
       }
     });
   }

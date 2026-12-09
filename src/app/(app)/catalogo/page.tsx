@@ -13,7 +13,7 @@ export default async function CatalogoPage() {
   // requireSesion() antes de pedirlo.
   const [sesion, productos] = await Promise.all([
     requireSesion(),
-    listarProductos({ soloActivos: false }),
+    listarProductos({ soloActivos: false, conCostos: true }),
   ]);
   const esDueno = tieneRol(sesion, "dueno_admin");
 

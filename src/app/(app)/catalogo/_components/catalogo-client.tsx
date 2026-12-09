@@ -11,12 +11,13 @@ import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { Input } from "@/components/ui/input";
 import { KeyHint } from "@/components/ui/key-hint";
 import { cn } from "@/lib/utils";
-import { actualizarPrecioLote, toggleActivo, actualizarProducto } from "@/lib/catalogo/actions";
+import { actualizarPrecioLote, toggleActivo, cambiarActivoLote, actualizarProducto } from "@/lib/catalogo/actions";
 import { ajustarInventario, type TipoAjusteInventario } from "@/lib/inventario/actions";
 import { formatPeso, parseCantidad, parsePeso, parseUmbral } from "@/lib/catalogo/formato";
 import { AgregarForm } from "./agregar-form";
 import { NivelesEditor } from "./niveles-editor";
 import type { PrecioNivel, Producto } from "@/lib/types";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 const TIPOS_AJUSTE: { value: TipoAjusteInventario; label: string }[] = [
   { value: "entrada", label: "Entrada" },
@@ -51,7 +52,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
   const [ajusteCantidadStr, setAjusteCantidadStr] = useState("");
   const [ajusteMotivo, setAjusteMotivo]           = useState("");
 
-  // ---- niveles de precio (Sprint 9A) — editable por cualquier rol (como el
+  // ---- niveles de precio (Sprint 9A) — editable solo por el dueño (como el
   // precio); qué fila tiene el panel de niveles abierto. Foco vuelve al botón
   // "Niveles" de esa fila al cerrar (mismo criterio de teclado que inventario).
   const [editandoNivelesId, setEditandoNivelesId] = useState<string | null>(null);
@@ -153,11 +154,11 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
     setErrorGlobal(null);
     startTransition(async () => {
       try {
-        const actualizado = await actualizarProducto(id, { precio });
+        const actualizado = desenvolver(await actualizarProducto(id, { precio }));
         actualizarLocal(actualizado);
         cancelarEdit();
       } catch (e) {
-        setErrorGlobal(e instanceof Error ? e.message : "Error al guardar.");
+        setErrorGlobal(mensajeDeError(e, "Error al guardar."));
       }
     });
   }
@@ -169,14 +170,14 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
     setErrorGlobal(null);
     startTransition(async () => {
       try {
-        await actualizarPrecioLote([...seleccionados], precio);
+        desenvolver(await actualizarPrecioLote([...seleccionados], precio));
         setProductos((prev) =>
           prev.map((p) => (seleccionados.has(p.id) ? { ...p, precio } : p)),
         );
         setSeleccionados(new Set());
         setPrecioLoteStr("");
       } catch (e) {
-        setErrorGlobal(e instanceof Error ? e.message : "Error al actualizar precios.");
+        setErrorGlobal(mensajeDeError(e, "Error al actualizar precios."));
       }
     });
   }
@@ -186,12 +187,34 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
     setErrorGlobal(null);
     startTransition(async () => {
       try {
-        await toggleActivo(p.id, !p.activo);
+        desenvolver(await toggleActivo(p.id, !p.activo));
         setProductos((prev) =>
           prev.map((x) => (x.id === p.id ? { ...x, activo: !p.activo } : x)),
         );
       } catch (e) {
-        setErrorGlobal(e instanceof Error ? e.message : "Error al cambiar estado.");
+        setErrorGlobal(mensajeDeError(e, "Error al cambiar estado."));
+      }
+    });
+  }
+
+  // ---- activar / desactivar en lote (Sprint 21 · D) -------------------------
+  // Un clic, sin confirmación: igual que el interruptor de cada renglón (se
+  // deshace con "Reactivar" mostrando los inactivos). Solo el dueño: la
+  // acción y la base lo exigen también.
+  function handleActivoLote(activo: boolean) {
+    const ids = productos
+      .filter((p) => seleccionados.has(p.id) && p.activo !== activo)
+      .map((p) => p.id);
+    if (ids.length === 0) return;
+    setErrorGlobal(null);
+    startTransition(async () => {
+      try {
+        desenvolver(await cambiarActivoLote(ids, activo));
+        const cambiados = new Set(ids);
+        setProductos((prev) => prev.map((p) => (cambiados.has(p.id) ? { ...p, activo } : p)));
+        setSeleccionados(new Set());
+      } catch (e) {
+        setErrorGlobal(mensajeDeError(e, activo ? "Error al reactivar productos." : "Error al desactivar productos."));
       }
     });
   }
@@ -238,10 +261,10 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
     setErrorGlobal(null);
     startTransition(async () => {
       try {
-        const actualizado = await actualizarProducto(id, { stock_minimo: valor });
+        const actualizado = desenvolver(await actualizarProducto(id, { stock_minimo: valor }));
         actualizarLocal(actualizado);
       } catch (e) {
-        setErrorGlobal(e instanceof Error ? e.message : "Error al guardar el stock mínimo.");
+        setErrorGlobal(mensajeDeError(e, "Error al guardar el stock mínimo."));
       }
     });
   }
@@ -252,18 +275,20 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
     setErrorGlobal(null);
     startTransition(async () => {
       try {
-        const actualizado = await ajustarInventario(p.id, ajusteTipo, cantidad, ajusteMotivo.trim() || undefined);
+        const actualizado = desenvolver(await ajustarInventario(p.id, ajusteTipo, cantidad, ajusteMotivo.trim() || undefined));
         actualizarLocal(actualizado);
         setAjusteCantidadStr("");
         setAjusteMotivo("");
       } catch (e) {
-        setErrorGlobal(e instanceof Error ? e.message : "Error al ajustar el inventario.");
+        setErrorGlobal(mensajeDeError(e, "Error al ajustar el inventario."));
       }
     });
   }
 
   const todosMarcados = filtrados.length > 0 && seleccionados.size === filtrados.length;
   const algunoMarcado = seleccionados.size > 0;
+  const marcadosActivos = productos.filter((p) => seleccionados.has(p.id) && p.activo).length;
+  const marcadosInactivos = productos.filter((p) => seleccionados.has(p.id) && !p.activo).length;
 
   return (
     <>
@@ -374,6 +399,28 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
               Aplicar precio
             </Button>
           </div>
+          {marcadosActivos > 0 && (
+            <Button
+              variant="outline"
+              onClick={() => handleActivoLote(false)}
+              disabled={pending}
+              className="h-11 gap-1.5"
+            >
+              <ToggleLeft className="size-4" />
+              Desactivar seleccionados ({marcadosActivos})
+            </Button>
+          )}
+          {marcadosInactivos > 0 && (
+            <Button
+              variant="outline"
+              onClick={() => handleActivoLote(true)}
+              disabled={pending}
+              className="h-11 gap-1.5"
+            >
+              <ToggleRight className="size-4" />
+              Reactivar seleccionados ({marcadosInactivos})
+            </Button>
+          )}
           <Button
             variant="ghost"
             onClick={() => setSeleccionados(new Set())}
@@ -549,7 +596,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                               <X className="size-3.5" />
                             </button>
                           </div>
-                        ) : (
+                        ) : esDueno ? (
                           <button
                             onClick={() => abrirEditPrecio(p)}
                             title="Clic para editar el precio"
@@ -559,9 +606,26 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                               <span className="text-muted-foreground">Sin precio</span>
                             )}
                           </button>
+                        ) : (
+                          // Precios: solo el dueño los cambia (auditoría
+                          // 9-dic-2026, A6); la cajera solo los ve.
+                          <span className="mono px-2 py-1 text-sm font-medium tabular-nums">
+                            {p.precio != null ? formatPeso(p.precio) : (
+                              <span className="text-muted-foreground">Sin precio</span>
+                            )}
+                          </span>
                         )}
                         {/* Indicador + acceso al editor de niveles (Sprint 9A) —
-                            compacto por fila, el detalle se edita al abrirlo. */}
+                            compacto por fila, el detalle se edita al abrirlo.
+                            Solo el dueño los edita (A6); la cajera ve cuántos hay. */}
+                        {!esDueno ? (
+                          p.niveles.length > 0 && (
+                            <span className="mono flex items-center gap-1 px-1.5 py-1 text-[11px] text-muted-foreground">
+                              <Tags className="size-3" />
+                              {`${p.niveles.length} nivel${p.niveles.length !== 1 ? "es" : ""}`}
+                            </span>
+                          )
+                        ) : (
                         <button
                           type="button"
                           ref={(el) => {
@@ -582,6 +646,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                             ? `${p.niveles.length} nivel${p.niveles.length !== 1 ? "es" : ""}`
                             : "Niveles"}
                         </button>
+                        )}
                       </div>
                     </td>
                     {/* Existencia — el número solo lo mueven crear_venta()/ajustar_inventario().
@@ -734,9 +799,8 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                       </td>
                     </tr>
                   )}
-                  {/* Editor de niveles de precio (Sprint 9A) — disponible para
-                      cualquier rol (como el precio), no solo dueño. */}
-                  {editandoNiveles && (
+                  {/* Editor de niveles de precio (Sprint 9A) — solo dueño (A6). */}
+                  {esDueno && editandoNiveles && (
                     <tr className="border-b border-border bg-accent/20">
                       <td colSpan={colSpanTotal} className="px-3 py-3">
                         <NivelesEditor

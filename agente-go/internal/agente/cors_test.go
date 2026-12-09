@@ -1,24 +1,28 @@
 // Pruebas del candado CORS (origenPermitido): qué orígenes se aceptan para
-// emparejar/configurar/imprimir. El punto inicial de los sufijos es lo que evita
-// el bypass tipo "evilensoulve.com".
+// emparejar/configurar/imprimir. Producción va exacta (sin sufijos), así que
+// "evilensoulve.com" y cualquier subdominio quedan fuera.
 package agente
 
 import "testing"
 
 func TestOrigenPermitido(t *testing.T) {
 	// cfg SIN lista configurada -> ejercita SOLO las reglas incorporadas
-	// (localhost por puerto + sufijos de dominio del proyecto).
+	// (localhost por puerto + producción exacta).
 	sinLista := ConfigAgente{OrigenesPermitidos: nil}
 
 	casos := []struct {
 		origen    string
 		permitido bool
 	}{
-		// --- producción / previews (permitidos) ---
+		// --- producción, exacto (permitido) ---
 		{"https://brasa.ensoulve.com", true},
-		{"https://ensoulve.com", true}, // apex exacto
-		{"https://app.ensoulve-brasa.pages.dev", true},
-		{"https://ensoulve-brasa.pages.dev", true}, // apex de pages.dev
+		// Otros subdominios y las previews ya NO (auditoría 9-dic-2026, M8):
+		// cualquier página ahí podía emparejar y abrir el cajón.
+		{"https://ensoulve.com", false},
+		{"https://otro.ensoulve.com", false},
+		{"https://app.ensoulve-brasa.pages.dev", false},
+		{"https://ensoulve-brasa.pages.dev", false},
+		{"http://brasa.ensoulve.com", false}, // sin https
 
 		// --- dev localhost SOLO en 3000 / 3001 (permitidos) ---
 		{"http://localhost:3000", true},

@@ -15,7 +15,7 @@ import Link from "next/link";
 import {
   ScanLine, Search, Plus, Minus, X, Banknote, CreditCard,
   ArrowLeftRight, Check, ArrowLeft, Printer, MessageSquare, NotebookPen, UserRound, Tags,
-  Clock, Layers, CircleAlert,
+  Clock, Layers, CircleAlert, ArrowDownUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -31,6 +31,7 @@ import { resolverNivelId, nivelPorId, siguienteNivelManual, type NivelManual } f
 import { encolarVenta, esErrorDeRed } from "@/lib/offline/cola";
 import { registrarVentaLocal } from "@/lib/offline/turno-local";
 import { reproducirSonidoError } from "@/lib/cobro/sonido";
+import { calcularPagoMixto, siguienteFormaLibre, FORMAS_REALES, type FilaPagoMixto, type FormaReal, type ResultadoPagoMixto } from "@/lib/cobro/pago-mixto";
 import { imprimir } from "@/lib/impresion/imprimir";
 import { construirTicket, type LineaTicket, type PagoTicket, type TicketVenta } from "@/lib/impresion/ticket";
 import { useAgenteImpresion } from "@/lib/impresion/use-agente-impresion";
@@ -40,6 +41,7 @@ import { AyudaAtajos } from "./ayuda-atajos";
 import { CampoBusqueda, type CampoBusquedaHandle } from "./campo-busqueda";
 import { DialogoAparcar } from "./dialogo-aparcar";
 import { ProductoLibre } from "./producto-libre";
+import { MovimientoCajaDialogo } from "./movimiento-caja-dialogo";
 import { VerificadorPrecios } from "./verificador-precios";
 import { TicketsEnEspera } from "./tickets-en-espera";
 import { ReciboTermico } from "./recibo-termico";
@@ -55,6 +57,7 @@ import {
 } from "@/lib/offline/en-espera";
 import type { PrecioNivel, Producto, SaldoCliente } from "@/lib/types";
 import type { FormaPagoCobro } from "@/lib/cobro/actions";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 // Da por caída la conexión si el servidor no responde en este tiempo — cubre
 // el caso "wifi conectado pero sin internet real", donde navigator.onLine
@@ -99,6 +102,25 @@ function estaEnCampoDeTexto(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
+
+// Escáner sin foco (Sprint 21 · A). El lector de código de barras es un
+// teclado que teclea rapidísimo y termina con Enter: si el foco no está en un
+// campo de texto, esas teclas se pierden en silencio. Una tecla "de texto" es
+// un carácter imprimible sin Ctrl/Cmd/Alt (AltGr sí: en teclado español "@" es
+// AltGr+2 y el navegador lo reporta con Ctrl+Alt). El espacio no cuenta: con
+// el foco en un botón, el espacio lo activa y eso no debe cambiar.
+function esTeclaDeTexto(e: KeyboardEvent): boolean {
+  if (e.key.length !== 1 || e.key === " " || e.isComposing || e.metaKey) return false;
+  return (!e.ctrlKey && !e.altKey) || e.getModifierState("AltGraph");
+}
+
+// Widgets que usan letras por su cuenta (búsqueda por primera letra en menús
+// y listas) o modales que atrapan el teclado: ahí el tecleo no se toca.
+const SELECTOR_TECLADO_PROPIO = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="menubar"], [role="listbox"]';
+function hayTecladoPropio(target: EventTarget | null): boolean {
+  if (target instanceof Element && target.closest(SELECTOR_TECLADO_PROPIO)) return true;
+  return document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
 }
 
 // Exportado (Sprint 12): el snapshot de un ticket en espera guarda un
@@ -198,10 +220,15 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // del teclado global más abajo).
   const [productoLibreAbierto, setProductoLibreAbierto] = useState(false);
   const [verificadorAbierto, setVerificadorAbierto] = useState(false);
+  // Sprint 21 · B: entrada/salida de efectivo sin salir de Cobro.
+  const [movCajaAbierto, setMovCajaAbierto] = useState(false);
 
   const [step, setStep]             = useState<Step>("carrito");
   const [pagoForma, setPagoForma]   = useState<FormaPagoCobro | null>(null);
   const [recibidoStr, setRecibidoStr] = useState("");
+  // Pago mixto (Sprint 21 · C): null = una sola forma (el caso de siempre,
+  // sin pasos extra); con filas = dos o tres formas reales que suman el total.
+  const [filasMixtas, setFilasMixtas] = useState<FilaPagoMixto[] | null>(null);
   const [pending, startTransition]  = useTransition();
   const [error, setError]           = useState<string | null>(null);
 
@@ -230,6 +257,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   function reportarNoEncontrado(code: string) {
     setError(`No se encontró "${truncarTermino(code)}" en el catálogo.`);
     reproducirSonidoError();
+    // Sprint 21 · A: el foco regresa al buscador (pudo estar en la lupa) con
+    // el texto seleccionado, así el siguiente escaneo lo reemplaza en vez de
+    // pegarse detrás del código que no existe.
+    inputRef.current?.seleccionarTodo();
   }
 
   // ---- crédito (Sprint 7) ----------------------------------------------------
@@ -645,7 +676,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     try {
       await aparcarSnapshot(nombre);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo aparcar el ticket.");
+      setError(mensajeDeError(e, "No se pudo aparcar el ticket."));
       return;
     }
     setCarrito([]);
@@ -678,7 +709,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       try {
         await aparcarSnapshot(ticketActivoNombre);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "No se pudo aparcar el ticket activo antes de cambiar.");
+        setError(mensajeDeError(e, "No se pudo aparcar el ticket activo antes de cambiar."));
         return;
       }
     }
@@ -833,7 +864,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   const excedeLimite = esCredito && limiteCliente != null && saldoNuevoCliente > limiteCliente;
   const abonoAhoraValido = abonoAhora >= 0 && abonoAhora <= totalCentavos;
 
-  const puedeConfirmar =
+  const pagoMixto = filasMixtas ? calcularPagoMixto(totalCentavos, filasMixtas, parsePeso) : null;
+
+  const puedeConfirmar = pagoMixto ? pagoMixto.ok :
     pagoForma != null &&
     (pagoForma === "efectivo"
       ? montoRecibido != null && montoRecibido >= totalCentavos
@@ -845,6 +878,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     setError(null);
     setPagoForma(null);
     setRecibidoStr("");
+    setFilasMixtas(null);
     setClienteSel(null);
     setClienteQuery("");
     setAbonoAhoraStr("");
@@ -929,7 +963,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     let saldoNuevoTicket: number | null = null;
     const opciones: { clienteId?: string; permitirSobregiro?: boolean; idempotencia?: string; creadoEn?: string } = {};
 
-    if (forma === "credito") {
+    if (pagoMixto) {
+      if (!pagoMixto.ok) return;
+      pagos = pagoMixto.pagos;
+      pagosTicket = pagoMixto.pagosTicket;
+    } else if (forma === "credito") {
       const cliente = clienteSel!;
       const efectivoParte = abonoAhora;
       const creditoParte = totalCentavos - efectivoParte;
@@ -997,7 +1035,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       }
 
       try {
-        const venta = await conTimeout(crearVenta(lineas, pagos, opciones), TIMEOUT_RED_MS);
+        const venta = desenvolver(await conTimeout(crearVenta(lineas, pagos, opciones), TIMEOUT_RED_MS));
         // Corte local (Sprint 20 · Parte A3): el ledger local se alimenta de
         // TODA venta que se complete, en línea o encolada — si solo se
         // alimentara del camino offline, el corte local saldría corto en
@@ -1032,9 +1070,17 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           }
           return;
         }
-        setError(e instanceof Error ? e.message : "Error al cobrar la venta.");
+        setError(mensajeDeError(e, "Error al cobrar la venta."));
       }
     });
+  }
+
+  // Regresar del pago al ticket (botón o Esc). Los controles del pago se
+  // desmontan y el foco caería en <body>: se devuelve al buscador para que el
+  // siguiente escaneo entre directo (Sprint 21 · A).
+  function volverAlTicket() {
+    setStep("carrito");
+    requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   function nuevaVenta() {
@@ -1042,6 +1088,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
     setTicket(null);
     setPagoForma(null);
     setRecibidoStr("");
+    setFilasMixtas(null);
     setClienteSel(null);
     setClienteQuery("");
     setAbonoAhoraStr("");
@@ -1088,7 +1135,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       // Todo modal real (ayuda, diálogo de aparcar, lista de tickets en
       // espera) atrapa su propio teclado — mientras alguno está abierto,
       // ningún atajo de aquí actúa (mismo patrón que AyudaAtajos).
-      if (ayudaAbierta || dialogoNombreAbierto || modalEsperaAbierto || productoLibreAbierto || verificadorAbierto) return;
+      if (ayudaAbierta || dialogoNombreAbierto || modalEsperaAbierto || productoLibreAbierto || verificadorAbierto || movCajaAbierto) return;
 
       if (
         !estaEnCampoDeTexto(e.target) &&
@@ -1101,13 +1148,39 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
       if (step === "pago" && e.key === ATAJOS_COBRO.cancelarPago.tecla) {
         e.preventDefault();
-        setStep("carrito");
+        volverAlTicket();
+        return;
+      }
+
+      // Escáner sin foco (Sprint 21 · A): en el paso "carrito", un carácter
+      // que no cayó en ningún campo de texto se manda al buscador. Hay que
+      // sembrar ESTE carácter (ya se disparó: enfocar no lo recupera) y
+      // enfocar en el mismo evento; los siguientes ya llegan al buscador
+      // solos, Enter incluido. El carácter reemplaza lo que hubiera: si el
+      // foco no estaba en el buscador, ese texto era una búsqueda vieja.
+      // No actúa si un renglón ya usó la tecla (+/− con defaultPrevented), ni
+      // con +/=/− sobre un renglón a granel (ahí no significan nada), ni con
+      // el alta rápida abierta (es un formulario propio), ni en menús/modales.
+      if (
+        step === "carrito" &&
+        !altaBarcode &&
+        !e.defaultPrevented &&
+        esTeclaDeTexto(e) &&
+        !estaEnCampoDeTexto(e.target) &&
+        !hayTecladoPropio(e.target) &&
+        !(e.target instanceof Element && e.target.closest("[data-renglon-carrito]") && "+=-".includes(e.key))
+      ) {
+        e.preventDefault();
+        setQuery(e.key);
+        setResaltado(0);
+        setSugerenciasCerradas(false);
+        inputRef.current?.focus();
       }
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [step, ayudaAbierta, dialogoNombreAbierto, modalEsperaAbierto, productoLibreAbierto, verificadorAbierto]);
+  }, [step, altaBarcode, ayudaAbierta, dialogoNombreAbierto, modalEsperaAbierto, productoLibreAbierto, verificadorAbierto, movCajaAbierto]);
 
   return (
     <>
@@ -1132,6 +1205,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         abierto={productoLibreAbierto}
         onCancelar={() => setProductoLibreAbierto(false)}
         onConfirmar={agregarProductoLibre}
+      />
+      <MovimientoCajaDialogo
+        abierto={movCajaAbierto}
+        onCerrar={() => setMovCajaAbierto(false)}
       />
       <VerificadorPrecios
         abierto={verificadorAbierto}
@@ -1322,6 +1399,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 return (
                 <li
                   key={l.producto.id}
+                  data-renglon-carrito
                   ref={(el) => { carritoRowRefs.current[i] = el; }}
                   tabIndex={step === "carrito" ? 0 : -1}
                   onKeyDown={step === "carrito" ? (e) => handleCarritoKeyDown(e, i, l) : undefined}
@@ -1508,6 +1586,17 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   <Tags className="size-4 shrink-0" />
                   <span className="truncate">Consultar precio</span>
                 </button>
+                {/* Sprint 21 · B: este panel solo existe con turno abierto
+                    (CobroGate), así que el botón no necesita otra condición;
+                    el modal confirma el turno vigente al abrirse. */}
+                <button
+                  type="button"
+                  onClick={() => setMovCajaAbierto(true)}
+                  className="col-span-2 flex h-11 min-w-0 items-center justify-center gap-2 rounded-md border border-border px-2 text-sm text-muted-foreground transition-colors hover:bg-accent"
+                >
+                  <ArrowDownUp className="size-4 shrink-0" />
+                  <span className="truncate">Entrada / salida de efectivo</span>
+                </button>
               </div>
 
               {/* Ventas en espera (Sprint 12, paridad Eleventa/Loyverse):
@@ -1572,7 +1661,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
             <>
               <button
                 type="button"
-                onClick={() => setStep("carrito")}
+                onClick={volverAlTicket}
                 className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
                 <ArrowLeft className="size-4" />
@@ -1600,16 +1689,18 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       // cambiarlo si el cliente paga con otro billete. Solo
                       // se fija al ENTRAR a "efectivo" (no pisa un monto ya
                       // tecleado si el cajero re-selecciona la misma forma).
-                      if (value === "efectivo" && pagoForma !== "efectivo") {
+                      if (value === "efectivo" && (pagoForma !== "efectivo" || filasMixtas)) {
                         setRecibidoStr((totalCentavos / 100).toFixed(2));
                       }
+                      // Elegir una forma regresa al cobro de una sola forma.
+                      setFilasMixtas(null);
                       setPagoForma(value);
                     }}
                     onKeyDown={(e) => handleFormaKeyDown(e, i)}
                     className={cn(
                       "flex h-16 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors",
                       "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-                      pagoForma === value
+                      pagoForma === value && !filasMixtas
                         ? "border-primary bg-accent text-foreground"
                         : "border-border text-muted-foreground hover:bg-accent",
                     )}
@@ -1620,7 +1711,36 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 ))}
               </div>
 
-              {pagoForma === "efectivo" && (
+              {filasMixtas && pagoMixto && (
+                <PagoMixtoEditor
+                  filas={filasMixtas}
+                  resultado={pagoMixto}
+                  onCambiar={setFilasMixtas}
+                  onEnter={() => { if (puedeConfirmar && !pending) confirmarCobro(true); }}
+                  onSalir={() => {
+                    setFilasMixtas(null);
+                    requestAnimationFrame(() => formaBtnRefs.current[0]?.focus());
+                  }}
+                />
+              )}
+
+              {!filasMixtas && pagoForma != null && pagoForma !== "credito" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const primera = pagoForma as FormaReal;
+                    const base: FilaPagoMixto[] = [{ forma: primera, montoStr: "" }];
+                    const segunda = siguienteFormaLibre(base, primera === "efectivo" ? "tarjeta" : "efectivo")!;
+                    setFilasMixtas([...base, { forma: segunda, montoStr: "" }]);
+                  }}
+                  className="flex h-11 items-center justify-center gap-2 rounded-md border border-dashed border-border text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <Layers className="size-4" />
+                  Dividir el pago en dos formas
+                </button>
+              )}
+
+              {!filasMixtas && pagoForma === "efectivo" && (
                 <div className="flex flex-col gap-2">
                   <label htmlFor="recibido" className="text-xs text-muted-foreground">
                     Recibido
@@ -1952,6 +2072,136 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         </aside>
       </div>
     </>
+  );
+}
+
+// ---- Pago mixto (Sprint 21 · C) ------------------------------------------------
+// Filas de forma + monto. Una fila vacía vale "lo que falta" (se ve como pista
+// en el campo). El primer monto pide el foco; Enter en cualquier monto cobra
+// si ya cuadra (mismo contrato que "Recibido").
+const NOMBRE_FORMA_REAL: Record<FormaReal, string> = {
+  efectivo: "Efectivo",
+  tarjeta: "Tarjeta",
+  transferencia: "Transf.",
+};
+
+function PagoMixtoEditor({
+  filas,
+  resultado,
+  onCambiar,
+  onEnter,
+  onSalir,
+}: {
+  filas: FilaPagoMixto[];
+  resultado: ResultadoPagoMixto;
+  onCambiar: (filas: FilaPagoMixto[]) => void;
+  onEnter: () => void;
+  onSalir: () => void;
+}) {
+  const algoCapturado = filas.some((f) => f.montoStr.trim() !== "");
+  const libre = siguienteFormaLibre(filas);
+
+  function cambiarFila(i: number, cambio: Partial<FilaPagoMixto>) {
+    onCambiar(filas.map((f, j) => (j === i ? { ...f, ...cambio } : f)));
+  }
+
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-border p-3">
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-muted-foreground">Pago dividido</span>
+        <button
+          type="button"
+          onClick={onSalir}
+          className="mono h-11 px-1 text-[11px] text-primary hover:underline"
+        >
+          Una sola forma
+        </button>
+      </div>
+
+      {filas.map((fila, i) => {
+        const montoMostrado = resultado.montos[i];
+        return (
+          <div key={i} className="flex flex-col gap-1.5">
+            <div role="radiogroup" aria-label={`Forma de pago ${i + 1}`} className="flex gap-1.5">
+              {FORMAS_REALES.map((forma) => {
+                const usadaEnOtra = filas.some((f, j) => j !== i && f.forma === forma);
+                const elegida = fila.forma === forma;
+                return (
+                  <button
+                    key={forma}
+                    type="button"
+                    role="radio"
+                    aria-checked={elegida}
+                    disabled={usadaEnOtra}
+                    onClick={() => cambiarFila(i, { forma })}
+                    className={cn(
+                      "h-11 flex-1 rounded-md border text-xs font-medium transition-colors disabled:opacity-40",
+                      elegida ? "border-primary bg-accent text-foreground" : "border-border text-muted-foreground hover:bg-accent",
+                    )}
+                  >
+                    {NOMBRE_FORMA_REAL[forma]}
+                  </button>
+                );
+              })}
+              {filas.length > 2 && (
+                <button
+                  type="button"
+                  onClick={() => onCambiar(filas.filter((_, j) => j !== i))}
+                  aria-label={`Quitar ${NOMBRE_FORMA_REAL[fila.forma]}`}
+                  className="flex size-11 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+            </div>
+            <MoneyInput
+              id={`pago-mixto-${i}`}
+              aria-label={`Monto en ${NOMBRE_FORMA_REAL[fila.forma]}`}
+              value={fila.montoStr}
+              onChange={(v) => cambiarFila(i, { montoStr: v })}
+              onEnter={onEnter}
+              autoFocus={i === 0}
+              placeholder={
+                fila.montoStr.trim() === "" && resultado.restante > 0
+                  ? `${(resultado.restante / 100).toFixed(2)} (lo que falta)`
+                  : "0.00"
+              }
+            />
+            {fila.montoStr.trim() === "" && montoMostrado != null && montoMostrado > 0 && resultado.ok && (
+              <p className="text-[11px] text-muted-foreground">Toma lo que falta: {formatPeso(montoMostrado)}</p>
+            )}
+          </div>
+        );
+      })}
+
+      {libre && (
+        <button
+          type="button"
+          onClick={() => onCambiar([...filas, { forma: libre, montoStr: "" }])}
+          className="flex h-11 items-center justify-center gap-1.5 rounded-md border border-dashed border-border text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <Plus className="size-4" />
+          Agregar otra forma
+        </button>
+      )}
+
+      <div className="flex items-baseline justify-between rounded-md bg-muted/50 px-3 py-2">
+        <span className="text-sm text-muted-foreground">
+          {resultado.ok ? "Cambio" : "Falta"}
+        </span>
+        <span
+          className={cn(
+            "font-heading text-xl font-semibold tabular-nums",
+            !resultado.ok && resultado.restante > 0 && algoCapturado && "text-destructive",
+          )}
+        >
+          {formatPeso(resultado.ok ? resultado.cambio : resultado.restante)}
+        </span>
+      </div>
+      {!resultado.ok && algoCapturado && (
+        <p role="status" className="text-[11px] text-destructive">{resultado.error}</p>
+      )}
+    </div>
   );
 }
 

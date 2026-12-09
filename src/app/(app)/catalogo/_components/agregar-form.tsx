@@ -15,6 +15,7 @@ import { esCodigoBarras } from "@/lib/barcode";
 import { crearProducto } from "@/lib/catalogo/actions";
 import { parsePeso, parseUmbral } from "@/lib/catalogo/formato";
 import type { Producto } from "@/lib/types";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 type OFFResult = { found: boolean; nombre?: string; marca?: string; presentacion?: string };
 
@@ -110,7 +111,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
 
     startTransition(async () => {
       try {
-        const creado: Producto = await crearProducto({
+        const creado: Producto = desenvolver(await crearProducto({
           codigo_barras: barcode.trim() || undefined,
           nombre:        nombre.trim(),
           marca:         marca.trim() || undefined,
@@ -120,11 +121,11 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
           vendido_por:   vendidoPor,
           precio,
           stock_minimo:  stockMinimo,
-        });
+        }));
         onCreado(creado);
         onClose();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Error al guardar el producto.");
+        setError(mensajeDeError(err, "Error al guardar el producto."));
       }
     });
   }

@@ -10,6 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLinkItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SyncIndicator } from "@/components/sync-indicator";
+import { fijarOperador } from "@/lib/offline/operador";
 import { cerrarSesion } from "@/lib/auth/actions";
 import { desactivarModoPin, leerModoPin, suscribirModoPin } from "@/lib/offline/pin";
 import type { Sesion } from "@/lib/types";
@@ -21,6 +22,9 @@ type NavItem = {
   href: string;
   label: string;
   icon: ComponentType<{ className?: string }>;
+  // Solo dueño-admin aunque viva en la fila de operación (auditoría
+  // 9-dic-2026, M1: proveedores y compras traen costos).
+  soloDueno?: boolean;
 };
 
 // Fila de operación: la ve cualquier rol (Sprint 19 — antes vivían junto a
@@ -30,7 +34,7 @@ const NAV_OPERACION: NavItem[] = [
   { href: "/turno",       label: "Turno",       icon: Clock },
   { href: "/catalogo",    label: "Catálogo",    icon: BookOpen },
   { href: "/clientes",    label: "Clientes",    icon: Users },
-  { href: "/proveedores", label: "Proveedores", icon: Truck },
+  { href: "/proveedores", label: "Proveedores", icon: Truck, soloDueno: true },
 ];
 
 // Solo dueño-admin: viven dentro del menú desplegable "Administración"
@@ -46,7 +50,10 @@ const NAV_ADMINISTRACION: NavItem[] = [
 // Parte A1, punto 5): en modo PIN deben quedar bloqueadas AUNQUE se entre por
 // URL directa contra una foto congelada del servidor que las muestre — ver
 // el efecto de abajo.
-const RUTAS_ADMINISTRACION = NAV_ADMINISTRACION.map((i) => i.href);
+const RUTAS_ADMINISTRACION = [
+  ...NAV_ADMINISTRACION.map((i) => i.href),
+  ...NAV_OPERACION.filter((i) => i.soloDueno).map((i) => i.href),
+];
 
 // Cada entrada de la fila es o un link directo (operación) o el punto de
 // entrada "Administración" (submenú, solo dueño-admin).
@@ -115,6 +122,17 @@ export function AppShell({
     }
   }, [modoPin, pathname]);
 
+  // Quién opera esta caja, para que la cola offline guarde de quién es cada
+  // operación (auditoría 9-dic-2026, M4): la persona del PIN si está activo,
+  // si no la de la sesión; siempre en la tienda de la sesión.
+  useEffect(() => {
+    fijarOperador(
+      modoPin
+        ? { tenantId: sesion.tenant.id, usuarioId: modoPin.usuarioId, nombre: modoPin.nombre }
+        : { tenantId: sesion.tenant.id, usuarioId: sesion.id, nombre: sesion.nombre },
+    );
+  }, [modoPin, sesion.tenant.id, sesion.id, sesion.nombre]);
+
   // Identidad efectiva: la del PIN si está activo (SIEMPRE cajero — ver
   // src/lib/offline/pin.ts), o si no la de la sesión real que ya trae la
   // página. Sin este reemplazo, un dueño-admin que desbloqueó por PIN vería
@@ -145,7 +163,9 @@ export function AppShell({
   // La fila de dueño-admin suma un 6° ítem ("Administración") al final; el
   // cajero sigue viendo solo los 5 de operación (Sprint 19).
   const entradas: NavEntrada[] = [
-    ...NAV_OPERACION.map((item): NavEntrada => ({ tipo: "link", item })),
+    ...NAV_OPERACION.filter((item) => esDuenoAdmin || !item.soloDueno).map(
+      (item): NavEntrada => ({ tipo: "link", item }),
+    ),
     ...(esDuenoAdmin
       ? [{ tipo: "admin" as const, label: "Administración", icon: Briefcase, items: NAV_ADMINISTRACION }]
       : []),
@@ -301,7 +321,7 @@ export function AppShell({
                 <KeyRound className="size-5" />
               </Link>
             )}
-            <SyncIndicator />
+            <SyncIndicator puedeResolver={!modoPin && sesion.roles.includes("dueno_admin")} />
             <ThemeToggle />
             {modoPin ? (
               <button

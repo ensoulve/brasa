@@ -24,6 +24,7 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { cn } from "@/lib/utils";
 import { agenteDisponible, listarImpresoras, emparejarAgente, configurarAgente } from "@/lib/impresion/agente-cliente";
 import { leerConfigAgente, guardarConfigAgente, type ConfigAgenteLocal } from "@/lib/impresion/agente-config";
+import { mensajeDeError } from "@/lib/acciones/resultado";
 
 type Paso = "cargando" | "sin-agente" | "sin-emparejar" | "elegir" | "listo";
 
@@ -115,14 +116,14 @@ export function ConexionImpresora() {
     try {
       const token = crypto.randomUUID();
       const nueva: ConfigAgenteLocal = { ...config, token };
-      await emparejarAgente(nueva, token);
+      await emparejarAgente(nueva, token, config.token || undefined);
       guardarConfigAgente(nueva);
       setConfig(nueva);
       const v = await calcularEstado(nueva, true); // ya emparejado -> a elegir
       setVista(v);
       prellenar(nueva, impresorasDe(v));
     } catch (e) {
-      setErrorAccion(e instanceof Error ? e.message : "No se pudo conectar con el agente.");
+      setErrorAccion(mensajeDeError(e, "No se pudo conectar con el agente."));
     } finally {
       setOcupado(false);
     }
@@ -185,7 +186,7 @@ export function ConexionImpresora() {
       setConfig(nueva);
       setVista({ paso: "listo", impresoras: impresorasDe(vista) });
     } catch (e) {
-      setErrorAccion(e instanceof Error ? e.message : "No se pudo configurar la impresora.");
+      setErrorAccion(mensajeDeError(e, "No se pudo configurar la impresora."));
     } finally {
       setOcupado(false);
     }

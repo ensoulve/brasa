@@ -15,9 +15,10 @@
 //                        Exige token. El agente SOLO los empuja al transporte
 //                        (agente tonto, Sprint 11A) — no renderiza ni valida el
 //                        ticket. Un cambio de layout ya no toca este binario.
-//   POST /emparejar   -> body {"token"}. Fija el token compartido. NO exige token
-//                        (lo está estableciendo) pero SÍ exige un Origin de
-//                        navegador permitido. Así la app empareja sola.
+//   POST /emparejar   -> body {"token"}. Fija el token compartido. Exige un Origin
+//                        de navegador permitido y, si el agente ya está emparejado,
+//                        el token vigente en x-agente-token (rotación); sin él, 409.
+//                        Así la app empareja sola la primera vez.
 //   POST /configurar  -> body {"transporte","impresoraUsb"?,"impresora"?,"anchoPapel"?}.
 //                        Exige token. Elige transporte/impresora/ancho de papel
 //                        (58|80mm). Así la app configura sola.
@@ -46,7 +47,10 @@ const limiteCuerpo = 256 * 1024 // 256 KiB — un ticket es de KB; corta cuerpos
 // tonto); v1 solo tenía /imprimir (JSON, el agente renderizaba). Subir SOLO
 // cuando cambie el contrato HTTP o las capacidades del agente, NO en cada
 // release ni cuando cambie el layout del ticket (eso ya no toca el agente).
-const VersionAgente = 2
+// v3 (9-dic-2026, auditoría M8): /emparejar ya no reemplaza un token vigente
+// sin presentarlo (409), solo acepta el origen de producción exacto y el
+// token de ejemplo no autoriza. La app sigue eligiendo "crudo" con v>=2.
+const VersionAgente = 3
 
 // Servidor implementa http.Handler. La config es mutable (emparejar/configurar la
 // cambian en caliente) y se protege con un RWMutex. `imp` se puede inyectar
@@ -123,9 +127,10 @@ func responder(w http.ResponseWriter, codigo int, cuerpo interface{}) {
 	_ = json.NewEncoder(w).Encode(cuerpo)
 }
 
-// tokenValido: un token vacío en config NUNCA autoriza (agente sin emparejar).
+// tokenValido: un agente sin emparejar (token vacío o el de ejemplo, que es
+// público) NUNCA autoriza.
 func tokenValido(r *http.Request, cfg ConfigAgente) bool {
-	return cfg.Token != "" && r.Header.Get("x-agente-token") == cfg.Token
+	return !SinEmparejar(cfg.Token) && r.Header.Get("x-agente-token") == cfg.Token
 }
 
 func origenPermitido(cfg ConfigAgente, origen string) bool {
@@ -145,18 +150,12 @@ func origenPermitido(cfg ConfigAgente, origen string) bool {
 		return true
 	}
 
-	// 3. Dominios del proyecto (producción + previews de Cloudflare Pages). El PUNTO
-	//    inicial del sufijo es la clave de seguridad: ".ensoulve.com" hace match con
-	//    brasa.ensoulve.com pero NO con evilensoulve.com (no hay punto antes de
-	//    "ensoulve.com"). El apex exacto va aparte porque el sufijo no lo cubre.
-	if origen == "https://ensoulve.com" || strings.HasSuffix(origen, ".ensoulve.com") {
-		return true
-	}
-	if origen == "https://ensoulve-brasa.pages.dev" || strings.HasSuffix(origen, ".ensoulve-brasa.pages.dev") {
-		return true
-	}
-
-	return false
+	// 3. Producción, exacto. Antes se aceptaba cualquier *.ensoulve.com y
+	//    *.ensoulve-brasa.pages.dev (las previews de cualquier rama): una página
+	//    en cualquiera de esos subdominios podía emparejar e imprimir, incluido el
+	//    comando que abre el cajón (auditoría 9-dic-2026, M8). Otro origen
+	//    legítimo va en origenesPermitidos de config.json.
+	return origen == OrigenProduccion
 }
 
 func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -209,7 +208,7 @@ func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.manejarImprimirCrudo(w, r, cfg)
 
 	case r.Method == http.MethodPost && r.URL.Path == "/emparejar":
-		s.manejarEmparejar(w, r, origen)
+		s.manejarEmparejar(w, r, origen, cfg)
 
 	case r.Method == http.MethodPost && r.URL.Path == "/configurar":
 		s.manejarConfigurar(w, r, cfg)
@@ -303,14 +302,24 @@ type cuerpoEmparejar struct {
 	Token string `json:"token"`
 }
 
-// manejarEmparejar fija el token compartido. NO exige x-agente-token (lo está
-// estableciendo), pero SÍ exige un Origin de navegador PERMITIDO: sin Origin
-// (curl, script local) -> 403. Un sitio web ajeno mandaría SU Origin, que no está
-// en la lista, y ya fue rechazado con 403 por el candado CORS general. Así solo
-// una página de la app puede emparejar.
-func (s *Servidor) manejarEmparejar(w http.ResponseWriter, r *http.Request, origen string) {
+// manejarEmparejar fija el token compartido. Exige un Origin de navegador
+// PERMITIDO: sin Origin (curl, script local) -> 403. Un sitio web ajeno mandaría
+// SU Origin, que no está en la lista, y ya fue rechazado con 403 por el candado
+// CORS general. Así solo una página de la app puede emparejar.
+//
+// Si el agente YA está emparejado, solo se cambia el token presentando el
+// vigente en x-agente-token (la app rota el suyo). Sin él -> 409: antes
+// cualquier página permitida podía reemplazar el token en silencio y quedarse
+// con la impresora y el cajón (auditoría 9-dic-2026, M8). Si el navegador
+// perdió su token, se desempareja frente a la computadora del agente
+// (agente.exe desemparejar) y se vuelve a conectar desde la app.
+func (s *Servidor) manejarEmparejar(w http.ResponseWriter, r *http.Request, origen string, cfg ConfigAgente) {
 	if origen == "" {
 		responder(w, http.StatusForbidden, respError{Error: "Emparejar requiere un origen de navegador permitido."})
+		return
+	}
+	if !SinEmparejar(cfg.Token) && !tokenValido(r, cfg) {
+		responder(w, http.StatusConflict, respError{Error: "El agente ya está emparejado con otro navegador. Para conectarlo aquí, en la computadora del agente abre una terminal como Administrador y corre: agente.exe desemparejar. Luego vuelve a Conectar."})
 		return
 	}
 

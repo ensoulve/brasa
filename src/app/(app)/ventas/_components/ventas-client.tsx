@@ -29,6 +29,7 @@ import { imprimir } from "@/lib/impresion/imprimir";
 import { construirTicket, type LineaTicket, type PagoTicket, type TicketVenta } from "@/lib/impresion/ticket";
 import { ReciboTermico } from "../../cobro/_components/recibo-termico";
 import type { FormaPago, Turno } from "@/lib/types";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 const PAGINA = 50;
 
@@ -115,7 +116,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
         nuevo === "turno" && turno ? await listarVentasDelTurno(turno.id) : await listarVentasDeHoy();
       setVentas(lista);
     } catch (e) {
-      setErrorLista(e instanceof Error ? e.message : "No se pudo cargar la lista.");
+      setErrorLista(mensajeDeError(e, "No se pudo cargar la lista."));
     }
   }
 
@@ -129,7 +130,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
       const d = await detalleVenta(id);
       setDetalle(d);
     } catch (e) {
-      setErrorDetalle(e instanceof Error ? e.message : "No se pudo cargar la venta.");
+      setErrorDetalle(mensajeDeError(e, "No se pudo cargar la venta."));
     } finally {
       setCargandoDetalle(false);
     }
@@ -251,18 +252,18 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
             setErrorDetalle("Captura cuántas unidades devolver.");
             return;
           }
-          await registrarDevolucion(ventaId, seleccion.lineas, {
+          desenvolver(await registrarDevolucion(ventaId, seleccion.lineas, {
             motivo: motivo.trim() || undefined,
             idempotencia,
-          });
+          }));
         } else {
-          await cancelarVenta(ventaId, { motivo: motivo.trim() || undefined, idempotencia });
+          desenvolver(await cancelarVenta(ventaId, { motivo: motivo.trim() || undefined, idempotencia }));
         }
         await refrescar(ventaId);
         setMotivo("");
       } catch (e) {
         setConfirmando(null);
-        setErrorDetalle(e instanceof Error ? e.message : "No se pudo completar la devolución.");
+        setErrorDetalle(mensajeDeError(e, "No se pudo completar la devolución."));
       }
     });
   }

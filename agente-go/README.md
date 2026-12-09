@@ -144,9 +144,15 @@ elección de impresora reescriben ese mismo archivo.
   (`{ ok, folio, bytes, transporte }`), `401`, `403`, `400` (ticket inválido),
   `502` (no se pudo hablar con la impresora, incl. "USB sin impresora configurada").
 - `POST /emparejar` → body `{ "token": "<str>" }`. Fija el token compartido y lo
-  guarda en `config.json` (escritura **atómica**). **NO** exige token (lo está
-  estableciendo) pero **SÍ** un **Origin de navegador permitido** (sin Origin o no
-  permitido → `403`). Así la app empareja sola. Respuestas: `200` (`{ ok }`), `403`, `400`.
+  guarda en `config.json` (escritura **atómica**). Exige un **Origin de navegador
+  permitido** (sin Origin o no permitido → `403`). Si el agente **ya está emparejado**,
+  solo cambia el token presentando el vigente en `x-agente-token` (rotación); sin él →
+  `409` (desde v3, auditoría 9-dic-2026 M8). El token de ejemplo de `config.example.json`
+  cuenta como "sin emparejar" y no autoriza nada. Si el navegador perdió su token:
+  `agente.exe desemparejar` (como Administrador, en la computadora del agente) y
+  volver a "Conectar" desde la app. Orígenes: `https://brasa.ensoulve.com` exacto,
+  localhost 3000/3001 y lo que liste `origenesPermitidos` (ya no `*.ensoulve.com` ni
+  las previews de `pages.dev`). Respuestas: `200` (`{ ok }`), `403`, `409`, `400`.
 - `POST /configurar` → body `{ "transporte":"usb"|"red", "impresoraUsb"?, "impresora"?:{ip,puerto}, "anchoPapel"?:58|80 }`.
   Exige token. Elige transporte/impresora/ancho de papel **en caliente** y lo persiste
   (campos omitidos conservan su valor anterior). Respuestas: `200` (`{ ok }`), `401`,

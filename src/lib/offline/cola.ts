@@ -13,10 +13,44 @@ import { crearVenta, type LineaCarritoInput, type PagoInput } from "@/lib/cobro/
 import { registrarAbono } from "@/lib/cliente/actions";
 import type { FormaPago } from "@/lib/types";
 import { STORE_ABONOS, STORE_CONTADOR, STORE_PENDIENTES, eliminar, guardar, obtenerTodos, solicitud, transaccion } from "./db";
+import { ErrorDeAccion, desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
+import {
+  CODIGO_OTRA_SESION,
+  CODIGO_OTRA_TIENDA,
+  type DuenoOperacion,
+  type MotivoEspera,
+  type OperacionEsperada,
+} from "@/lib/acciones/dueno-operacion";
+import { operadorActual } from "./operador";
 
 export type EstadoPendiente = "pendiente" | "error";
 
-export interface VentaPendiente {
+// Campos comunes a todo lo que espera en una cola offline (M4): de quién es
+// la operación y, si el servidor no la aceptó con la sesión actual, por qué
+// sigue esperando (no es un error: se sube sola cuando entre su dueño).
+// Las operaciones encoladas antes de este cambio no traen `dueno` y se suben
+// como antes, con la sesión que haya.
+export interface DuenoEnCola {
+  dueno?: DuenoOperacion;
+  esperando?: MotivoEspera;
+}
+
+export function esperadoDe(registro: DuenoEnCola): OperacionEsperada | undefined {
+  return registro.dueno ? { tenantId: registro.dueno.tenantId, usuarioId: registro.dueno.usuarioId } : undefined;
+}
+
+export function motivoDeEsperaDelError(e: unknown): MotivoEspera | null {
+  if (!(e instanceof ErrorDeAccion)) return null;
+  return e.codigo === CODIGO_OTRA_SESION || e.codigo === CODIGO_OTRA_TIENDA ? e.codigo : null;
+}
+
+// Cómo subir un registro: normal (solo con la sesión de su dueño) o, cuando
+// el dueño de la tienda lo decide desde "Revisar pendientes", a su nombre.
+export interface OpcionesProcesar {
+  aMiNombre?: boolean;
+}
+
+export interface VentaPendiente extends DuenoEnCola {
   idempotencia: string;
   folioLocal: string;
   lineas: LineaCarritoInput[];
@@ -28,7 +62,7 @@ export interface VentaPendiente {
   ultimoError?: string;
 }
 
-export interface AbonoPendiente {
+export interface AbonoPendiente extends DuenoEnCola {
   idempotencia: string;
   clienteId: string;
   monto: number;             // centavos
@@ -101,6 +135,7 @@ export async function encolarVenta(
       permitirSobregiro: opciones.permitirSobregiro,
       creadoEn: new Date().toISOString(),
       estado: "pendiente",
+      dueno: operadorActual() ?? undefined,
     };
     await solicitud(tx.objectStore(STORE_PENDIENTES).put(registro));
     return registro;
@@ -122,6 +157,7 @@ export async function encolarAbono(
     permitirSaldoAFavor: opciones.permitirSaldoAFavor,
     creadoEn: new Date().toISOString(),
     estado: "pendiente",
+    dueno: operadorActual() ?? undefined,
   };
   await guardar<AbonoPendiente>(STORE_ABONOS, registro);
   return registro;
@@ -143,20 +179,30 @@ export async function listarAbonosPendientes(): Promise<AbonoPendiente[]> {
 // el siguiente, para que un ítem con un problema real (p. ej. el producto se
 // desactivó mientras tanto) no atore el resto. El orden entre colas lo pone
 // sincronizar.ts (cronológico único: ventas, abonos y eventos de turno juntos).
-export async function procesarVentaPendiente(registro: VentaPendiente): Promise<"listo" | "cortar"> {
+export async function procesarVentaPendiente(
+  registro: VentaPendiente,
+  opciones: OpcionesProcesar = {},
+): Promise<"listo" | "cortar"> {
   try {
-    await crearVenta(registro.lineas, registro.pagos, {
+    desenvolver(await crearVenta(registro.lineas, registro.pagos, {
       idempotencia: registro.idempotencia,
       creadoEn: registro.creadoEn,
       clienteId: registro.clienteId,
       permitirSobregiro: registro.permitirSobregiro,
-    });
+      esperado: opciones.aMiNombre ? undefined : esperadoDe(registro),
+    }));
   } catch (e) {
     if (esErrorDeRed(e) || esErrorDeSesion(e)) return "cortar";
+    const espera = motivoDeEsperaDelError(e);
+    if (espera) {
+      // De otra persona u otra tienda: sigue pendiente, sin atorar el resto.
+      await guardar<VentaPendiente>(STORE_PENDIENTES, { ...registro, estado: "pendiente", esperando: espera, ultimoError: undefined });
+      return "listo";
+    }
     await guardar<VentaPendiente>(STORE_PENDIENTES, {
       ...registro,
       estado: "error",
-      ultimoError: e instanceof Error ? e.message : "Error desconocido al sincronizar.",
+      ultimoError: mensajeDeError(e, "Error desconocido al sincronizar."),
     });
     return "listo";
   }
@@ -167,22 +213,42 @@ export async function procesarVentaPendiente(registro: VentaPendiente): Promise<
 
 // Igual que procesarVentaPendiente, para un abono (store distinto, misma
 // política de red/negocio).
-export async function procesarAbonoPendiente(registro: AbonoPendiente): Promise<"listo" | "cortar"> {
+export async function procesarAbonoPendiente(
+  registro: AbonoPendiente,
+  opciones: OpcionesProcesar = {},
+): Promise<"listo" | "cortar"> {
   try {
-    await registrarAbono(registro.clienteId, registro.monto, registro.forma, {
+    desenvolver(await registrarAbono(registro.clienteId, registro.monto, registro.forma, {
       idempotencia: registro.idempotencia,
       creadoEn: registro.creadoEn,
       permitirSaldoAFavor: registro.permitirSaldoAFavor,
-    });
+      esperado: opciones.aMiNombre ? undefined : esperadoDe(registro),
+    }));
   } catch (e) {
     if (esErrorDeRed(e) || esErrorDeSesion(e)) return "cortar";
+    const espera = motivoDeEsperaDelError(e);
+    if (espera) {
+      await guardar<AbonoPendiente>(STORE_ABONOS, { ...registro, estado: "pendiente", esperando: espera, ultimoError: undefined });
+      return "listo";
+    }
     await guardar<AbonoPendiente>(STORE_ABONOS, {
       ...registro,
       estado: "error",
-      ultimoError: e instanceof Error ? e.message : "Error desconocido al sincronizar el abono.",
+      ultimoError: mensajeDeError(e, "Error desconocido al sincronizar el abono."),
     });
     return "listo";
   }
   await eliminar(STORE_ABONOS, registro.idempotencia);
   return "listo";
+}
+
+// Quita una operación de la cola sin subirla. Solo la llama "Revisar
+// pendientes" DESPUÉS de dejar la resolución registrada en el servidor
+// (descartada con motivo); ver src/components/pendientes-dialog.tsx.
+export async function quitarVentaPendiente(idempotencia: string): Promise<void> {
+  await eliminar(STORE_PENDIENTES, idempotencia);
+}
+
+export async function quitarAbonoPendiente(idempotencia: string): Promise<void> {
+  await eliminar(STORE_ABONOS, idempotencia);
 }

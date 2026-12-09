@@ -1,12 +1,13 @@
 "use server";
 // Acciones del servidor para turnos y corte de caja (Sprint 5 · E4).
-// abrirTurno()/cerrarTurno() son wrappers delgados sobre los RPC
+// abrirTurnoBase()/cerrarTurnoBase() son wrappers delgados sobre los RPC
 // (SECURITY DEFINER, única puerta de escritura — ver
 // supabase/migrations/20260702000001_turnos_inventario.sql). turnoAbierto()
 // y resumenTurno() son de solo lectura: RLS ya filtra por tenant, no
 // necesitan RPC.
 
 import { createClient } from "@/lib/supabase/server";
+import { leerTodas } from "@/lib/supabase/leer-todas";
 import { requireSesion } from "@/lib/auth/dal";
 import type {
   EstadoVenta,
@@ -15,6 +16,10 @@ import type {
   MovimientoCuenta,
   Turno,
 } from "@/lib/types";
+import { ErrorDeNegocio, errorDeBase } from "@/lib/acciones/errores";
+import { comoResultado, exigirDuenoOperacion } from "@/lib/acciones/servidor";
+import { rpcIdempotente } from "@/lib/acciones/rpc-idempotente";
+import type { OperacionEsperada } from "@/lib/acciones/dueno-operacion";
 
 export async function turnoAbierto(): Promise<Turno | null> {
   await requireSesion();
@@ -25,7 +30,7 @@ export async function turnoAbierto(): Promise<Turno | null> {
     .eq("estado", "abierto")
     .maybeSingle();
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return data as Turno | null;
 }
 
@@ -36,41 +41,53 @@ export async function turnoAbierto(): Promise<Turno | null> {
 export type AbrirTurnoOpciones = {
   idempotencia?: string;
   creadoEn?: string;
+  // Cola offline (M4): de quién es la operación. Si no coincide con la
+  // sesión, no se registra y regresa el código "otra_sesion"/"otra_tienda".
+  esperado?: OperacionEsperada;
 };
 
-export async function abrirTurno(fondoInicial: number, opciones: AbrirTurnoOpciones = {}): Promise<Turno> {
-  await requireSesion();
+async function abrirTurnoBase(fondoInicial: number, opciones: AbrirTurnoOpciones = {}): Promise<Turno> {
+  exigirDuenoOperacion(await requireSesion(), opciones.esperado);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("abrir_turno", {
-    _fondo_inicial: fondoInicial,
-    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
-    _creado_en: opciones.creadoEn ?? null,
-  });
+  const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
+  const { data, error } = await rpcIdempotente(() =>
+    supabase.rpc("abrir_turno", {
+      _fondo_inicial: fondoInicial,
+      _idempotencia: idempotencia,
+      _creado_en: opciones.creadoEn ?? null,
+    }),
+  );
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return data as Turno;
 }
 
 export type CerrarTurnoOpciones = {
   idempotencia?: string;
   creadoEn?: string;
+  // Cola offline (M4): de quién es la operación. Si no coincide con la
+  // sesión, no se registra y regresa el código "otra_sesion"/"otra_tienda".
+  esperado?: OperacionEsperada;
 };
 
-export async function cerrarTurno(
+async function cerrarTurnoBase(
   turnoId: string,
   conteoEfectivo: number,
   opciones: CerrarTurnoOpciones = {},
 ): Promise<Turno> {
-  await requireSesion();
+  exigirDuenoOperacion(await requireSesion(), opciones.esperado);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("cerrar_turno", {
-    _turno_id: turnoId,
-    _conteo_efectivo: conteoEfectivo,
-    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
-    _cerrado_en: opciones.creadoEn ?? null,
-  });
+  const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
+  const { data, error } = await rpcIdempotente(() =>
+    supabase.rpc("cerrar_turno", {
+      _turno_id: turnoId,
+      _conteo_efectivo: conteoEfectivo,
+      _idempotencia: idempotencia,
+      _cerrado_en: opciones.creadoEn ?? null,
+    }),
+  );
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return data as Turno;
 }
 
@@ -111,36 +128,75 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
   // efectivo de todas — una venta cancelada igual metió efectivo al cajón; su
   // reembolso se resta como devolución (filtrar Y restar sería doble-conteo).
   // Espejo exacto de cerrar_turno() (§4 de 20260712000001_devoluciones.sql).
-  const qVentas = supabase
-    .from("venta")
-    .select("id, total, estado, pago ( forma, monto )")
-    .eq("turno_id", turno.id);
+  //
+  // Todas las listas van por páginas (auditoría 9-dic-2026, A5): un turno
+  // largo pasa de 1000 ventas y PostgREST cortaría en silencio — el
+  // efectivo esperado saldría de menos.
+  type FilaVenta = { id: string; total: number; estado: EstadoVenta; pago: { forma: FormaPago; monto: number }[] };
+  const qVentas = leerTodas<FilaVenta>(
+    (desde, hasta) =>
+      supabase
+        .from("venta")
+        .select("id, total, estado, pago ( forma, monto )", { count: "exact" })
+        .eq("turno_id", turno.id)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta)
+        .overrideTypes<FilaVenta[], { merge: false }>(),
+    (v) => v.id,
+  );
 
   // Abonos atribuidos a este turno (por movimiento_cuenta.turno_id, igual que
   // el corte congelado — no por ventana de tiempo), NETOS de reversos: un
   // reverso_abono resta (espejo del neteo de cerrar_turno).
-  const qAbonos = supabase
-    .from("movimiento_cuenta")
-    .select("forma, monto, tipo")
-    .eq("turno_id", turno.id)
-    .in("tipo", ["abono", "reverso_abono"]);
+  type FilaAbono = { id: string; forma: FormaPago; monto: number; tipo: MovimientoCuenta["tipo"] };
+  const qAbonos = leerTodas<FilaAbono>(
+    (desde, hasta) =>
+      supabase
+        .from("movimiento_cuenta")
+        .select("id, forma, monto, tipo", { count: "exact" })
+        .eq("turno_id", turno.id)
+        .in("tipo", ["abono", "reverso_abono"])
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta)
+        .overrideTypes<FilaAbono[], { merge: false }>(),
+    (a) => a.id,
+  );
 
   // Devoluciones EN EFECTIVO del turno (a_cuenta=false): reembolsos que salieron
   // del cajón y bajan el esperado. Las notas de crédito (a_cuenta=true, Sprint
   // 10B) bajan el saldo del cliente, no el efectivo → se excluyen. Espejo del
   // filtro de cerrar_turno (20260712000002_devolucion_credito.sql).
-  const qDevoluciones = supabase
-    .from("devolucion")
-    .select("total")
-    .eq("turno_id", turno.id)
-    .eq("a_cuenta", false);
+  const qDevoluciones = leerTodas<{ id: string; total: number }>(
+    (desde, hasta) =>
+      supabase
+        .from("devolucion")
+        .select("id, total", { count: "exact" })
+        .eq("turno_id", turno.id)
+        .eq("a_cuenta", false)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta)
+        .overrideTypes<{ id: string; total: number }[], { merge: false }>(),
+    (d) => d.id,
+  );
 
   // Movimientos de caja del turno (Sprint 13): entradas suman, salidas restan al
   // esperado, netas de reversos. Espejo del sumando de cerrar_turno.
-  const qMovimientos = supabase
-    .from("movimiento_caja")
-    .select("tipo, monto")
-    .eq("turno_id", turno.id);
+  type FilaMovimiento = { id: string; tipo: MovimientoCaja["tipo"]; monto: number };
+  const qMovimientos = leerTodas<FilaMovimiento>(
+    (desde, hasta) =>
+      supabase
+        .from("movimiento_caja")
+        .select("id, tipo, monto", { count: "exact" })
+        .eq("turno_id", turno.id)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta)
+        .overrideTypes<FilaMovimiento[], { merge: false }>(),
+    (m) => m.id,
+  );
 
   let qSinTurno = supabase
     .from("venta")
@@ -151,25 +207,15 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
 
   // Las consultas son independientes (filtros distintos) — van en paralelo.
   const [
-    { data: ventas, error },
-    { data: abonos, error: errorAbonos },
-    { data: devoluciones, error: errorDev },
-    { data: movimientos, error: errorMov },
+    filas,
+    abonos,
+    devoluciones,
+    movimientos,
     { count: ventasSinTurno, error: errorSinTurno },
   ] = await Promise.all([qVentas, qAbonos, qDevoluciones, qMovimientos, qSinTurno]);
 
-  if (error) throw new Error(error.message);
-  if (errorAbonos) throw new Error(errorAbonos.message);
-  if (errorDev) throw new Error(errorDev.message);
-  if (errorMov) throw new Error(errorMov.message);
-  if (errorSinTurno) throw new Error(errorSinTurno.message);
+  if (errorSinTurno) throw errorDeBase(errorSinTurno);
 
-  const filas = (ventas ?? []) as {
-    id: string;
-    total: number;
-    estado: EstadoVenta;
-    pago: { forma: FormaPago; monto: number }[];
-  }[];
   const totalesFormaPago: Partial<Record<FormaPago, number>> = {};
   let totalVentas = 0;
   let numVentas = 0;
@@ -187,18 +233,18 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
   }
 
   const totalesAbonos: Partial<Record<FormaPago, number>> = {};
-  for (const a of (abonos ?? []) as { forma: FormaPago; monto: number; tipo: MovimientoCuenta["tipo"] }[]) {
+  for (const a of abonos) {
     const signo = a.tipo === "reverso_abono" ? -1 : 1;
     totalesAbonos[a.forma] = (totalesAbonos[a.forma] ?? 0) + signo * a.monto;
   }
 
-  const totalDevoluciones = ((devoluciones ?? []) as { total: number }[]).reduce((s, d) => s + d.total, 0);
+  const totalDevoluciones = devoluciones.reduce((s, d) => s + d.total, 0);
 
   // Entradas y salidas de caja NETAS de reversos (mismo signo que cerrar_turno):
   // entrada +, reverso_entrada −; salida +, reverso_salida − (cada total ≥ 0).
   let totalEntradasCaja = 0;
   let totalSalidasCaja = 0;
-  for (const m of (movimientos ?? []) as { tipo: MovimientoCaja["tipo"]; monto: number }[]) {
+  for (const m of movimientos) {
     if (m.tipo === "entrada") totalEntradasCaja += m.monto;
     else if (m.tipo === "reverso_entrada") totalEntradasCaja -= m.monto;
     else if (m.tipo === "salida") totalSalidasCaja += m.monto;
@@ -234,54 +280,83 @@ export async function resumenTurno(turno: Turno): Promise<ResumenTurno> {
 export async function listarMovimientosCaja(turnoId: string): Promise<MovimientoCaja[]> {
   await requireSesion();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("movimiento_caja")
-    .select("*")
-    .eq("turno_id", turnoId)
-    .order("created_at", { ascending: false });
-
-  if (error) throw new Error(error.message);
-  return (data ?? []) as MovimientoCaja[];
+  // Por páginas (A5), del más viejo al más nuevo, y se voltea para mostrar.
+  const filas = await leerTodas<MovimientoCaja>(
+    (desde, hasta) =>
+      supabase
+        .from("movimiento_caja")
+        .select("*", { count: "exact" })
+        .eq("turno_id", turnoId)
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(desde, hasta),
+    (m) => m.id,
+  );
+  return filas.reverse();
 }
 
-export async function registrarMovimientoCaja(
+async function registrarMovimientoCajaBase(
   turnoId: string,
   tipo: "entrada" | "salida",
   monto: number,
-  opciones: { motivo?: string; idempotencia?: string; creadoEn?: string } = {},
+  opciones: { motivo?: string; idempotencia?: string; creadoEn?: string; esperado?: OperacionEsperada } = {},
 ): Promise<MovimientoCaja> {
-  await requireSesion();
-  if (monto <= 0) throw new Error("El monto del movimiento debe ser mayor a cero.");
+  exigirDuenoOperacion(await requireSesion(), opciones.esperado);
+  if (monto <= 0) throw new ErrorDeNegocio("El monto del movimiento debe ser mayor a cero.");
   const motivo = opciones.motivo?.trim() ?? "";
   if (tipo === "salida" && motivo === "") {
-    throw new Error("Indica el motivo de la salida de efectivo.");
+    throw new ErrorDeNegocio("Indica el motivo de la salida de efectivo.");
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("registrar_movimiento_caja", {
-    _turno_id: turnoId,
-    _tipo: tipo,
-    _monto: monto,
-    _motivo: motivo === "" ? null : motivo,
-    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
-    _creado_en: opciones.creadoEn ?? null,
-  });
+  const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
+  const { data, error } = await rpcIdempotente(() =>
+    supabase.rpc("registrar_movimiento_caja", {
+      _turno_id: turnoId,
+      _tipo: tipo,
+      _monto: monto,
+      _motivo: motivo === "" ? null : motivo,
+      _idempotencia: idempotencia,
+      _creado_en: opciones.creadoEn ?? null,
+    }),
+  );
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return data as MovimientoCaja;
 }
 
-export async function cancelarMovimientoCaja(
+async function cancelarMovimientoCajaBase(
   movimientoId: string,
-  opciones: { idempotencia?: string } = {},
+  opciones: { idempotencia?: string; esperado?: OperacionEsperada } = {},
 ): Promise<MovimientoCaja> {
-  await requireSesion();
+  exigirDuenoOperacion(await requireSesion(), opciones.esperado);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("cancelar_movimiento_caja", {
-    _movimiento_id: movimientoId,
-    _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
-  });
+  const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
+  const { data, error } = await rpcIdempotente(() =>
+    supabase.rpc("cancelar_movimiento_caja", {
+      _movimiento_id: movimientoId,
+      _idempotencia: idempotencia,
+    }),
+  );
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return data as MovimientoCaja;
+}
+
+// ---- Acciones que llama la pantalla: regresan Resultado (ver src/lib/acciones/resultado.ts) ----
+
+export async function abrirTurno(...args: Parameters<typeof abrirTurnoBase>) {
+  return comoResultado(() => abrirTurnoBase(...args));
+}
+
+export async function cerrarTurno(...args: Parameters<typeof cerrarTurnoBase>) {
+  return comoResultado(() => cerrarTurnoBase(...args));
+}
+
+export async function registrarMovimientoCaja(...args: Parameters<typeof registrarMovimientoCajaBase>) {
+  return comoResultado(() => registrarMovimientoCajaBase(...args));
+}
+
+export async function cancelarMovimientoCaja(...args: Parameters<typeof cancelarMovimientoCajaBase>) {
+  return comoResultado(() => cancelarMovimientoCajaBase(...args));
 }

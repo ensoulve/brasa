@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { crearNivel, actualizarNivel, eliminarNivel } from "@/lib/catalogo/actions";
 import { formatPeso, parsePeso, parseCantidad } from "@/lib/catalogo/formato";
 import type { PrecioNivel, Producto } from "@/lib/types";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 interface Props {
   producto: Producto;
@@ -104,13 +105,13 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
     setError(null);
     startTransition(async () => {
       try {
-        const niveles = await crearNivel(producto.id, datos);
+        const niveles = desenvolver(await crearNivel(producto.id, datos));
         onCambio(niveles);
         setNuevoNombre("");
         setNuevoPrecioStr("");
         setNuevoCantMinStr("");
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Error al agregar el nivel.");
+        setError(mensajeDeError(e, "Error al agregar el nivel."));
       }
     });
   }
@@ -121,11 +122,11 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
     setError(null);
     startTransition(async () => {
       try {
-        const niveles = await actualizarNivel(nivelId, producto.id, datos);
+        const niveles = desenvolver(await actualizarNivel(nivelId, producto.id, datos));
         onCambio(niveles);
         cancelarEdicion();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Error al guardar el nivel.");
+        setError(mensajeDeError(e, "Error al guardar el nivel."));
       }
     });
   }
@@ -134,10 +135,10 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
     setError(null);
     startTransition(async () => {
       try {
-        const niveles = await eliminarNivel(nivelId, producto.id);
+        const niveles = desenvolver(await eliminarNivel(nivelId, producto.id));
         onCambio(niveles);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Error al quitar el nivel.");
+        setError(mensajeDeError(e, "Error al quitar el nivel."));
       }
     });
   }

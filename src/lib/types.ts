@@ -48,7 +48,7 @@ export interface Producto {
   categoria: string | null;
   unidad_venta: string;
   precio: number | null;       // centavos (entero exacto) — nivel implícito "normal"
-  costo: number | null;        // centavos
+  costo: number | null;        // centavos — SOLO para el dueño (llega por costos_productos(); a la cajera siempre null, M1)
   activo: boolean;
   vendido_por: "unidad" | "peso"; // Sprint 6
   existencia: number;          // Sprint 5 — solo se toca vía crear_venta()/ajustar_inventario()

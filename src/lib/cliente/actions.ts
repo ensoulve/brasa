@@ -9,8 +9,13 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { leerTodas } from "@/lib/supabase/leer-todas";
 import { requireSesion, requireRol } from "@/lib/auth/dal";
 import type { Cliente, FormaPago, MovimientoCuenta, SaldoCliente } from "@/lib/types";
+import { ErrorDeNegocio, errorDeBase } from "@/lib/acciones/errores";
+import { comoResultado, exigirDuenoOperacion } from "@/lib/acciones/servidor";
+import { rpcIdempotente } from "@/lib/acciones/rpc-idempotente";
+import type { OperacionEsperada } from "@/lib/acciones/dueno-operacion";
 
 // Saldo derivado del libro: cargo (+), abono (−), reverso_abono (+, deshace el
 // abono), nota_credito (−, devolución a crédito). Misma regla que la vista
@@ -23,35 +28,26 @@ function signoMovimiento(tipo: MovimientoCuenta["tipo"]): 1 | -1 {
 // Lectura
 // ---------------------------------------------------------------------------
 
-export async function listarClientes(opts: {
-  query?: string;
-  soloActivos?: boolean;
-} = {}): Promise<Cliente[]> {
-  const supabase = await createClient();
-  let q = supabase.from("cliente").select("*").order("nombre", { ascending: true });
-
-  if (opts.soloActivos) q = q.eq("activo", true);
-  if (opts.query) {
-    const like = `%${opts.query}%`;
-    q = q.or(`nombre.ilike.${like},telefono.ilike.${like}`);
-  }
-
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data ?? []) as Cliente[];
-}
-
 // Cliente + su saldo (de la vista) en una sola pasada. Útil para el picker de
 // crédito en /cobro y la lista de /clientes.
+// Todos, por páginas (A5): el picker de crédito busca sobre esta lista.
 export async function listarClientesConSaldo(opts: {
   soloActivos?: boolean;
 } = {}): Promise<SaldoCliente[]> {
   const supabase = await createClient();
-  let q = supabase.from("saldo_cliente").select("*").order("nombre", { ascending: true });
-  if (opts.soloActivos) q = q.eq("activo", true);
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data ?? []) as SaldoCliente[];
+  const filas = await leerTodas<SaldoCliente>(
+    (desde, hasta) => {
+      let q = supabase
+        .from("saldo_cliente")
+        .select("*", { count: "exact" })
+        .order("cliente_id", { ascending: true })
+        .range(desde, hasta);
+      if (opts.soloActivos) q = q.eq("activo", true);
+      return q;
+    },
+    (c) => c.cliente_id,
+  );
+  return filas.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }
 
 export type EstadoDeCuenta = {
@@ -67,21 +63,28 @@ export async function estadoDeCuenta(clienteId: string): Promise<EstadoDeCuenta>
   // van en paralelo.
   const [
     { data: cliente, error: errCliente },
-    { data: movimientos, error: errMovs },
+    movimientos,
   ] = await Promise.all([
     supabase.from("cliente").select("*").eq("id", clienteId).maybeSingle(),
-    supabase
-      .from("movimiento_cuenta")
-      .select("*")
-      .eq("cliente_id", clienteId)
-      .order("created_at", { ascending: false }),
+    // El saldo se suma de TODOS los movimientos: por páginas (A5), del más
+    // viejo al más nuevo, y se voltea para mostrar el más reciente primero.
+    leerTodas<MovimientoCuenta>(
+      (desde, hasta) =>
+        supabase
+          .from("movimiento_cuenta")
+          .select("*", { count: "exact" })
+          .eq("cliente_id", clienteId)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(desde, hasta),
+      (m) => m.id,
+    ),
   ]);
 
-  if (errCliente) throw new Error(errCliente.message);
-  if (errMovs) throw new Error(errMovs.message);
-  if (!cliente) throw new Error("Cliente no encontrado.");
+  if (errCliente) throw errorDeBase(errCliente);
+  if (!cliente) throw new ErrorDeNegocio("Cliente no encontrado.");
 
-  const filas = (movimientos ?? []) as MovimientoCuenta[];
+  const filas = movimientos.reverse();
   const saldo = filas.reduce((acc, m) => acc + signoMovimiento(m.tipo) * m.monto, 0);
 
   return { cliente: cliente as Cliente, movimientos: filas, saldo };
@@ -96,14 +99,17 @@ export type CuentasPorCobrar = {
 // dueño-admin (el candado de permiso vive en la página).
 export async function cuentasPorCobrar(): Promise<CuentasPorCobrar> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("saldo_cliente")
-    .select("*")
-    .gt("saldo", 0)
-    .order("saldo", { ascending: false });
-
-  if (error) throw new Error(error.message);
-  const clientes = (data ?? []) as SaldoCliente[];
+  const clientes = await leerTodas<SaldoCliente>(
+    (desde, hasta) =>
+      supabase
+        .from("saldo_cliente")
+        .select("*", { count: "exact" })
+        .gt("saldo", 0)
+        .order("cliente_id", { ascending: true })
+        .range(desde, hasta),
+    (c) => c.cliente_id,
+  );
+  clientes.sort((a, b) => b.saldo - a.saldo);
   const totalSaldo = clientes.reduce((acc, c) => acc + c.saldo, 0);
   return { totalSaldo, clientes };
 }
@@ -118,9 +124,9 @@ export type NuevoClienteInput = {
   limite_credito?: number | null; // centavos; null = sin límite
 };
 
-export async function crearCliente(input: NuevoClienteInput): Promise<Cliente> {
+async function crearClienteBase(input: NuevoClienteInput): Promise<Cliente> {
   const sesion = await requireSesion();
-  if (!input.nombre.trim()) throw new Error("El nombre del cliente es obligatorio.");
+  if (!input.nombre.trim()) throw new ErrorDeNegocio("El nombre del cliente es obligatorio.");
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -135,7 +141,7 @@ export async function crearCliente(input: NuevoClienteInput): Promise<Cliente> {
     .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/clientes");
   return data as Cliente;
 }
@@ -144,7 +150,7 @@ export type ActualizarClienteInput = Partial<
   Pick<Cliente, "nombre" | "telefono" | "limite_credito" | "activo">
 >;
 
-export async function actualizarCliente(
+async function actualizarClienteBase(
   id: string,
   input: ActualizarClienteInput,
 ): Promise<Cliente> {
@@ -164,7 +170,7 @@ export async function actualizarCliente(
     .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/clientes");
   return data as Cliente;
 }
@@ -180,30 +186,35 @@ export type RegistrarAbonoOpciones = {
   // negativo. La RPC lo rechaza salvo que esto sea true (espejo del sobregiro
   // en una venta a crédito). Lo activa la confirmación de un paso de la UI.
   permitirSaldoAFavor?: boolean;
+  // Cola offline (M4): de quién es la operación. Si no coincide con la
+  // sesión, no se registra y regresa el código "otra_sesion"/"otra_tienda".
+  esperado?: OperacionEsperada;
 };
 
-export async function registrarAbono(
+async function registrarAbonoBase(
   clienteId: string,
   monto: number, // centavos
   forma: FormaPago,
   opciones: RegistrarAbonoOpciones = {},
 ): Promise<MovimientoCuenta> {
-  await requireSesion();
-  if (monto <= 0) throw new Error("El abono debe ser mayor a cero.");
+  exigirDuenoOperacion(await requireSesion(), opciones.esperado);
+  if (monto <= 0) throw new ErrorDeNegocio("El abono debe ser mayor a cero.");
 
   const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("registrar_abono", {
-    _cliente_id: clienteId,
-    _monto: monto,
-    _forma: forma,
-    _creado_en: opciones.creadoEn ?? null,
-    _idempotencia: idempotencia,
-    _permitir_saldo_a_favor: opciones.permitirSaldoAFavor ?? false,
-  });
+  const { data, error } = await rpcIdempotente(() =>
+    supabase.rpc("registrar_abono", {
+      _cliente_id: clienteId,
+      _monto: monto,
+      _forma: forma,
+      _creado_en: opciones.creadoEn ?? null,
+      _idempotencia: idempotencia,
+      _permitir_saldo_a_favor: opciones.permitirSaldoAFavor ?? false,
+    }),
+  );
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/clientes");
   return data as MovimientoCuenta;
 }
@@ -213,7 +224,7 @@ export async function registrarAbono(
 // profundidad: la RPC (SECURITY DEFINER) ya exige has_rol('dueno_admin') en la
 // base, así que un cajero es rechazado aunque llame la Server Action directo.
 // No borra ni edita el abono original: registra un reverso compensatorio.
-export async function revertirAbono(
+async function revertirAbonoBase(
   movimientoId: string,
   clienteId: string,
 ): Promise<MovimientoCuenta> {
@@ -223,7 +234,7 @@ export async function revertirAbono(
     _movimiento_id: movimientoId,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/clientes");
   revalidatePath(`/clientes/${clienteId}`);
   return data as MovimientoCuenta;
@@ -233,7 +244,7 @@ export async function revertirAbono(
 // sobrepago). El monto lo calcula el servidor desde saldo_cliente (nunca el
 // cliente), y se registra reusando registrar_abono. Como el abono iguala la
 // deuda, el saldo queda en 0 sin activar el candado de saldo a favor.
-export async function liquidarCuenta(
+async function liquidarCuentaBase(
   clienteId: string,
   forma: FormaPago,
 ): Promise<MovimientoCuenta> {
@@ -245,10 +256,32 @@ export async function liquidarCuenta(
     .select("saldo")
     .eq("cliente_id", clienteId)
     .maybeSingle();
-  if (errSaldo) throw new Error(errSaldo.message);
+  if (errSaldo) throw errorDeBase(errSaldo);
 
   const saldo = (fila?.saldo ?? 0) as number;
-  if (saldo <= 0) throw new Error("Este cliente no tiene saldo pendiente que liquidar.");
+  if (saldo <= 0) throw new ErrorDeNegocio("Este cliente no tiene saldo pendiente que liquidar.");
 
-  return registrarAbono(clienteId, saldo, forma);
+  return registrarAbonoBase(clienteId, saldo, forma);
+}
+
+// ---- Acciones que llama la pantalla: regresan Resultado (ver src/lib/acciones/resultado.ts) ----
+
+export async function crearCliente(...args: Parameters<typeof crearClienteBase>) {
+  return comoResultado(() => crearClienteBase(...args));
+}
+
+export async function actualizarCliente(...args: Parameters<typeof actualizarClienteBase>) {
+  return comoResultado(() => actualizarClienteBase(...args));
+}
+
+export async function registrarAbono(...args: Parameters<typeof registrarAbonoBase>) {
+  return comoResultado(() => registrarAbonoBase(...args));
+}
+
+export async function revertirAbono(...args: Parameters<typeof revertirAbonoBase>) {
+  return comoResultado(() => revertirAbonoBase(...args));
+}
+
+export async function liquidarCuenta(...args: Parameters<typeof liquidarCuentaBase>) {
+  return comoResultado(() => liquidarCuentaBase(...args));
 }
