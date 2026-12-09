@@ -4316,7 +4316,7 @@ begin
 
   -- Sin código no pasa nada (los usuarios que crean los scripts).
   insert into auth.users (id, email) values ('c0de0000-0000-4000-8000-0000000000f1', 'script@nueva.test');
-  assert not ((select raw_app_meta_data from auth.users where id = 'c0de0000-0000-4000-8000-0000000000f1') ? 'tenant_id'),
+  assert not coalesce((select raw_app_meta_data from auth.users where id = 'c0de0000-0000-4000-8000-0000000000f1') ? 'tenant_id', false),
     'alta: un usuario sin código no debe recibir tienda';
 
   -- Un usuario de los scripts (ya trae tienda) que manda un código no lo gasta.

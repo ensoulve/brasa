@@ -37,8 +37,10 @@ create schema if not exists auth;
 create table if not exists auth.users (
   id                 uuid primary key,
   email              text,
-  raw_app_meta_data  jsonb not null default '{}'::jsonb,
-  raw_user_meta_data jsonb not null default '{}'::jsonb,
+  -- Como en supabase/auth: nullables y sin default (un INSERT sin metadatos
+  -- los deja en NULL, no en '{}').
+  raw_app_meta_data  jsonb,
+  raw_user_meta_data jsonb,
   banned_until       timestamptz,
   created_at         timestamptz not null default now(),
   updated_at         timestamptz not null default now()
