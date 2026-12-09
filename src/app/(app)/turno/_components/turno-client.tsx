@@ -85,9 +85,11 @@ interface Props {
   turnoInicial: Turno | null;
   resumenInicial: ResumenTurno | null;
   movimientosInicial: MovimientoCaja[];
+  cajeroId: string;
+  esDuenoAdmin: boolean;
 }
 
-export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }: Props) {
+export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, cajeroId, esDuenoAdmin }: Props) {
   const [turno, setTurno] = useState(turnoInicial);
   const [resumen, setResumen] = useState(resumenInicial);
   const [movimientos, setMovimientos] = useState<MovimientoCaja[]>(movimientosInicial);
@@ -113,6 +115,10 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
   // primer movimiento. Mismo patrón que `ocupado` en conexion-impresora.tsx.
   const [movOcupado, setMovOcupado] = useState(false);
   const [confirmarCancelar, setConfirmarCancelar] = useState<string | null>(null);
+
+  // El usuario puede actuar sobre este turno si es el cajero que lo abrió
+  // o si es dueño-admin. Si no, la UI muestra el turno como solo lectura.
+  const puedeActuar = turno ? (turno.cajero_id === cajeroId || esDuenoAdmin) : false;
 
   // Valor de `step` siempre al día, actualizado en cada render (no solo cuando
   // el efecto de abajo se re-suscribe). `refrescar()` es async: una llamada
@@ -581,32 +587,51 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
           )}
         </section>
 
-        <MovimientosCaja
-          movimientos={movimientos}
-          formMov={formMov}
-          movMontoStr={movMontoStr}
-          movMotivo={movMotivo}
-          movError={movError}
-          movOcupado={movOcupado}
-          confirmarCancelar={confirmarCancelar}
-          onAbrirForm={abrirFormMov}
-          onCerrarForm={cerrarFormMov}
-          onMontoChange={setMovMontoStr}
-          onMotivoChange={setMovMotivo}
-          onRegistrar={handleRegistrarMov}
-          onPedirCancelar={setConfirmarCancelar}
-          onConfirmarCancelar={handleCancelarMov}
-        />
+        {puedeActuar ? (
+            <>
+              <MovimientosCaja
+                movimientos={movimientos}
+                formMov={formMov}
+                movMontoStr={movMontoStr}
+                movMotivo={movMotivo}
+                movError={movError}
+                movOcupado={movOcupado}
+                confirmarCancelar={confirmarCancelar}
+                onAbrirForm={abrirFormMov}
+                onCerrarForm={cerrarFormMov}
+                onMontoChange={setMovMontoStr}
+                onMotivoChange={setMovMotivo}
+                onRegistrar={handleRegistrarMov}
+                onPedirCancelar={setConfirmarCancelar}
+                onConfirmarCancelar={handleCancelarMov}
+              />
+              <Button onClick={irACerrar} variant="outline" className="h-12 w-full max-w-sm text-base">
+                Cerrar turno
+              </Button>
+            </>
+          ) : (
+            <div className="mt-3 rounded-md border border-muted/30 bg-muted/20 px-4 py-3 text-center text-sm text-muted-foreground">
+              <p>Este turno fue abierto por otro cajero.</p>
+              <p className="mt-1">Solo el cajero que abrió el turno o un dueño-admin pueden registrar movimientos o cerrarlo.</p>
+            </div>
+          )}
         </div>
-
-        <Button onClick={irACerrar} variant="outline" className="h-12 w-full max-w-sm text-base">
-          Cerrar turno
-        </Button>
       </div>
     );
   }
 
   if (step === "cerrar") {
+    if (!puedeActuar) {
+      return (
+        <div className="flex w-full max-w-sm flex-col gap-4">
+          <div className="rounded-md border border-muted/30 bg-muted/20 px-4 py-4 text-center text-sm text-muted-foreground">
+            <p>Este turno fue abierto por otro cajero.</p>
+            <p className="mt-1">Solo el cajero que abrió el turno o un dueño-admin pueden cerrarlo.</p>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="flex w-full max-w-sm flex-col gap-4">
         <button
