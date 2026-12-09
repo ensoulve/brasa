@@ -49,9 +49,12 @@ jobs:
           sudo apt-get install -y postgresql-client-17
           echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
 
+      # Versión fija: con "latest", el CLI 3.4.0 (24-nov-2026) cambió `init` para
+      # escribir config.jsonc en vez de config.toml y el simulacro tronó. Al
+      # subirla, revisa el changelog del CLI.
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.4.0
 
       # Proyecto vacío en una carpeta aparte (sin las migraciones del repo: la
       # base debe quedar como un proyecto de Supabase recién creado, y el
@@ -61,8 +64,18 @@ jobs:
           mkdir -p "$RUNNER_TEMP/simulacro"
           cd "$RUNNER_TEMP/simulacro"
           supabase init --force
+          # Desde el CLI 3.4.0 `init` escribe config.jsonc, que tiene prioridad
+          # sobre config.toml: se pasa a TOML para editarlo con sed.
+          if [ -f supabase/config.jsonc ]; then
+            supabase config convert --to toml
+          fi
           sed -i 's/^major_version = .*/major_version = 17/' supabase/config.toml
-          grep '^major_version' supabase/config.toml
+          # Truena si la versión no quedó en 17 o si sigue viva una config JSON.
+          grep -qx 'major_version = 17' supabase/config.toml
+          if ls supabase/config.json supabase/config.jsonc 2>/dev/null; then
+            echo "Quedó una config JSON que pisaría a config.toml" >&2
+            exit 1
+          fi
           supabase db start
 
       - name: Restaurar y comprobar
