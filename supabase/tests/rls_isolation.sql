@@ -3253,6 +3253,12 @@ begin
   end;
 end $$;
 
+-- Se borra ya: en Supabase el event trigger `ensure_rls` le prende RLS a toda
+-- tabla nueva, y la revisión del final ("toda tabla con RLS lleva el candado
+-- de bajas") la contaría como hueco. En la base de CI no existe ese trigger.
+reset role;
+drop table public._zz_default_acl_test;
+
 -- ============================================================================
 -- Sesión ligada al JWT y bajas de empleados (auditoría 9-dic-2026, A7 y M3).
 -- ============================================================================
