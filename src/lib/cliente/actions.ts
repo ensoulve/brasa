@@ -12,6 +12,8 @@ import { createClient } from "@/lib/supabase/server";
 import { leerTodas } from "@/lib/supabase/leer-todas";
 import { requireSesion, requireRol } from "@/lib/auth/dal";
 import type { Cliente, FormaPago, MovimientoCuenta, SaldoCliente } from "@/lib/types";
+import { ErrorDeNegocio, errorDeBase } from "@/lib/acciones/errores";
+import { comoResultado } from "@/lib/acciones/servidor";
 
 // Saldo derivado del libro: cargo (+), abono (−), reverso_abono (+, deshace el
 // abono), nota_credito (−, devolución a crédito). Misma regla que la vista
@@ -77,8 +79,8 @@ export async function estadoDeCuenta(clienteId: string): Promise<EstadoDeCuenta>
     ),
   ]);
 
-  if (errCliente) throw new Error(errCliente.message);
-  if (!cliente) throw new Error("Cliente no encontrado.");
+  if (errCliente) throw errorDeBase(errCliente);
+  if (!cliente) throw new ErrorDeNegocio("Cliente no encontrado.");
 
   const filas = movimientos.reverse();
   const saldo = filas.reduce((acc, m) => acc + signoMovimiento(m.tipo) * m.monto, 0);
@@ -120,9 +122,9 @@ export type NuevoClienteInput = {
   limite_credito?: number | null; // centavos; null = sin límite
 };
 
-export async function crearCliente(input: NuevoClienteInput): Promise<Cliente> {
+async function crearClienteBase(input: NuevoClienteInput): Promise<Cliente> {
   const sesion = await requireSesion();
-  if (!input.nombre.trim()) throw new Error("El nombre del cliente es obligatorio.");
+  if (!input.nombre.trim()) throw new ErrorDeNegocio("El nombre del cliente es obligatorio.");
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -137,7 +139,7 @@ export async function crearCliente(input: NuevoClienteInput): Promise<Cliente> {
     .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/clientes");
   return data as Cliente;
 }
@@ -146,7 +148,7 @@ export type ActualizarClienteInput = Partial<
   Pick<Cliente, "nombre" | "telefono" | "limite_credito" | "activo">
 >;
 
-export async function actualizarCliente(
+async function actualizarClienteBase(
   id: string,
   input: ActualizarClienteInput,
 ): Promise<Cliente> {
@@ -166,7 +168,7 @@ export async function actualizarCliente(
     .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/clientes");
   return data as Cliente;
 }
@@ -184,14 +186,14 @@ export type RegistrarAbonoOpciones = {
   permitirSaldoAFavor?: boolean;
 };
 
-export async function registrarAbono(
+async function registrarAbonoBase(
   clienteId: string,
   monto: number, // centavos
   forma: FormaPago,
   opciones: RegistrarAbonoOpciones = {},
 ): Promise<MovimientoCuenta> {
   await requireSesion();
-  if (monto <= 0) throw new Error("El abono debe ser mayor a cero.");
+  if (monto <= 0) throw new ErrorDeNegocio("El abono debe ser mayor a cero.");
 
   const idempotencia = opciones.idempotencia ?? crypto.randomUUID();
 
@@ -205,7 +207,7 @@ export async function registrarAbono(
     _permitir_saldo_a_favor: opciones.permitirSaldoAFavor ?? false,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/clientes");
   return data as MovimientoCuenta;
 }
@@ -215,7 +217,7 @@ export async function registrarAbono(
 // profundidad: la RPC (SECURITY DEFINER) ya exige has_rol('dueno_admin') en la
 // base, así que un cajero es rechazado aunque llame la Server Action directo.
 // No borra ni edita el abono original: registra un reverso compensatorio.
-export async function revertirAbono(
+async function revertirAbonoBase(
   movimientoId: string,
   clienteId: string,
 ): Promise<MovimientoCuenta> {
@@ -225,7 +227,7 @@ export async function revertirAbono(
     _movimiento_id: movimientoId,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/clientes");
   revalidatePath(`/clientes/${clienteId}`);
   return data as MovimientoCuenta;
@@ -235,7 +237,7 @@ export async function revertirAbono(
 // sobrepago). El monto lo calcula el servidor desde saldo_cliente (nunca el
 // cliente), y se registra reusando registrar_abono. Como el abono iguala la
 // deuda, el saldo queda en 0 sin activar el candado de saldo a favor.
-export async function liquidarCuenta(
+async function liquidarCuentaBase(
   clienteId: string,
   forma: FormaPago,
 ): Promise<MovimientoCuenta> {
@@ -247,10 +249,32 @@ export async function liquidarCuenta(
     .select("saldo")
     .eq("cliente_id", clienteId)
     .maybeSingle();
-  if (errSaldo) throw new Error(errSaldo.message);
+  if (errSaldo) throw errorDeBase(errSaldo);
 
   const saldo = (fila?.saldo ?? 0) as number;
-  if (saldo <= 0) throw new Error("Este cliente no tiene saldo pendiente que liquidar.");
+  if (saldo <= 0) throw new ErrorDeNegocio("Este cliente no tiene saldo pendiente que liquidar.");
 
-  return registrarAbono(clienteId, saldo, forma);
+  return registrarAbonoBase(clienteId, saldo, forma);
+}
+
+// ---- Acciones que llama la pantalla: regresan Resultado (ver src/lib/acciones/resultado.ts) ----
+
+export async function crearCliente(...args: Parameters<typeof crearClienteBase>) {
+  return comoResultado(() => crearClienteBase(...args));
+}
+
+export async function actualizarCliente(...args: Parameters<typeof actualizarClienteBase>) {
+  return comoResultado(() => actualizarClienteBase(...args));
+}
+
+export async function registrarAbono(...args: Parameters<typeof registrarAbonoBase>) {
+  return comoResultado(() => registrarAbonoBase(...args));
+}
+
+export async function revertirAbono(...args: Parameters<typeof revertirAbonoBase>) {
+  return comoResultado(() => revertirAbonoBase(...args));
+}
+
+export async function liquidarCuenta(...args: Parameters<typeof liquidarCuentaBase>) {
+  return comoResultado(() => liquidarCuentaBase(...args));
 }

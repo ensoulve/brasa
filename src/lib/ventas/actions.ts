@@ -13,6 +13,8 @@ import { createClient } from "@/lib/supabase/server";
 import { leerTodas } from "@/lib/supabase/leer-todas";
 import { requireSesion } from "@/lib/auth/dal";
 import type { Devolucion, EstadoVenta, FormaPago, Pago, Venta } from "@/lib/types";
+import { ErrorDeNegocio, errorDeBase } from "@/lib/acciones/errores";
+import { comoResultado } from "@/lib/acciones/servidor";
 
 // Zona horaria de la tienda del piloto — mismo valor que panel/reportes/turno
 // (duplicado a propósito: un módulo "use server" solo exporta funciones async).
@@ -171,7 +173,7 @@ export async function detalleVenta(ventaId: string): Promise<VentaDetalle | null
     )
     .eq("id", ventaId)
     .maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   if (!venta) return null;
 
   const v = venta as unknown as Venta & {
@@ -212,10 +214,10 @@ export async function detalleVenta(ventaId: string): Promise<VentaDetalle | null
     { data: clienteRow, error: errCliente },
   ] = await Promise.all([qDevLineas, qDevoluciones, qCargo, qCliente]);
 
-  if (errDevL) throw new Error(errDevL.message);
-  if (errDev) throw new Error(errDev.message);
-  if (errCargo) throw new Error(errCargo.message);
-  if (errCliente) throw new Error(errCliente.message);
+  if (errDevL) throw errorDeBase(errDevL);
+  if (errDev) throw errorDeBase(errDev);
+  if (errCargo) throw errorDeBase(errCargo);
+  if (errCliente) throw errorDeBase(errCliente);
 
   const devueltoPorLinea = new Map<string, number>();
   for (const d of (devLineas ?? []) as { venta_linea_id: string; cantidad: number }[]) {
@@ -263,13 +265,13 @@ export type LineaDevolucionInput = { venta_linea_id: string; cantidad: number };
 
 // Devolución parcial: el cliente elige qué líneas y cuántas unidades. El RPC
 // valida rol/pendiente y recalcula el reembolso del precio congelado.
-export async function registrarDevolucion(
+async function registrarDevolucionBase(
   ventaId: string,
   lineas: LineaDevolucionInput[],
   opciones: { motivo?: string; idempotencia?: string } = {},
 ): Promise<Devolucion> {
   await requireSesion();
-  if (lineas.length === 0) throw new Error("Selecciona al menos una unidad para devolver.");
+  if (lineas.length === 0) throw new ErrorDeNegocio("Selecciona al menos una unidad para devolver.");
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("registrar_devolucion", {
@@ -278,7 +280,7 @@ export async function registrarDevolucion(
     _motivo: opciones.motivo ?? null,
     _idempotencia: opciones.idempotencia ?? crypto.randomUUID(),
   });
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return data as Devolucion;
 }
 
@@ -286,18 +288,28 @@ export async function registrarDevolucion(
 // resuelve en el SERVIDOR (no se confía en cantidades del cliente); el RPC lo
 // re-valida bajo FOR UPDATE, así que una carrera solo puede tronar, nunca
 // sobre-devolver.
-export async function cancelarVenta(
+async function cancelarVentaBase(
   ventaId: string,
   opciones: { motivo?: string; idempotencia?: string } = {},
 ): Promise<Devolucion> {
   await requireSesion();
   const detalle = await detalleVenta(ventaId);
-  if (!detalle) throw new Error("Venta no encontrada.");
+  if (!detalle) throw new ErrorDeNegocio("Venta no encontrada.");
 
   const lineas = detalle.lineas
     .filter((l) => l.pendiente > 0)
     .map((l) => ({ venta_linea_id: l.id, cantidad: l.pendiente }));
-  if (lineas.length === 0) throw new Error("Esta venta ya no tiene nada por devolver.");
+  if (lineas.length === 0) throw new ErrorDeNegocio("Esta venta ya no tiene nada por devolver.");
 
-  return registrarDevolucion(ventaId, lineas, opciones);
+  return registrarDevolucionBase(ventaId, lineas, opciones);
+}
+
+// ---- Acciones que llama la pantalla: regresan Resultado (ver src/lib/acciones/resultado.ts) ----
+
+export async function registrarDevolucion(...args: Parameters<typeof registrarDevolucionBase>) {
+  return comoResultado(() => registrarDevolucionBase(...args));
+}
+
+export async function cancelarVenta(...args: Parameters<typeof cancelarVentaBase>) {
+  return comoResultado(() => cancelarVentaBase(...args));
 }

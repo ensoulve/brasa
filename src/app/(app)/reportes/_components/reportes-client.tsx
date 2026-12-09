@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { formatPeso } from "@/lib/catalogo/formato";
 import { reportePeriodo, type PeriodoSeleccion, type ReporteVentas } from "@/lib/reportes/actions";
 import type { FormaPago } from "@/lib/types";
+import { mensajeDeError } from "@/lib/acciones/resultado";
 
 const FORMAS_LABEL: Record<FormaPago, string> = {
   efectivo: "Efectivo",
@@ -57,7 +58,7 @@ export function ReportesClient({ reporteInicial }: Props) {
         const nuevo = await reportePeriodo(seleccion);
         setReporte(nuevo);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Error al cargar el reporte.");
+        setError(mensajeDeError(e, "Error al cargar el reporte."));
       }
     });
   }

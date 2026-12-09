@@ -8,14 +8,22 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireRol } from "@/lib/auth/dal";
+import { errorDeBase } from "@/lib/acciones/errores";
+import { comoResultado } from "@/lib/acciones/servidor";
 
-export async function cambiarActivoUsuario(usuarioId: string, activo: boolean): Promise<void> {
+async function cambiarActivoUsuarioBase(usuarioId: string, activo: boolean): Promise<void> {
   await requireRol("dueno_admin");
   const supabase = await createClient();
   const { error } = await supabase.rpc("cambiar_activo_usuario", {
     _usuario_id: usuarioId,
     _activo: activo,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/configuracion");
+}
+
+// ---- Acciones que llama la pantalla: regresan Resultado (ver src/lib/acciones/resultado.ts) ----
+
+export async function cambiarActivoUsuario(...args: Parameters<typeof cambiarActivoUsuarioBase>) {
+  return comoResultado(() => cambiarActivoUsuarioBase(...args));
 }

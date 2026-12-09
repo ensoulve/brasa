@@ -6,6 +6,7 @@
 
 import { useState, useTransition } from "react";
 import { revocarPinLocal } from "@/lib/auth/pin-actions";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 interface Props {
   usuarioId: string;
@@ -21,10 +22,10 @@ export function RevocarPinBoton({ usuarioId, yaRevocado }: Props) {
     setError(null);
     startTransition(async () => {
       try {
-        await revocarPinLocal(usuarioId);
+        desenvolver(await revocarPinLocal(usuarioId));
         setHecho(true);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "No se pudo revocar el PIN.");
+        setError(mensajeDeError(e, "No se pudo revocar el PIN."));
       }
     });
   }

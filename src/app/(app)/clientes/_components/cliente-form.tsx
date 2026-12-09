@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { parsePeso } from "@/lib/catalogo/formato";
 import { crearCliente, actualizarCliente } from "@/lib/cliente/actions";
 import type { Cliente } from "@/lib/types";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 export type ClienteEditable = {
   cliente_id: string;
@@ -50,20 +51,20 @@ export function ClienteForm({ cliente, onClose, onGuardado }: Props) {
     startTransition(async () => {
       try {
         const guardado = cliente
-          ? await actualizarCliente(cliente.cliente_id, {
+          ? desenvolver(await actualizarCliente(cliente.cliente_id, {
               nombre: nombre.trim(),
               telefono: telefono.trim() || null,
               limite_credito: limite,
-            })
-          : await crearCliente({
+            }))
+          : desenvolver(await crearCliente({
               nombre: nombre.trim(),
               telefono: telefono.trim() || null,
               limite_credito: limite,
-            });
+            }));
         onGuardado(guardado);
         onClose();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Error al guardar el cliente.");
+        setError(mensajeDeError(err, "Error al guardar el cliente."));
       }
     });
   }

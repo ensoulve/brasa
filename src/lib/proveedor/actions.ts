@@ -13,6 +13,8 @@ import { createClient } from "@/lib/supabase/server";
 import { leerTodas } from "@/lib/supabase/leer-todas";
 import { requireSesion, requireRol } from "@/lib/auth/dal";
 import type { Compra, Proveedor, SaldoProveedor } from "@/lib/types";
+import { ErrorDeNegocio, errorDeBase } from "@/lib/acciones/errores";
+import { comoResultado } from "@/lib/acciones/servidor";
 
 // ---------------------------------------------------------------------------
 // Lectura
@@ -70,8 +72,8 @@ export async function obtenerProveedorDetalle(proveedorId: string): Promise<Prov
     ),
   ]);
 
-  if (errProveedor) throw new Error(errProveedor.message);
-  if (!proveedor) throw new Error("Proveedor no encontrado.");
+  if (errProveedor) throw errorDeBase(errProveedor);
+  if (!proveedor) throw new ErrorDeNegocio("Proveedor no encontrado.");
 
   const filas = compras.reverse();
   const saldo = filas.reduce((acc, c) => acc + (c.estado === "pendiente" ? c.total : 0), 0);
@@ -114,9 +116,9 @@ export type NuevoProveedorInput = {
   telefono?: string | null;
 };
 
-export async function crearProveedor(input: NuevoProveedorInput): Promise<Proveedor> {
+async function crearProveedorBase(input: NuevoProveedorInput): Promise<Proveedor> {
   const sesion = await requireRol("dueno_admin");
-  if (!input.nombre.trim()) throw new Error("El nombre del proveedor es obligatorio.");
+  if (!input.nombre.trim()) throw new ErrorDeNegocio("El nombre del proveedor es obligatorio.");
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -131,7 +133,7 @@ export async function crearProveedor(input: NuevoProveedorInput): Promise<Provee
     .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/proveedores");
   return data as Proveedor;
 }
@@ -140,7 +142,7 @@ export type ActualizarProveedorInput = Partial<
   Pick<Proveedor, "nombre" | "contacto" | "telefono" | "activo">
 >;
 
-export async function actualizarProveedor(
+async function actualizarProveedorBase(
   id: string,
   input: ActualizarProveedorInput,
 ): Promise<Proveedor> {
@@ -160,7 +162,7 @@ export async function actualizarProveedor(
     .select()
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/proveedores");
   revalidatePath(`/proveedores/${id}`);
   return data as Proveedor;
@@ -184,13 +186,13 @@ export type RegistrarCompraOpciones = {
   creadoEn?: string;
 };
 
-export async function registrarCompra(
+async function registrarCompraBase(
   proveedorId: string,
   lineas: LineaCompraInput[],
   opciones: RegistrarCompraOpciones = {},
 ): Promise<Compra> {
   await requireSesion();
-  if (lineas.length === 0) throw new Error("Agrega al menos un producto.");
+  if (lineas.length === 0) throw new ErrorDeNegocio("Agrega al menos un producto.");
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("registrar_compra", {
@@ -204,7 +206,7 @@ export async function registrarCompra(
     _creado_en: opciones.creadoEn ?? null,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/proveedores");
   revalidatePath(`/proveedores/${proveedorId}`);
   revalidatePath("/catalogo");
@@ -215,29 +217,51 @@ export async function registrarCompra(
 // "este dinero ya salió", no operación de mostrador). requireRol es defensa en
 // profundidad: la RPC (SECURITY DEFINER) ya exige has_rol('dueno_admin') en la
 // base, así que un cajero es rechazado aunque llame la Server Action directo.
-export async function marcarCompraPagada(compraId: string, proveedorId: string): Promise<Compra> {
+async function marcarCompraPagadaBase(compraId: string, proveedorId: string): Promise<Compra> {
   await requireRol("dueno_admin");
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("marcar_compra_pagada", {
     _compra_id: compraId,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/proveedores");
   revalidatePath(`/proveedores/${proveedorId}`);
   return data as Compra;
 }
 
 // Deshace un "marcar pagada" equivocado (pagada -> pendiente). También dueño-admin.
-export async function marcarCompraPendiente(compraId: string, proveedorId: string): Promise<Compra> {
+async function marcarCompraPendienteBase(compraId: string, proveedorId: string): Promise<Compra> {
   await requireRol("dueno_admin");
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("marcar_compra_pendiente", {
     _compra_id: compraId,
   });
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/proveedores");
   revalidatePath(`/proveedores/${proveedorId}`);
   return data as Compra;
+}
+
+// ---- Acciones que llama la pantalla: regresan Resultado (ver src/lib/acciones/resultado.ts) ----
+
+export async function crearProveedor(...args: Parameters<typeof crearProveedorBase>) {
+  return comoResultado(() => crearProveedorBase(...args));
+}
+
+export async function actualizarProveedor(...args: Parameters<typeof actualizarProveedorBase>) {
+  return comoResultado(() => actualizarProveedorBase(...args));
+}
+
+export async function registrarCompra(...args: Parameters<typeof registrarCompraBase>) {
+  return comoResultado(() => registrarCompraBase(...args));
+}
+
+export async function marcarCompraPagada(...args: Parameters<typeof marcarCompraPagadaBase>) {
+  return comoResultado(() => marcarCompraPagadaBase(...args));
+}
+
+export async function marcarCompraPendiente(...args: Parameters<typeof marcarCompraPendienteBase>) {
+  return comoResultado(() => marcarCompraPendienteBase(...args));
 }

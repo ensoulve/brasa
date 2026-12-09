@@ -13,6 +13,7 @@ import { crearVenta, type LineaCarritoInput, type PagoInput } from "@/lib/cobro/
 import { registrarAbono } from "@/lib/cliente/actions";
 import type { FormaPago } from "@/lib/types";
 import { STORE_ABONOS, STORE_CONTADOR, STORE_PENDIENTES, eliminar, guardar, obtenerTodos, solicitud, transaccion } from "./db";
+import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 export type EstadoPendiente = "pendiente" | "error";
 
@@ -145,18 +146,18 @@ export async function listarAbonosPendientes(): Promise<AbonoPendiente[]> {
 // sincronizar.ts (cronológico único: ventas, abonos y eventos de turno juntos).
 export async function procesarVentaPendiente(registro: VentaPendiente): Promise<"listo" | "cortar"> {
   try {
-    await crearVenta(registro.lineas, registro.pagos, {
+    desenvolver(await crearVenta(registro.lineas, registro.pagos, {
       idempotencia: registro.idempotencia,
       creadoEn: registro.creadoEn,
       clienteId: registro.clienteId,
       permitirSobregiro: registro.permitirSobregiro,
-    });
+    }));
   } catch (e) {
     if (esErrorDeRed(e) || esErrorDeSesion(e)) return "cortar";
     await guardar<VentaPendiente>(STORE_PENDIENTES, {
       ...registro,
       estado: "error",
-      ultimoError: e instanceof Error ? e.message : "Error desconocido al sincronizar.",
+      ultimoError: mensajeDeError(e, "Error desconocido al sincronizar."),
     });
     return "listo";
   }
@@ -169,17 +170,17 @@ export async function procesarVentaPendiente(registro: VentaPendiente): Promise<
 // política de red/negocio).
 export async function procesarAbonoPendiente(registro: AbonoPendiente): Promise<"listo" | "cortar"> {
   try {
-    await registrarAbono(registro.clienteId, registro.monto, registro.forma, {
+    desenvolver(await registrarAbono(registro.clienteId, registro.monto, registro.forma, {
       idempotencia: registro.idempotencia,
       creadoEn: registro.creadoEn,
       permitirSaldoAFavor: registro.permitirSaldoAFavor,
-    });
+    }));
   } catch (e) {
     if (esErrorDeRed(e) || esErrorDeSesion(e)) return "cortar";
     await guardar<AbonoPendiente>(STORE_ABONOS, {
       ...registro,
       estado: "error",
-      ultimoError: e instanceof Error ? e.message : "Error desconocido al sincronizar el abono.",
+      ultimoError: mensajeDeError(e, "Error desconocido al sincronizar el abono."),
     });
     return "listo";
   }

@@ -8,6 +8,8 @@ import { createClient } from "@/lib/supabase/server";
 import { requireRol, requireSesion, tieneRol } from "@/lib/auth/dal";
 import { leerTodas } from "@/lib/supabase/leer-todas";
 import type { PrecioNivel, Producto } from "@/lib/types";
+import { ErrorDeNegocio, errorDeBase } from "@/lib/acciones/errores";
+import { comoResultado } from "@/lib/acciones/servidor";
 
 // Select con los niveles de precio embebidos (Sprint 9A). El precio "normal"
 // sigue en producto.precio; los niveles adicionales vienen como sub-arreglo
@@ -27,7 +29,7 @@ async function leerCostos(
   ids?: string[],
 ): Promise<Record<string, number>> {
   const { data, error } = await supabase.rpc("costos_productos", ids ? { _ids: ids } : {});
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return (data ?? {}) as Record<string, number>;
 }
 
@@ -35,10 +37,10 @@ async function leerCostos(
 // exige también con CHECK — hallazgo A6). null = "sin capturar".
 function validarDinero(precio: number | null | undefined, costo: number | null | undefined) {
   if (precio != null && (!Number.isInteger(precio) || precio <= 0)) {
-    throw new Error("El precio debe ser mayor a $0.");
+    throw new ErrorDeNegocio("El precio debe ser mayor a $0.");
   }
   if (costo != null && (!Number.isInteger(costo) || costo < 0)) {
-    throw new Error("El costo no puede ser negativo.");
+    throw new ErrorDeNegocio("El costo no puede ser negativo.");
   }
 }
 
@@ -122,18 +124,18 @@ export type NuevoProductoInput = {
 
 // La cajera puede dar de alta un producto con su precio (queda en la
 // bitácora cambio_precio); el costo solo lo captura el dueño (A6/M1).
-export async function crearProducto(input: NuevoProductoInput): Promise<Producto> {
+async function crearProductoBase(input: NuevoProductoInput): Promise<Producto> {
   const sesion = await requireSesion();
   validarDinero(input.precio, input.costo);
   const esDueno = tieneRol(sesion, "dueno_admin");
   if (input.costo != null && !esDueno) {
-    throw new Error("Solo el dueño puede capturar el costo.");
+    throw new ErrorDeNegocio("Solo el dueño puede capturar el costo.");
   }
 
   // Verificar duplicado.
   if (input.codigo_barras) {
     const existe = await buscarPorBarcode(input.codigo_barras);
-    if (existe) throw new Error(`El código ${input.codigo_barras} ya existe en el catálogo.`);
+    if (existe) throw new ErrorDeNegocio(`El código ${input.codigo_barras} ya existe en el catálogo.`);
   }
 
   const supabase = await createClient();
@@ -156,7 +158,7 @@ export async function crearProducto(input: NuevoProductoInput): Promise<Producto
     .select(PRODUCTO_SELECT)
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/catalogo");
   // niveles = [] recién creado; el costo es el que se acaba de capturar.
   return { ...normalizarProducto(data as Record<string, unknown>), costo: input.costo ?? null };
@@ -174,7 +176,7 @@ export type ActualizarProductoInput = Partial<
   Pick<Producto, "nombre" | "marca" | "presentacion" | "categoria" | "unidad_venta" | "vendido_por" | "precio" | "costo" | "activo" | "stock_minimo">
 >;
 
-export async function actualizarProducto(
+async function actualizarProductoBase(
   id: string,
   input: ActualizarProductoInput,
 ): Promise<Producto> {
@@ -184,7 +186,7 @@ export async function actualizarProducto(
   // Precio y costo de un producto existente: solo el dueño (A6). La base
   // también lo exige (trigger trg_vigilar_precio_producto).
   if ((input.precio !== undefined || input.costo !== undefined) && !esDueno) {
-    throw new Error("Solo el dueño puede cambiar precios y costos.");
+    throw new ErrorDeNegocio("Solo el dueño puede cambiar precios y costos.");
   }
   const supabase = await createClient();
 
@@ -207,7 +209,7 @@ export async function actualizarProducto(
     .select(PRODUCTO_SELECT)
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/catalogo");
   const producto = normalizarProducto(data as Record<string, unknown>);
   if (!esDueno) return producto; // la cajera no ve costos
@@ -219,7 +221,7 @@ export async function actualizarProducto(
 // Ajuste de precio en lote
 // ---------------------------------------------------------------------------
 
-export async function actualizarPrecioLote(
+async function actualizarPrecioLoteBase(
   ids: string[],
   precio: number, // centavos
 ): Promise<void> {
@@ -233,7 +235,7 @@ export async function actualizarPrecioLote(
     .update({ precio })
     .in("id", ids);
 
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/catalogo");
 }
 
@@ -241,14 +243,14 @@ export async function actualizarPrecioLote(
 // Borrado lógico (toggle activo)
 // ---------------------------------------------------------------------------
 
-export async function toggleActivo(id: string, activo: boolean): Promise<void> {
+async function toggleActivoBase(id: string, activo: boolean): Promise<void> {
   await requireSesion();
   const supabase = await createClient();
   const { error } = await supabase
     .from("producto")
     .update({ activo })
     .eq("id", id);
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/catalogo");
 }
 
@@ -273,13 +275,13 @@ export type NivelInput = { nombre: string; precio: number; cantidad_minima?: num
 
 function validarNivel(input: NivelInput): { nombre: string; precio: number; cantidad_minima: number | null } {
   const nombre = input.nombre.trim();
-  if (!nombre) throw new Error("El nivel necesita un nombre.");
+  if (!nombre) throw new ErrorDeNegocio("El nivel necesita un nombre.");
   if (!Number.isInteger(input.precio) || input.precio <= 0) {
-    throw new Error("El precio del nivel debe ser mayor a cero.");
+    throw new ErrorDeNegocio("El precio del nivel debe ser mayor a cero.");
   }
   const cantidad_minima = input.cantidad_minima ?? null;
   if (cantidad_minima != null && !(cantidad_minima > 0)) {
-    throw new Error("La cantidad mínima debe ser mayor a cero (o dejarse vacía).");
+    throw new ErrorDeNegocio("La cantidad mínima debe ser mayor a cero (o dejarse vacía).");
   }
   return { nombre, precio: input.precio, cantidad_minima };
 }
@@ -296,11 +298,11 @@ async function listarNivelesDe(
     .select("id, nombre, precio, cantidad_minima, orden")
     .eq("producto_id", productoId)
     .order("orden", { ascending: true });
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   return (data ?? []) as PrecioNivel[];
 }
 
-export async function crearNivel(productoId: string, input: NivelInput): Promise<PrecioNivel[]> {
+async function crearNivelBase(productoId: string, input: NivelInput): Promise<PrecioNivel[]> {
   const sesion = await requireRol("dueno_admin");
   const { nombre, precio, cantidad_minima } = validarNivel(input);
   const supabase = await createClient();
@@ -318,12 +320,12 @@ export async function crearNivel(productoId: string, input: NivelInput): Promise
     cantidad_minima,
     orden:       siguienteOrden,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/catalogo");
   return listarNivelesDe(supabase, productoId);
 }
 
-export async function actualizarNivel(
+async function actualizarNivelBase(
   nivelId: string,
   productoId: string,
   input: NivelInput,
@@ -336,19 +338,49 @@ export async function actualizarNivel(
     .from("precio_nivel")
     .update({ nombre, precio, cantidad_minima })
     .eq("id", nivelId);
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/catalogo");
   return listarNivelesDe(supabase, productoId);
 }
 
-export async function eliminarNivel(nivelId: string, productoId: string): Promise<PrecioNivel[]> {
+async function eliminarNivelBase(nivelId: string, productoId: string): Promise<PrecioNivel[]> {
   await requireRol("dueno_admin");
   const supabase = await createClient();
   // A diferencia de `producto` (borrado lógico), aquí SÍ se borra la fila: el
   // dueño quita un nivel que ya no usa. venta_linea guarda el snapshot del
   // nombre, así que el historial no se ve afectado.
   const { error } = await supabase.from("precio_nivel").delete().eq("id", nivelId);
-  if (error) throw new Error(error.message);
+  if (error) throw errorDeBase(error);
   revalidatePath("/catalogo");
   return listarNivelesDe(supabase, productoId);
+}
+
+// ---- Acciones que llama la pantalla: regresan Resultado (ver src/lib/acciones/resultado.ts) ----
+
+export async function crearProducto(...args: Parameters<typeof crearProductoBase>) {
+  return comoResultado(() => crearProductoBase(...args));
+}
+
+export async function actualizarProducto(...args: Parameters<typeof actualizarProductoBase>) {
+  return comoResultado(() => actualizarProductoBase(...args));
+}
+
+export async function actualizarPrecioLote(...args: Parameters<typeof actualizarPrecioLoteBase>) {
+  return comoResultado(() => actualizarPrecioLoteBase(...args));
+}
+
+export async function toggleActivo(...args: Parameters<typeof toggleActivoBase>) {
+  return comoResultado(() => toggleActivoBase(...args));
+}
+
+export async function crearNivel(...args: Parameters<typeof crearNivelBase>) {
+  return comoResultado(() => crearNivelBase(...args));
+}
+
+export async function actualizarNivel(...args: Parameters<typeof actualizarNivelBase>) {
+  return comoResultado(() => actualizarNivelBase(...args));
+}
+
+export async function eliminarNivel(...args: Parameters<typeof eliminarNivelBase>) {
+  return comoResultado(() => eliminarNivelBase(...args));
 }
