@@ -3253,6 +3253,12 @@ begin
   end;
 end $$;
 
+-- Se borra ya: en Supabase el event trigger `ensure_rls` le prende RLS a toda
+-- tabla nueva, y la revisión del final ("toda tabla con RLS lleva el candado
+-- de bajas") la contaría como hueco. En la base de CI no existe ese trigger.
+reset role;
+drop table public._zz_default_acl_test;
+
 -- ============================================================================
 -- reporte_periodo(): el reporte se calcula en la base (auditoría 9-dic-2026,
 -- A5). Escenario fijo en un día de 2099 que ninguna otra prueba toca, con
