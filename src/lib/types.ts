@@ -73,6 +73,10 @@ export interface Venta {
   subtotal: number; // centavos
   total: number;    // centavos
   turno_id: string | null;   // Sprint 5 — null si no había turno abierto al momento del cobro
+  // true si llegó (sincronización offline tardía) a un turno YA CERRADO: se
+  // queda en su turno real, el corte congelado no se reescribe, y el panel del
+  // dueño la muestra aparte (20261209000001_turno_del_cajon.sql).
+  fuera_de_corte: boolean;
   cliente_id: string | null; // Sprint 7 — a quién se fió (null si no es a crédito)
   created_at: string;
 }
@@ -187,6 +191,7 @@ export interface MovimientoCuenta {
   venta_id: string | null;   // poblado en 'cargo'
   abono_id: string | null;   // reservado; hoy siempre null
   turno_id: string | null;   // turno al que se atribuye (para el corte)
+  fuera_de_corte: boolean;   // abono que llegó a un turno ya cerrado (ver Venta.fuera_de_corte)
   tipo: TipoMovimientoCuenta;
   monto: number;             // centavos, siempre > 0 (el signo lo da `tipo`)
   forma: FormaPago | null;   // solo en 'abono'/'reverso_abono'

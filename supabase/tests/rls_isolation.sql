@@ -2824,6 +2824,291 @@ begin
   perform public.cerrar_turno(v_turno.id, 25000, gen_random_uuid());
 end $$;
 
+-- ============================================================================
+-- Auditoría 9-dic-2026 (A1 + A2) — el dinero va al turno del CAJÓN, no al de
+-- quien opera, y lo que llega después del corte se marca en vez de perderse
+-- (20261209000001_turno_del_cajon.sql).
+--
+-- Antes, todas estas pruebas usaban al MISMO usuario para abrir el turno y
+-- para devolver/abonar, por eso nunca vieron el hueco. Aquí el cajero A abre
+-- y el DUEÑO-ADMIN A opera dentro de su turno.
+-- ============================================================================
+reset role; -- owner: fixture de cliente con límite para (F) y (H)
+insert into public.cliente (id, tenant_id, nombre, limite_credito, activo) values
+  ('ffffffff-ffff-ffff-ffff-ffffffffff21', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Cajón Abono', null,  true),
+  ('ffffffff-ffff-ffff-ffff-ffffffffff22', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Tope Reverso', 10000, true);
+
+-- ---- (F) A1: cajero abre, el DUEÑO devuelve / cobra / abona / revierte ----
+-- Paso 1 (cajero A): abre turno (fondo 10000), vende 2 piezas de "Devolución
+-- test" ($100 c/u) en efectivo, y una venta a crédito de 5000 a "Cajón Abono"
+-- (para que el dueño tenga algo que cobrarle).
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+create temporary table if not exists _cajon (clave text primary key, id uuid);
+reset role;
+grant all on _cajon to authenticated;
+set local role authenticated;
+
+do $$
+declare
+  v_turno public.turno;
+  v_prod  uuid;
+  v_venta public.venta;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000006';
+
+  select * from public.abrir_turno(10000, gen_random_uuid()) into v_turno;
+  insert into _cajon values ('turno', v_turno.id);
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 2)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 20000, 'recibido', 20000))
+  ) into v_venta;
+  insert into _cajon values ('venta_cajero', v_venta.id);
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 10000)),
+    null, null, 'ffffffff-ffff-ffff-ffff-ffffffffff21'::uuid, false
+  ) into v_venta;
+end $$;
+
+-- Paso 2 (DUEÑO-ADMIN A, mismo turno del cajero abierto).
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+do $$
+declare
+  v_turno_id uuid := (select id from _cajon where clave = 'turno');
+  v_venta_id uuid := (select id from _cajon where clave = 'venta_cajero');
+  v_vl_id    uuid;
+  v_prod     uuid;
+  v_dev      public.devolucion;
+  v_venta    public.venta;
+  v_abono    public.movimiento_cuenta;
+  v_rev      public.movimiento_cuenta;
+  v_abono2   public.movimiento_cuenta;
+begin
+  select id into v_vl_id from public.venta_linea where venta_id = v_venta_id;
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000006';
+
+  -- Devolución de 1 pieza ($100) hecha por el dueño → turno del CAJERO.
+  select * from public.registrar_devolucion(
+    v_venta_id, jsonb_build_array(jsonb_build_object('venta_linea_id', v_vl_id, 'cantidad', 1)),
+    'prueba A1', gen_random_uuid()
+  ) into v_dev;
+  assert v_dev.turno_id = v_turno_id,
+    format('A1: la devolución del dueño debió ir al turno abierto del cajero (%s), fue %s', v_turno_id, v_dev.turno_id);
+  assert v_dev.usuario_id = '00000000-0000-0000-0000-0000000000da',
+    'A1: la devolución debe seguir registrando QUIÉN la hizo (el dueño)';
+
+  -- Venta en efectivo cobrada por el dueño → turno del cajero, cajero_id = dueño.
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 10000, 'recibido', 10000))
+  ) into v_venta;
+  assert v_venta.turno_id = v_turno_id,
+    format('A1: la venta del dueño debió ir al turno abierto del cajero (%s), fue %s', v_turno_id, v_venta.turno_id);
+  assert v_venta.cajero_id = '00000000-0000-0000-0000-0000000000da' and not v_venta.fuera_de_corte,
+    'A1: la venta del dueño registra al dueño como quien cobró y NO está fuera de corte';
+
+  -- Abono en efectivo recibido por el dueño (3000) → turno del cajero.
+  select * from public.registrar_abono(
+    'ffffffff-ffff-ffff-ffff-ffffffffff21', 3000, 'efectivo', null, gen_random_uuid()
+  ) into v_abono;
+  assert v_abono.turno_id = v_turno_id,
+    format('A1: el abono que recibe el dueño debió ir al turno abierto del cajero (%s), fue %s', v_turno_id, v_abono.turno_id);
+
+  -- El dueño revierte ese abono → el reverso también resta en el turno del cajero.
+  select * from public.revertir_abono(v_abono.id) into v_rev;
+  assert v_rev.turno_id = v_turno_id,
+    format('A1: el reverso de abono del dueño debió ir al turno abierto del cajero (%s), fue %s', v_turno_id, v_rev.turno_id);
+
+  -- Segundo abono en efectivo (2000) que se queda.
+  select * from public.registrar_abono(
+    'ffffffff-ffff-ffff-ffff-ffffffffff21', 2000, 'efectivo', null, gen_random_uuid()
+  ) into v_abono2;
+  assert v_abono2.turno_id = v_turno_id, 'A1: el segundo abono del dueño debió ir al turno del cajero';
+end $$;
+
+-- Paso 3 (cajero A) cierra su turno. Cajón físico:
+--   fondo 10000 + venta cajero 20000 + venta dueño 10000 + abono 3000
+--   − reverso 3000 + abono 2000 − devolución 10000 = 32000.
+-- El cajero cuenta 32000 → diferencia 0. Antes de este arreglo el servidor
+-- esperaba 10000 + 20000 = 30000 (nada de lo del dueño) → diferencia falsa.
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+do $$
+declare v_cerrado public.turno;
+begin
+  select * from public.cerrar_turno((select id from _cajon where clave = 'turno'), 32000, gen_random_uuid())
+    into v_cerrado;
+  assert v_cerrado.efectivo_esperado = 32000,
+    format('A1: el corte del cajero debió esperar 32000 (incluye lo que hizo el dueño), esperó %s', v_cerrado.efectivo_esperado);
+  assert v_cerrado.diferencia = 0,
+    format('A1: el cajero que contó bien debió salir con diferencia 0, salió con %s', v_cerrado.diferencia);
+  assert v_cerrado.total_devoluciones = 10000,
+    format('A1: total_devoluciones debió congelar los 10000 que devolvió el dueño, fue %s', v_cerrado.total_devoluciones);
+end $$;
+
+-- ---- (G) A2: venta/abono que llega DESPUÉS del corte --------------------
+-- Turno T1 abierto hace 3 h y cerrado hace 1 h (como si ambos eventos se
+-- hubieran sincronizado antes que la venta). Luego llega una venta offline
+-- hecha hace 2 h (dentro de T1) y un abono de hace 90 min.
+do $$
+declare
+  v_t1      public.turno;
+  v_t1_post public.turno;
+  v_prod    uuid;
+  v_venta   public.venta;
+  v_abono   public.movimiento_cuenta;
+  v_futura  public.venta;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000006';
+
+  select * from public.abrir_turno(5000, gen_random_uuid(), now() - interval '3 hours') into v_t1;
+  select * from public.cerrar_turno(v_t1.id, 5000, gen_random_uuid(), now() - interval '1 hour') into v_t1;
+  assert v_t1.efectivo_esperado = 5000, 'A2: T1 sin ventas debió cerrar esperando solo el fondo';
+
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 10000, 'recibido', 10000)),
+    gen_random_uuid(), now() - interval '2 hours'
+  ) into v_venta;
+  assert v_venta.turno_id = v_t1.id,
+    'A2: la venta tardía se queda en SU turno real (su efectivo entró a ese cajón), no en el turno de hoy';
+  assert v_venta.fuera_de_corte,
+    'A2: una venta que llega a un turno YA CERRADO debe quedar marcada fuera_de_corte (antes se perdía en silencio)';
+
+  select * from public.registrar_abono(
+    'ffffffff-ffff-ffff-ffff-ffffffffff21', 1000, 'efectivo', now() - interval '90 minutes', gen_random_uuid()
+  ) into v_abono;
+  assert v_abono.turno_id = v_t1.id and v_abono.fuera_de_corte,
+    'A2: un abono offline que llega después del corte también se marca fuera_de_corte';
+
+  -- El corte congelado NO se reescribe (gana lo que el cajero contó y firmó).
+  select * into v_t1_post from public.turno where id = v_t1.id;
+  assert v_t1_post.efectivo_esperado = 5000 and v_t1_post.diferencia = 0,
+    'A2: el corte ya cerrado no se reescribe en silencio';
+
+  -- Venta normal (sin _creado_en) con turno abierto → NO fuera de corte.
+  -- (Se cubre en (F) con el dueño; aquí el borde del reloj adelantado:)
+  -- _creado_en en el FUTURO se recorta a now(): un reloj adelantado no
+  -- fecha ventas a mañana.
+  select * from public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+    jsonb_build_array(jsonb_build_object('forma', 'efectivo', 'monto', 10000, 'recibido', 10000)),
+    gen_random_uuid(), now() + interval '1 day'
+  ) into v_futura;
+  assert v_futura.created_at = now(),
+    format('A2: _creado_en en el futuro debió recortarse a now(), quedó %s', v_futura.created_at);
+end $$;
+
+-- fuera_de_corte vive bajo el candado: ni el cajero puede apagarla por PostgREST.
+do $$
+declare v_fallo boolean := false;
+begin
+  begin
+    update public.venta set fuera_de_corte = false where fuera_de_corte;
+  exception when insufficient_privilege then v_fallo := true; end;
+  assert v_fallo, 'FUGA: un usuario pudo apagar venta.fuera_de_corte directo (escondería una venta tardía)';
+  v_fallo := false;
+  begin
+    update public.movimiento_cuenta set fuera_de_corte = false where fuera_de_corte;
+  exception when insufficient_privilege then v_fallo := true; end;
+  assert v_fallo, 'FUGA: un usuario pudo apagar movimiento_cuenta.fuera_de_corte directo';
+end $$;
+
+-- ---- (H) Tope de crédito: un reverso_abono SUBE el saldo -----------------
+-- "Tope Reverso" (límite 10000): fiado 6000, abona 6000, el dueño revierte el
+-- abono → debe 6000 de verdad. Un fiado nuevo de 5000 lo pondría en 11000 >
+-- 10000 y debe TRONAR. Antes crear_venta restaba el reverso (saldo -6000) y lo
+-- dejaba pasar.
+do $$
+declare
+  v_t     public.turno;
+  v_prod  uuid;
+  v_abono public.movimiento_cuenta;
+begin
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000001'; -- Frijol $30
+  select * from public.abrir_turno(0, gen_random_uuid()) into v_t;
+  insert into _cajon values ('turno_h', v_t.id);
+
+  perform public.crear_venta(
+    null,
+    jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 2)),
+    jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 6000)),
+    null, null, 'ffffffff-ffff-ffff-ffff-ffffffffff22'::uuid, false
+  );
+  select * from public.registrar_abono(
+    'ffffffff-ffff-ffff-ffff-ffffffffff22', 6000, 'efectivo', null, gen_random_uuid()
+  ) into v_abono;
+  insert into _cajon values ('abono_h', v_abono.id);
+end $$;
+
+reset role;
+select set_config(
+  'request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}',
+  true
+);
+set local role authenticated;
+
+do $$
+declare v_prod uuid; v_fallo boolean := false; v_msg text;
+begin
+  perform public.revertir_abono((select id from _cajon where clave = 'abono_h'));
+
+  select id into v_prod from public.producto
+   where tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and codigo_barras = '7500000000001';
+  begin
+    perform public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+      jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 3000)),
+      null, null, 'ffffffff-ffff-ffff-ffff-ffffffffff22'::uuid, false
+    );
+    perform public.crear_venta(
+      null,
+      jsonb_build_array(jsonb_build_object('producto_id', v_prod, 'cantidad', 1)),
+      jsonb_build_array(jsonb_build_object('forma', 'credito', 'monto', 3000)),
+      null, null, 'ffffffff-ffff-ffff-ffff-ffffffffff22'::uuid, false
+    );
+  exception when raise_exception then
+    get stacked diagnostics v_msg = message_text;
+    v_fallo := v_msg like '%límite de crédito%';
+  end;
+  assert v_fallo, 'Tope de crédito: tras revertir un abono, el saldo real (6000) + 6000 nuevos excede el límite 10000 y debió tronar';
+
+  -- Deja el turno cerrado para las secciones de abajo (el dueño puede cerrarlo).
+  perform public.cerrar_turno((select id from _cajon where clave = 'turno_h'), 0, gen_random_uuid());
+end $$;
+
 -- ---- Como usuario del TENANT B ---------------------------------------------
 reset role;
 select set_config(

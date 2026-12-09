@@ -81,7 +81,7 @@ function abrirDb(): Promise<IDBDatabase> {
       // `pago` (singular). Se normalizan a `pagos: [pago]` DENTRO de la
       // transacción de versión, de modo que toda fila quede v2 antes de que
       // cualquier lectura/reintento la toque — así una venta cobrada offline
-      // justo antes de actualizar no se pierde ni truena procesarCola().
+      // justo antes de actualizar no se pierde ni truena la sincronización (sincronizar.ts).
       if (ev.oldVersion < 2 && db.objectStoreNames.contains(STORE_PENDIENTES)) {
         const store = req.transaction!.objectStore(STORE_PENDIENTES);
         store.openCursor().onsuccess = (e) => {
