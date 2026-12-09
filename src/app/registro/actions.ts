@@ -62,6 +62,12 @@ export async function registrarse(_prev: RegistroState, formData: FormData): Pro
       console.error(JSON.stringify({ evento: "registro", codigo: error.code }));
       return { error: "El registro de cuentas está apagado. Avisa a ENSOULVE." };
     }
+    if (error.code === "email_address_not_authorized") {
+      // El correo de Supabase de fábrica solo manda a miembros del equipo
+      // del proyecto: hace falta SMTP propio o apagar la confirmación.
+      console.error(JSON.stringify({ evento: "registro", codigo: error.code }));
+      return { error: "No se pudo mandar el correo de confirmación a esa dirección. Avisa a ENSOULVE." };
+    }
     const visible = mensajeDeErrorAuth(error.code);
     if (visible) return { error: visible };
     if (error.status === 500 || error.code === "unexpected_failure") {
