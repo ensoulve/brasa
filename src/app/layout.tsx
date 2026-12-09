@@ -4,6 +4,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { SwRegister } from "@/components/sw-register";
+import { ReporteErrores } from "@/components/reporte-errores";
 
 const spaceGrotesk = Space_Grotesk({
   variable: "--font-space-grotesk",
@@ -59,6 +60,7 @@ export default function RootLayout({
           {children}
           <Toaster />
           <SwRegister />
+          <ReporteErrores />
         </ThemeProvider>
       </body>
     </html>

@@ -1,11 +1,20 @@
 "use client";
 
+import { useEffect } from "react";
+import { reportarError } from "@/components/reporte-errores";
+
 export default function GlobalError({
+  error,
   unstable_retry,
 }: {
   error: Error & { digest?: string };
   unstable_retry: () => void;
 }) {
+  // Un error que tumba la app entera es justo el que hay que ver en el log.
+  useEffect(() => {
+    reportarError("pantalla", error);
+  }, [error]);
+
   return (
     <html lang="es">
       <body>

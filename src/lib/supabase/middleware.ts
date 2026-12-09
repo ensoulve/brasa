@@ -1,8 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// Rutas públicas (no requieren sesión).
-const PUBLIC_PATHS = ["/login", "/auth"];
+// Rutas públicas (no requieren sesión). /api/salud: el monitor externo de
+// disponibilidad no tiene sesión (ver src/app/api/salud/route.ts).
+const PUBLIC_PATHS = ["/login", "/auth", "/api/salud"];
 
 function isPublic(path: string) {
   return PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + "/"));

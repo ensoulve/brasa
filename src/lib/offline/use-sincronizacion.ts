@@ -12,6 +12,7 @@ import { listarEventosTurnoPendientes, type EventoTurnoPendiente } from "./cola-
 import { sincronizarTodoEnOrden } from "./sincronizar";
 import { marcarSincronizacionExitosa } from "./frescura";
 import { sincronizarRevocacionesPin } from "./pin";
+import { CADA_MS as LATIDO_CADA_MS, enviarLatido } from "@/lib/observabilidad/latido";
 
 const BACKOFF_INICIAL_MS = 5_000;
 const BACKOFF_TOPE_MS = 30_000;
@@ -51,6 +52,9 @@ export function useSincronizacion() {
       setAbonosPendientes(abonos);
       setTurnoPendientes(turno);
     }
+    // Latido de la caja (observabilidad): el dueño ve en su panel lo que esta
+    // caja tiene sin subir. En segundo plano; nunca frena la sincronización.
+    void enviarLatido(ventas, abonos, turno);
     const reintentable = (r: { esperando?: string }) => !r.esperando;
     return ventas.filter(reintentable).length + abonos.filter(reintentable).length + turno.filter(reintentable).length;
   }, []);
@@ -121,14 +125,18 @@ export function useSincronizacion() {
 
     window.addEventListener("online", alConectar);
     window.addEventListener("offline", alDesconectar);
+    // Latido aunque la cola esté vacía y nada dispare una sincronización
+    // (la cajera puede pasar el día entero en /cobro sin navegar).
+    const latido = setInterval(() => void refrescarPendientes(), LATIDO_CADA_MS);
 
     return () => {
+      clearInterval(latido);
       montadoRef.current = false;
       window.removeEventListener("online", alConectar);
       window.removeEventListener("offline", alDesconectar);
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
-  }, [sincronizar]);
+  }, [sincronizar, refrescarPendientes]);
 
   return { online, pendientes, abonosPendientes, turnoPendientes, sincronizando, reintentarAhora, refrescarPendientes };
 }

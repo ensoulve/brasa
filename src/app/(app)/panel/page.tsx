@@ -4,6 +4,8 @@ import { cuentasPorCobrar } from "@/lib/cliente/actions";
 import { listarResolucionesOffline } from "@/lib/cola-offline/actions";
 import { PanelClient } from "./_components/panel-client";
 import { ResolucionesOffline } from "./_components/resoluciones-offline";
+import { listarLatidosCaja } from "@/lib/observabilidad/actions";
+import { EstadoCajas } from "./_components/estado-cajas";
 
 // Panel del dueño (Sprint 6 · E6) — solo lectura, solo dueño-admin.
 export default async function PanelPage() {
@@ -12,12 +14,14 @@ export default async function PanelPage() {
   // base si un cajero no autorizado cae aquí. Las consultas de datos sí
   // son independientes entre sí y van en paralelo.
   const sesion = await requireRol("dueno_admin");
-  const [resumen, turno, porCobrar, fueraDeCorte, resoluciones] = await Promise.all([
+  const [resumen, turno, porCobrar, fueraDeCorte, resoluciones, latidos] = await Promise.all([
     resumenHoy(),
     turnoActual(),
     cuentasPorCobrar(),
     dineroFueraDeCorte(),
     listarResolucionesOffline(),
+    // Si falla, el panel sigue: el estado de cajas es un extra, no el dato del día.
+    listarLatidosCaja().catch(() => null),
   ]);
 
   return (
@@ -37,6 +41,8 @@ export default async function PanelPage() {
         porCobrarInicial={porCobrar}
         fueraDeCorteInicial={fueraDeCorte}
       />
+
+      {latidos && <EstadoCajas latidos={latidos.latidos} ahora={latidos.consultadoEn} />}
 
       <ResolucionesOffline resoluciones={resoluciones} />
     </div>
