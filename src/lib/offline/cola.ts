@@ -11,7 +11,7 @@
 
 import { crearVenta, type LineaCarritoInput, type PagoInput } from "@/lib/cobro/actions";
 import { registrarAbono } from "@/lib/cliente/actions";
-import type { FormaPago, MovimientoCuenta, Venta } from "@/lib/types";
+import type { FormaPago } from "@/lib/types";
 import { STORE_ABONOS, STORE_CONTADOR, STORE_PENDIENTES, eliminar, guardar, obtenerTodos, solicitud, transaccion } from "./db";
 
 export type EstadoPendiente = "pendiente" | "error";
@@ -137,60 +137,52 @@ export async function listarAbonosPendientes(): Promise<AbonoPendiente[]> {
   return todos.sort((a, b) => a.creadoEn.localeCompare(b.creadoEn));
 }
 
-// Reintenta la cola en orden (más vieja primero). Éxito -> se borra de la
-// cola. Error de red -> se corta aquí mismo (seguimos sin conexión real, no
-// tiene caso seguir intentando los demás). Cualquier otro error -> se marca
-// ese registro y se sigue con el siguiente, para que un ítem con un problema
-// real (p. ej. el producto se desactivó mientras tanto) no atore el resto.
-export async function procesarCola(): Promise<void> {
-  const pendientes = await listarPendientes();
-
-  for (const registro of pendientes) {
-    let venta: Venta;
-    try {
-      venta = await crearVenta(registro.lineas, registro.pagos, {
-        idempotencia: registro.idempotencia,
-        creadoEn: registro.creadoEn,
-        clienteId: registro.clienteId,
-        permitirSobregiro: registro.permitirSobregiro,
-      });
-    } catch (e) {
-      if (esErrorDeRed(e) || esErrorDeSesion(e)) return; // sin red real, o sin sesión — cortar aquí, reintentable
-      await guardar<VentaPendiente>(STORE_PENDIENTES, {
-        ...registro,
-        estado: "error",
-        ultimoError: e instanceof Error ? e.message : "Error desconocido al sincronizar.",
-      });
-      continue;
-    }
-    void venta; // el folio real queda en el servidor; la cola solo necesita saber que ya no está pendiente
-    await eliminar(STORE_PENDIENTES, registro.idempotencia);
+// Procesa UNA venta pendiente. Éxito -> se borra de la cola. Error de red o de
+// sesión -> "cortar" (seguimos sin conexión real; el registro sigue
+// "pendiente"). Cualquier otro error -> se marca ese registro y se sigue con
+// el siguiente, para que un ítem con un problema real (p. ej. el producto se
+// desactivó mientras tanto) no atore el resto. El orden entre colas lo pone
+// sincronizar.ts (cronológico único: ventas, abonos y eventos de turno juntos).
+export async function procesarVentaPendiente(registro: VentaPendiente): Promise<"listo" | "cortar"> {
+  try {
+    await crearVenta(registro.lineas, registro.pagos, {
+      idempotencia: registro.idempotencia,
+      creadoEn: registro.creadoEn,
+      clienteId: registro.clienteId,
+      permitirSobregiro: registro.permitirSobregiro,
+    });
+  } catch (e) {
+    if (esErrorDeRed(e) || esErrorDeSesion(e)) return "cortar";
+    await guardar<VentaPendiente>(STORE_PENDIENTES, {
+      ...registro,
+      estado: "error",
+      ultimoError: e instanceof Error ? e.message : "Error desconocido al sincronizar.",
+    });
+    return "listo";
   }
+  // El folio real queda en el servidor; la cola solo necesita saber que ya no está pendiente.
+  await eliminar(STORE_PENDIENTES, registro.idempotencia);
+  return "listo";
 }
 
-// Igual que procesarCola pero para abonos. Se procesa aparte (store distinto),
-// con la misma política de red/negocio.
-export async function procesarColaAbonos(): Promise<void> {
-  const pendientes = await listarAbonosPendientes();
-
-  for (const registro of pendientes) {
-    let mov: MovimientoCuenta;
-    try {
-      mov = await registrarAbono(registro.clienteId, registro.monto, registro.forma, {
-        idempotencia: registro.idempotencia,
-        creadoEn: registro.creadoEn,
-        permitirSaldoAFavor: registro.permitirSaldoAFavor,
-      });
-    } catch (e) {
-      if (esErrorDeRed(e) || esErrorDeSesion(e)) return;
-      await guardar<AbonoPendiente>(STORE_ABONOS, {
-        ...registro,
-        estado: "error",
-        ultimoError: e instanceof Error ? e.message : "Error desconocido al sincronizar el abono.",
-      });
-      continue;
-    }
-    void mov;
-    await eliminar(STORE_ABONOS, registro.idempotencia);
+// Igual que procesarVentaPendiente, para un abono (store distinto, misma
+// política de red/negocio).
+export async function procesarAbonoPendiente(registro: AbonoPendiente): Promise<"listo" | "cortar"> {
+  try {
+    await registrarAbono(registro.clienteId, registro.monto, registro.forma, {
+      idempotencia: registro.idempotencia,
+      creadoEn: registro.creadoEn,
+      permitirSaldoAFavor: registro.permitirSaldoAFavor,
+    });
+  } catch (e) {
+    if (esErrorDeRed(e) || esErrorDeSesion(e)) return "cortar";
+    await guardar<AbonoPendiente>(STORE_ABONOS, {
+      ...registro,
+      estado: "error",
+      ultimoError: e instanceof Error ? e.message : "Error desconocido al sincronizar el abono.",
+    });
+    return "listo";
   }
+  await eliminar(STORE_ABONOS, registro.idempotencia);
+  return "listo";
 }

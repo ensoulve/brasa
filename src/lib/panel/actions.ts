@@ -149,14 +149,132 @@ export async function turnoActual(): Promise<TurnoActualPanel> {
   const { cajero, ...turno } = data as Turno & { cajero: CajeroEmbed };
   const cajeroNombre = Array.isArray(cajero) ? (cajero[0]?.nombre ?? null) : (cajero?.nombre ?? null);
 
+  // Mismo efectivo esperado que /turno y que cerrar_turno(): resumenTurno ya lo
+  // calcula completo (fondo + efectivo de ventas + abonos − devoluciones +
+  // entradas − salidas de caja). Antes aquí se re-sumaba a mano solo fondo +
+  // ventas + abonos, y el panel del dueño mostraba otra cifra que el corte en
+  // cuanto había una devolución o un movimiento de caja.
   const resumen = await resumenTurno(turno);
-  // El efectivo esperado suma el efectivo de ventas Y los abonos en efectivo
-  // del turno (Sprint 7) — espejo de cerrar_turno(). Una venta a crédito no
-  // aporta efectivo.
-  const efectivoEsperado =
-    turno.fondo_inicial +
-    (resumen.totalesFormaPago.efectivo ?? 0) +
-    (resumen.totalesAbonos.efectivo ?? 0);
+  return { turno, cajeroNombre, efectivoEsperado: resumen.efectivoEsperado };
+}
 
-  return { turno, cajeroNombre, efectivoEsperado };
+// ---- Dinero fuera de corte (auditoría 9-dic-2026, A1/A2) --------------------
+// Todo movimiento de EFECTIVO de los últimos DIAS_FUERA_DE_CORTE días que no
+// entró en ningún corte de caja:
+//   * "Llegó después del corte": venta o abono offline que se sincronizó cuando
+//     su turno ya estaba cerrado (fuera_de_corte = true). Se queda en su turno
+//     real, pero el corte congelado no lo incluye — la diferencia de ese corte
+//     se explica con esto.
+//   * "Sin turno": se cobró, se abonó o se devolvió sin ningún turno abierto.
+// Solo lectura (RLS por tenant). Se muestra en el panel del dueño para que el
+// dinero no "desaparezca" en silencio.
+const DIAS_FUERA_DE_CORTE = 30;
+
+export type MovimientoFueraDeCorte = {
+  id: string;
+  clase: "venta" | "abono" | "reverso_abono" | "devolucion";
+  motivo: "tarde" | "sin_turno";
+  referencia: string | null; // folio de la venta, si aplica
+  creadoEn: string;
+  efectivo: number; // centavos, con signo: + entró al cajón, − salió del cajón
+};
+
+export type DineroFueraDeCorte = {
+  dias: number;
+  movimientos: MovimientoFueraDeCorte[]; // más reciente primero
+  netoEfectivo: number; // centavos
+};
+
+export async function dineroFueraDeCorte(): Promise<DineroFueraDeCorte> {
+  await requireRol("dueno_admin");
+  const supabase = await createClient();
+  const desde = new Date(Date.now() - DIAS_FUERA_DE_CORTE * 24 * 60 * 60 * 1000).toISOString();
+  const filtroTardeOSinTurno = "fuera_de_corte.eq.true,turno_id.is.null";
+
+  const [ventas, cuenta, devoluciones] = await Promise.all([
+    supabase
+      .from("venta")
+      .select("id, folio, created_at, fuera_de_corte, pago ( forma, monto )")
+      .or(filtroTardeOSinTurno)
+      .gte("created_at", desde)
+      .order("created_at", { ascending: false })
+      .limit(200),
+    supabase
+      .from("movimiento_cuenta")
+      .select("id, tipo, monto, forma, created_at, fuera_de_corte")
+      .in("tipo", ["abono", "reverso_abono"])
+      .eq("forma", "efectivo")
+      .or(filtroTardeOSinTurno)
+      .gte("created_at", desde)
+      .order("created_at", { ascending: false })
+      .limit(200),
+    supabase
+      .from("devolucion")
+      .select("id, total, created_at, venta:venta_id ( folio )")
+      .is("turno_id", null)
+      .eq("a_cuenta", false)
+      .gte("created_at", desde)
+      .order("created_at", { ascending: false })
+      .limit(200),
+  ]);
+
+  if (ventas.error) throw new Error(ventas.error.message);
+  if (cuenta.error) throw new Error(cuenta.error.message);
+  if (devoluciones.error) throw new Error(devoluciones.error.message);
+
+  const movimientos: MovimientoFueraDeCorte[] = [];
+
+  for (const v of (ventas.data ?? []) as {
+    id: string;
+    folio: string;
+    created_at: string;
+    fuera_de_corte: boolean;
+    pago: { forma: FormaPago; monto: number }[];
+  }[]) {
+    const efectivo = (v.pago ?? []).filter((p) => p.forma === "efectivo").reduce((s, p) => s + p.monto, 0);
+    if (efectivo === 0) continue; // tarjeta/transferencia/crédito: no mueve el cajón
+    movimientos.push({
+      id: v.id,
+      clase: "venta",
+      motivo: v.fuera_de_corte ? "tarde" : "sin_turno",
+      referencia: v.folio,
+      creadoEn: v.created_at,
+      efectivo,
+    });
+  }
+
+  for (const m of (cuenta.data ?? []) as {
+    id: string;
+    tipo: "abono" | "reverso_abono";
+    monto: number;
+    created_at: string;
+    fuera_de_corte: boolean;
+  }[]) {
+    movimientos.push({
+      id: m.id,
+      clase: m.tipo,
+      motivo: m.fuera_de_corte ? "tarde" : "sin_turno",
+      referencia: null,
+      creadoEn: m.created_at,
+      efectivo: m.tipo === "abono" ? m.monto : -m.monto,
+    });
+  }
+
+  type VentaEmbed = { folio: string } | { folio: string }[] | null;
+  for (const d of (devoluciones.data ?? []) as { id: string; total: number; created_at: string; venta: VentaEmbed }[]) {
+    if (d.total === 0) continue;
+    const venta = Array.isArray(d.venta) ? d.venta[0] : d.venta;
+    movimientos.push({
+      id: d.id,
+      clase: "devolucion",
+      motivo: "sin_turno",
+      referencia: venta?.folio ?? null,
+      creadoEn: d.created_at,
+      efectivo: -d.total,
+    });
+  }
+
+  movimientos.sort((a, b) => Date.parse(b.creadoEn) - Date.parse(a.creadoEn));
+  const netoEfectivo = movimientos.reduce((s, m) => s + m.efectivo, 0);
+  return { dias: DIAS_FUERA_DE_CORTE, movimientos, netoEfectivo };
 }

@@ -10,7 +10,15 @@ import Link from "next/link";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatPeso } from "@/lib/catalogo/formato";
-import { resumenHoy, turnoActual, type ResumenHoy, type TurnoActualPanel } from "@/lib/panel/actions";
+import {
+  dineroFueraDeCorte,
+  resumenHoy,
+  turnoActual,
+  type DineroFueraDeCorte,
+  type MovimientoFueraDeCorte,
+  type ResumenHoy,
+  type TurnoActualPanel,
+} from "@/lib/panel/actions";
 import { cuentasPorCobrar, type CuentasPorCobrar } from "@/lib/cliente/actions";
 import type { FormaPago } from "@/lib/types";
 
@@ -32,12 +40,30 @@ interface Props {
   resumenInicial: ResumenHoy;
   turnoInicial: TurnoActualPanel;
   porCobrarInicial: CuentasPorCobrar;
+  fueraDeCorteInicial: DineroFueraDeCorte;
 }
 
-export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial }: Props) {
+const CLASE_LABEL: Record<MovimientoFueraDeCorte["clase"], string> = {
+  venta: "Venta",
+  abono: "Abono",
+  reverso_abono: "Reverso de abono",
+  devolucion: "Devolución",
+};
+
+const MOTIVO_LABEL: Record<MovimientoFueraDeCorte["motivo"], string> = {
+  tarde: "llegó después del corte",
+  sin_turno: "sin turno abierto",
+};
+
+function formatPesoConSigno(centavos: number): string {
+  return centavos < 0 ? `−${formatPeso(-centavos)}` : `+${formatPeso(centavos)}`;
+}
+
+export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial, fueraDeCorteInicial }: Props) {
   const [resumen, setResumen] = useState(resumenInicial);
   const [turno, setTurno] = useState(turnoInicial);
   const [porCobrar, setPorCobrar] = useState(porCobrarInicial);
+  const [fueraDeCorte, setFueraDeCorte] = useState(fueraDeCorteInicial);
   // null hasta el primer efecto en el cliente: si arrancara en new Date() se
   // desincroniza del render del servidor (mismo tipo de hydration mismatch
   // que ya mordió con el service worker — ver AGENTS.md).
@@ -47,15 +73,17 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial }: 
 
   const refrescar = useCallback(() => {
     startTransition(async () => {
-      const [nuevoResumen, nuevoTurno, nuevoPorCobrar] = await Promise.all([
+      const [nuevoResumen, nuevoTurno, nuevoPorCobrar, nuevoFueraDeCorte] = await Promise.all([
         resumenHoy(),
         turnoActual(),
         cuentasPorCobrar(),
+        dineroFueraDeCorte(),
       ]);
       if (!montadoRef.current) return;
       setResumen(nuevoResumen);
       setTurno(nuevoTurno);
       setPorCobrar(nuevoPorCobrar);
+      setFueraDeCorte(nuevoFueraDeCorte);
       setActualizadoEn(new Date());
     });
   }, []);
@@ -212,6 +240,53 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial }: 
           )}
         </section>
       </div>
+
+      {fueraDeCorte.movimientos.length > 0 && (
+        <section className="clay-panel rounded-xl bg-card p-5" aria-labelledby="fuera-de-corte-titulo">
+          <h2 id="fuera-de-corte-titulo" className="mono text-[11px] text-muted-foreground">
+            Efectivo fuera de corte · últimos {fueraDeCorte.dias} días
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Movimientos de efectivo que no entraron en ningún corte de caja. Explican un sobrante o
+            faltante de ese día; el corte ya cerrado no se modifica.
+          </p>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-sm text-muted-foreground">Neto</span>
+            <span className="font-heading text-xl font-semibold tabular-nums text-amber-text">
+              {formatPesoConSigno(fueraDeCorte.netoEfectivo)}
+            </span>
+          </div>
+          <ul className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
+            {fueraDeCorte.movimientos.slice(0, 8).map((m) => (
+              <li key={`${m.clase}-${m.id}`} className="flex items-center justify-between gap-2 px-1 py-1 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate">
+                    {CLASE_LABEL[m.clase]}
+                    {m.referencia ? ` ${m.referencia}` : ""}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {new Date(m.creadoEn).toLocaleString("es-MX", {
+                      timeZone: ZONA_TIENDA,
+                      day: "numeric",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                    {" · "}
+                    {MOTIVO_LABEL[m.motivo]}
+                  </span>
+                </span>
+                <span className="mono shrink-0 tabular-nums">{formatPesoConSigno(m.efectivo)}</span>
+              </li>
+            ))}
+            {fueraDeCorte.movimientos.length > 8 && (
+              <li className="px-1 pt-1 text-[11px] text-muted-foreground">
+                y {fueraDeCorte.movimientos.length - 8} más…
+              </li>
+            )}
+          </ul>
+        </section>
+      )}
 
       <div className="panel-grid flex flex-col gap-4">
         <Link

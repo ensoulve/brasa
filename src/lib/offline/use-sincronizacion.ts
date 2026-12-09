@@ -7,14 +7,9 @@
 // conectado pero sin internet real) ni tardar de más en cuanto vuelve.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  listarAbonosPendientes,
-  listarPendientes,
-  procesarCola,
-  procesarColaAbonos,
-  type VentaPendiente,
-} from "./cola";
-import { listarEventosTurnoPendientes, procesarColaTurno, type EventoTurnoPendiente } from "./cola-turno";
+import { listarAbonosPendientes, listarPendientes, type VentaPendiente } from "./cola";
+import { listarEventosTurnoPendientes, type EventoTurnoPendiente } from "./cola-turno";
+import { sincronizarTodoEnOrden } from "./sincronizar";
 import { marcarSincronizacionExitosa } from "./frescura";
 import { sincronizarRevocacionesPin } from "./pin";
 
@@ -64,14 +59,11 @@ export function useSincronizacion() {
 
     if (montadoRef.current) setSincronizando(true);
     try {
-      // Turno primero: crearVenta ya resuelve turno_id a mejor esfuerzo aunque
-      // el turno todavía no haya sincronizado, así que el orden entre estas
-      // tres no es estrictamente obligatorio — pero drenar turno primero deja
-      // que las ventas encoladas más viejas encuentren su turno YA sincronizado
-      // en vez de depender solo del mejor-esfuerzo del servidor.
-      await procesarColaTurno();
-      await procesarCola();
-      await procesarColaAbonos();
+      // Ventas, abonos y eventos de turno en UN solo orden cronológico (hora
+      // real de cada uno). Antes iba "todo el turno primero": con un día
+      // offline, el servidor cerraba el turno antes de recibir sus ventas y
+      // ese efectivo no salía en ningún corte (auditoría 9-dic-2026, A2).
+      await sincronizarTodoEnOrden();
       // Revocación de PIN (§5.1): mejor esfuerzo — un fallo aquí (sin sesión
       // real, p. ej. en modo PIN) no debe tumbar el resto del ciclo.
       try {

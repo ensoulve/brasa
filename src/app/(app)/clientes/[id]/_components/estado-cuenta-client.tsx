@@ -157,6 +157,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
       venta_id: null,
       abono_id: null,
       turno_id: null,
+      fuera_de_corte: false,
       tipo: "abono",
       monto,
       forma,

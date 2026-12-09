@@ -6,8 +6,8 @@
 // (seguimos sin conexión real), cualquier OTRO error marca el evento y sigue
 // con el siguiente, sin atorar el resto.
 //
-// Los eventos se procesan EN ORDEN (más viejo primero, igual que
-// procesarCola) — importa de verdad aquí: "cerrar" (o un movimiento) puede
+// Los eventos se procesan EN ORDEN (más viejo primero, mezclados con ventas y
+// abonos por sincronizar.ts) — importa de verdad aquí: "cerrar" (o un movimiento) puede
 // depender de que "abrir" ya haya sincronizado, si los dos nacieron offline
 // en la MISMA racha sin conexión (ver resolverTurnoId).
 
@@ -84,7 +84,7 @@ export async function quitarEventoTurnoPendiente(idempotencia: string): Promise<
 
 // El turno referenciado por un evento puede tener un id LOCAL (si se abrió
 // offline en esta misma racha): se resuelve contra el mapa de aperturas ya
-// sincronizadas EN ESTA MISMA CORRIDA de procesarColaTurno (la apertura,
+// sincronizadas EN ESTA MISMA CORRIDA de sincronizarTodoEnOrden (la apertura,
 // siempre más vieja que su cierre/movimientos, ya se habrá procesado antes
 // por el orden cronológico de la cola).
 //
@@ -114,46 +114,53 @@ async function resolverTurnoId(
   return null;
 }
 
-export async function procesarColaTurno(): Promise<void> {
-  const pendientes = await listarEventosTurnoPendientes();
-  const resueltos = new Map<string, string>(); // idempotencia de apertura -> id real
+// Resultado de intentar UN registro de cualquier cola offline: "listo" (se
+// sincronizó o quedó marcado "error" por una razón de negocio, y se sigue con
+// el siguiente) o "cortar" (sin red real o sin sesión: no tiene caso seguir,
+// el registro sigue "pendiente" y se reintenta en el próximo ciclo).
+export type ResultadoSincronizacion = "listo" | "cortar";
 
-  for (const evento of pendientes) {
-    try {
-      if (evento.tipo === "abrir") {
-        const turno = await abrirTurno(evento.fondoInicial, {
-          idempotencia: evento.idempotencia,
-          creadoEn: evento.creadoEn,
-        });
-        resueltos.set(evento.idempotencia, turno.id);
-        await actualizarTurnoLocalPorApertura(evento.idempotencia, turno);
-      } else if (evento.tipo === "cerrar") {
-        const turnoId = await resolverTurnoId(evento.turnoId, evento.aperturaIdempotencia, resueltos);
-        if (!turnoId) throw new Error("El turno a cerrar todavía no sincroniza su apertura.");
-        await cerrarTurno(turnoId, evento.conteoEfectivo, {
-          idempotencia: evento.idempotencia,
-          creadoEn: evento.creadoEn,
-        });
-      } else if (evento.tipo === "movimiento") {
-        const turnoId = await resolverTurnoId(evento.turnoId, evento.aperturaIdempotencia, resueltos);
-        if (!turnoId) throw new Error("El turno de este movimiento todavía no sincroniza su apertura.");
-        await registrarMovimientoCaja(turnoId, evento.movTipo, evento.monto, {
-          motivo: evento.motivo ?? undefined,
-          idempotencia: evento.idempotencia,
-          creadoEn: evento.creadoEn,
-        });
-      } else {
-        await cancelarMovimientoCaja(evento.movimientoId, { idempotencia: evento.idempotencia });
-      }
-    } catch (e) {
-      if (esErrorDeRed(e) || esErrorDeSesion(e)) return; // sin red real, o sin sesión — cortar aquí, reintentable
-      await guardar<EventoTurnoPendiente>(STORE_TURNO_PENDIENTE, {
-        ...evento,
-        estado: "error",
-        ultimoError: e instanceof Error ? e.message : "Error desconocido al sincronizar.",
+// Procesa UN evento de turno. `resueltos` (idempotencia de apertura -> id
+// real) lo comparte toda la corrida — ver resolverTurnoId.
+export async function procesarEventoTurno(
+  evento: EventoTurnoPendiente,
+  resueltos: Map<string, string>,
+): Promise<ResultadoSincronizacion> {
+  try {
+    if (evento.tipo === "abrir") {
+      const turno = await abrirTurno(evento.fondoInicial, {
+        idempotencia: evento.idempotencia,
+        creadoEn: evento.creadoEn,
       });
-      continue;
+      resueltos.set(evento.idempotencia, turno.id);
+      await actualizarTurnoLocalPorApertura(evento.idempotencia, turno);
+    } else if (evento.tipo === "cerrar") {
+      const turnoId = await resolverTurnoId(evento.turnoId, evento.aperturaIdempotencia, resueltos);
+      if (!turnoId) throw new Error("El turno a cerrar todavía no sincroniza su apertura.");
+      await cerrarTurno(turnoId, evento.conteoEfectivo, {
+        idempotencia: evento.idempotencia,
+        creadoEn: evento.creadoEn,
+      });
+    } else if (evento.tipo === "movimiento") {
+      const turnoId = await resolverTurnoId(evento.turnoId, evento.aperturaIdempotencia, resueltos);
+      if (!turnoId) throw new Error("El turno de este movimiento todavía no sincroniza su apertura.");
+      await registrarMovimientoCaja(turnoId, evento.movTipo, evento.monto, {
+        motivo: evento.motivo ?? undefined,
+        idempotencia: evento.idempotencia,
+        creadoEn: evento.creadoEn,
+      });
+    } else {
+      await cancelarMovimientoCaja(evento.movimientoId, { idempotencia: evento.idempotencia });
     }
-    await eliminar(STORE_TURNO_PENDIENTE, evento.idempotencia);
+  } catch (e) {
+    if (esErrorDeRed(e) || esErrorDeSesion(e)) return "cortar"; // sin red real, o sin sesión — reintentable
+    await guardar<EventoTurnoPendiente>(STORE_TURNO_PENDIENTE, {
+      ...evento,
+      estado: "error",
+      ultimoError: e instanceof Error ? e.message : "Error desconocido al sincronizar.",
+    });
+    return "listo";
   }
+  await eliminar(STORE_TURNO_PENDIENTE, evento.idempotencia);
+  return "listo";
 }

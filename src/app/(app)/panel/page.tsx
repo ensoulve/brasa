@@ -1,5 +1,5 @@
 import { requireRol } from "@/lib/auth/dal";
-import { resumenHoy, turnoActual } from "@/lib/panel/actions";
+import { dineroFueraDeCorte, resumenHoy, turnoActual } from "@/lib/panel/actions";
 import { cuentasPorCobrar } from "@/lib/cliente/actions";
 import { PanelClient } from "./_components/panel-client";
 
@@ -7,13 +7,14 @@ import { PanelClient } from "./_components/panel-client";
 export default async function PanelPage() {
   // requireRol es un candado de permisos, no una fuente de datos — corre
   // primero (mismo patrón que /configuracion) para no disparar trabajo de
-  // base si un cajero no autorizado cae aquí. Las 3 consultas de datos sí
+  // base si un cajero no autorizado cae aquí. Las 4 consultas de datos sí
   // son independientes entre sí y van en paralelo.
   const sesion = await requireRol("dueno_admin");
-  const [resumen, turno, porCobrar] = await Promise.all([
+  const [resumen, turno, porCobrar, fueraDeCorte] = await Promise.all([
     resumenHoy(),
     turnoActual(),
     cuentasPorCobrar(),
+    dineroFueraDeCorte(),
   ]);
 
   return (
@@ -27,7 +28,12 @@ export default async function PanelPage() {
         </h1>
       </div>
 
-      <PanelClient resumenInicial={resumen} turnoInicial={turno} porCobrarInicial={porCobrar} />
+      <PanelClient
+        resumenInicial={resumen}
+        turnoInicial={turno}
+        porCobrarInicial={porCobrar}
+        fueraDeCorteInicial={fueraDeCorte}
+      />
     </div>
   );
 }
