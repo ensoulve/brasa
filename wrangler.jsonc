@@ -21,6 +21,15 @@
   // apagó de forma UNIVERSAL en open-next.config.ts (no solo para el
   // deploy manual de Windows) — ver ese archivo.
   "keep_names": false,
+  // Workers Logs (observabilidad, 9-dic-2026): console.log/error del Worker
+  // quedan 7 días en el panel de Cloudflare (Workers → ensoulve-brasa → Logs).
+  // Ahí caen los errores de base que la pantalla no ve (errorDeBase), los del
+  // navegador (/api/errores, evento "error_cliente") y las fallas de
+  // /api/salud. Plan gratuito: 0.5 GB al día, de sobra para una tienda.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1
+  },
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"

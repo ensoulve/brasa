@@ -3882,6 +3882,64 @@ begin
 end $$;
 
 -- ============================================================================
+-- Latido de caja (observabilidad, 9-dic-2026): la cajera reporta el resumen de
+-- su cola solo por la RPC; solo el dueño lo lee; tope de 20 cajas por tienda.
+-- ============================================================================
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000000a","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_n int;
+  i   int;
+begin
+  perform public.registrar_latido_caja('1a71d000-0000-0000-0000-000000000001'::uuid, 3, 1, 0,
+                                       now() - interval '2 hours', 'Windows · Chrome', 'v-prueba');
+  -- Un segundo latido del mismo dispositivo actualiza, no duplica.
+  perform public.registrar_latido_caja('1a71d000-0000-0000-0000-000000000001'::uuid, 2, 1, 0,
+                                       now() - interval '2 hours', 'Windows · Chrome', 'v-prueba');
+
+  select count(*) into v_n from public.latido_caja;
+  assert v_n = 0, format('FUGA: la cajera leyó %s latido(s) de caja', v_n);
+  begin
+    insert into public.latido_caja (tenant_id, dispositivo_id, pendientes)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', gen_random_uuid(), 0);
+    raise exception 'FUGA: la cajera escribió latido_caja directo';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- Tope: 25 dispositivos más dejan la tienda en 20 renglones.
+  for i in 1..25 loop
+    perform public.registrar_latido_caja(gen_random_uuid(), 0, 0, 0);
+  end loop;
+end $$;
+
+reset role;
+select set_config('request.jwt.claims',
+  '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+set local role authenticated;
+do $$
+declare
+  v_n int;
+  v_l public.latido_caja;
+begin
+  select count(*) into v_n from public.latido_caja;
+  assert v_n = 20, format('latido: el tope debía dejar 20 cajas, hay %s', v_n);
+  assert not exists (select 1 from public.latido_caja
+                      where dispositivo_id = '1a71d000-0000-0000-0000-000000000001'),
+    'latido: la caja más vieja debía salir al pasar el tope';
+
+  perform public.registrar_latido_caja('1a71d000-0000-0000-0000-0000000000d1'::uuid, 4, 0, 1,
+                                       now() + interval '1 day', null, null);
+  select * into v_l from public.latido_caja where dispositivo_id = '1a71d000-0000-0000-0000-0000000000d1';
+  assert v_l.pendientes = 4 and v_l.en_espera = 1 and v_l.usuario_id = '00000000-0000-0000-0000-0000000000da',
+    format('latido del dueño: %s', row_to_json(v_l));
+  assert v_l.mas_viejo_en <= clock_timestamp(), 'latido: una hora futura debía recortarse a ahora';
+  assert v_l.tenant_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'latido: la tienda la pone el servidor';
+end $$;
+
+-- ============================================================================
 -- Hallazgos bajos (auditoría 9-dic-2026, B1, B2, B5 y TRUNCATE).
 -- ============================================================================
 reset role;
