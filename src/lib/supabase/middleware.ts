@@ -2,8 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Rutas públicas (no requieren sesión). /api/salud: el monitor externo de
-// disponibilidad no tiene sesión (ver src/app/api/salud/route.ts).
-const PUBLIC_PATHS = ["/login", "/auth", "/api/salud"];
+// disponibilidad no tiene sesión (ver src/app/api/salud/route.ts). /registro:
+// alta con código (9-dic-2026), quien llega ahí todavía no tiene cuenta.
+const PUBLIC_PATHS = ["/login", "/registro", "/auth", "/api/salud"];
 
 function isPublic(path: string) {
   return PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + "/"));
@@ -53,8 +54,8 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // Con sesión en /login -> a la pantalla principal (cobro de mostrador).
-  if (user && path === "/login") {
+  // Con sesión en /login o /registro -> a la pantalla principal (cobro).
+  if (user && (path === "/login" || path === "/registro")) {
     const url = request.nextUrl.clone();
     url.pathname = "/cobro";
     return NextResponse.redirect(url);
