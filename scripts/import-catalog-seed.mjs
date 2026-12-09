@@ -72,7 +72,7 @@ async function leerCSV() {
 const filas = await leerCSV();
 console.log(`Leyendo ${filas.length} productos del CSV…`);
 
-let insertados = 0;
+let insertados = 0; // filas nuevas (las que ya existían no cuentan)
 let omitidos   = 0;
 
 for (let i = 0; i < filas.length; i += BATCH_SIZE) {
@@ -89,13 +89,16 @@ for (let i = 0; i < filas.length; i += BATCH_SIZE) {
     activo:        true,
   }));
 
-  // upsert: si ya existe el barcode en este tenant, actualiza nombre/marca/presentacion
-  // pero NO toca precio ni costo (los puede haber fijado la tienda).
+  // Solo agrega los códigos que la tienda todavía no tiene. Si el código ya
+  // existe NO se toca nada: el nombre, la marca, la categoría o el "activo"
+  // que la tienda haya editado mandan sobre la semilla (antes este upsert los
+  // regresaba a los del CSV — mismo problema que tenía db:push con el nombre
+  // de la tienda, auditoría 9-dic-2026).
   const { error, count } = await admin
     .from("producto")
     .upsert(lote, {
       onConflict:       "tenant_id,codigo_barras",
-      ignoreDuplicates: false, // actualiza si ya existe
+      ignoreDuplicates: true, // ON CONFLICT DO NOTHING
       count:            "exact",
     });
 
@@ -103,11 +106,15 @@ for (let i = 0; i < filas.length; i += BATCH_SIZE) {
     console.error(`✗ Lote ${i}–${i + lote.length}: ${error.message}`);
     omitidos += lote.length;
   } else {
-    insertados += count ?? lote.length;
-    process.stdout.write(`  ${insertados} productos cargados…\r`);
+    insertados += count ?? 0;
+    process.stdout.write(`  ${insertados} producto(s) nuevo(s)…\r`);
   }
 }
 
-console.log(`\n✓ ${insertados} producto(s) cargado(s) al tenant piloto.`);
+console.log(
+  `\n✓ ${insertados} producto(s) nuevo(s) en el tenant piloto; los que ya existían no se tocaron.` +
+    (omitidos ? ` ${omitidos} fallaron (ver arriba).` : ""),
+);
+if (omitidos) process.exit(1);
 if (omitidos > 0) console.warn(`  ⚠ ${omitidos} producto(s) con error (revisar arriba).`);
 process.exit(omitidos > 0 ? 1 : 0);
