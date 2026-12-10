@@ -42,9 +42,12 @@ export const ATAJOS_COBRO = {
   // escaneado (el escáner manda Enter tras cada código). Reversible con Esc
   // desde la pantalla de pago — cobrar aquí solo AVANZA de pantalla, no cobra
   // de verdad todavía.
-  cobrar: { tecla: "Enter", label: "Enter", descripcion: "Cobrar — con el buscador vacío, pasa del ticket al pago", contexto: "cobro" },
+  cobrar: { tecla: "Enter", label: "Enter", descripcion: "Cobrar — con el buscador vacío, pasa al pago con efectivo exacto", contexto: "cobro" },
   cobrarEImprimir: { tecla: "Enter", label: "Enter", descripcion: "Cobrar e imprimir", contexto: "cobro" },
   cancelarPago: { tecla: "Escape", label: "Esc", descripcion: "Cancelar el pago y volver al ticket", contexto: "cobro" },
+  // Tras cobrar (revisión de diseño, 9-dic-2026): Enter o escanear empiezan la
+  // venta siguiente sin tocar "Nueva venta" — el escaneo no se pierde.
+  nuevaVenta: { tecla: "Enter", label: "Enter", descripcion: "Venta siguiente — tras cobrar (o escanea directo)", contexto: "cobro" },
   // "Cobrar sin imprimir" y "Cancelar venta" NO tienen tecla a propósito:
   // son botones visibles, enfocables por Tab, que Enter/Espacio ya activan
   // como cualquier <button> nativo — no necesitan vivir aquí.
