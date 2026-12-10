@@ -11,6 +11,7 @@
 // todo del lado servidor (nunca confía en el total ni en el saldo del cliente).
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import {
   ScanLine, Search, Plus, Minus, X, Banknote, CreditCard,
@@ -856,6 +857,13 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // ---- pago -------------------------------------------------------------------
   const montoRecibido = recibidoStr ? parsePeso(recibidoStr) : null;
   const cambio = montoRecibido != null ? montoRecibido - totalCentavos : null;
+  // Cambio a entregar en el comprobante: solo en un cobro de una sola forma,
+  // en efectivo y con monto recibido (en pago mixto o crédito no hay cambio).
+  const pagoUnico = ticket?.pagos.length === 1 ? ticket.pagos[0] : null;
+  const cambioTicket =
+    pagoUnico && pagoUnico.forma === "efectivo" && pagoUnico.recibido != null && pagoUnico.cambio != null
+      ? pagoUnico.cambio
+      : null;
 
   const esCredito = pagoForma === "credito";
   // Parte en efectivo de un pago a crédito (pago mixto). Vacío = 0 (todo a crédito).
@@ -876,10 +884,15 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         ? clienteSel != null && abonoAhoraValido && (!excedeLimite || confirmarSobregiro)
         : true); // tarjeta / transferencia
 
+  // Efectivo llega ya elegido y con el monto exacto (revisión de diseño,
+  // 9-dic-2026): casi toda venta de mostrador es en efectivo, y antes cada
+  // una pedía un Enter extra solo para confirmar la forma. El foco cae en
+  // "Recibido" (MoneyInput se enfoca y selecciona solo): Enter cobra exacto,
+  // o se teclea el billete y Enter. Otra forma: clic, o Shift+Tab a la rejilla.
   function irACobrar() {
     setError(null);
-    setPagoForma(null);
-    setRecibidoStr("");
+    setPagoForma("efectivo");
+    setRecibidoStr((totalCentavos / 100).toFixed(2));
     setFilasMixtas(null);
     setClienteSel(null);
     setClienteQuery("");
@@ -893,9 +906,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
   // Foco por default al entrar al paso "pago" (Sprint 8): el primer botón de
   // forma de pago recibe el foco real, para que flechas+Enter funcionen sin
   // que el cajero tenga que tocar Tab primero.
+  // Con efectivo preseleccionado el foco lo toma "Recibido" (autoFocus del
+  // MoneyInput); este efecto solo actúa si se entra al pago sin forma elegida.
   useEffect(() => {
-    if (step === "pago") formaBtnRefs.current[0]?.focus();
-  }, [step]);
+    if (step === "pago" && pagoForma == null) formaBtnRefs.current[0]?.focus();
+  }, [step, pagoForma]);
 
   // Navegación por flechas en la rejilla 2x2 de forma de pago (Sprint 8,
   // paridad Eleventa: "tecla o flechas+Enter"). Mueve el foco NATIVO al
@@ -1154,6 +1169,34 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         return;
       }
 
+      // Venta siguiente sin tocar "Nueva venta" (revisión de diseño, 9-dic-2026):
+      // en el comprobante, escanear o teclear fuera de un campo empieza la
+      // venta siguiente con ese carácter, y Enter (fuera de un botón o enlace,
+      // que tienen su propio Enter) también. Antes el primer escaneo del
+      // siguiente cliente se perdía en silencio. flushSync monta el buscador
+      // en este mismo evento para enfocarlo ya; el carácter se siembra igual
+      // que en el escáner sin foco de abajo (el foco va antes del render del
+      // valor, así el caret queda al final y lo que sigue llega en orden).
+      if (
+        step === "ticket" &&
+        !e.defaultPrevented &&
+        !estaEnCampoDeTexto(e.target) &&
+        !hayTecladoPropio(e.target)
+      ) {
+        const enControl = e.target instanceof Element && e.target.closest("button, a, [role='button']") !== null;
+        if (esTeclaDeTexto(e) || (e.key === "Enter" && !enControl)) {
+          e.preventDefault();
+          flushSync(() => nuevaVenta());
+          if (e.key !== "Enter") {
+            setQuery(e.key);
+            setResaltado(0);
+            setSugerenciasCerradas(false);
+          }
+          inputRef.current?.focus();
+          return;
+        }
+      }
+
       // Escáner sin foco (Sprint 21 · A): en el paso "carrito", un carácter
       // que no cayó en ningún campo de texto se manda al buscador. Hay que
       // sembrar ESTE carácter (ya se disparó: enfocar no lo recupera) y
@@ -1194,6 +1237,26 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
              (Sprint 18 · A1: min-h como piso, no como techo). */
           .cobro-grid { display: grid; grid-template-columns: 1fr 22rem; gap: 1rem; }
         }
+        /* Celular (revisión de diseño, 9-dic-2026): los controles de cantidad,
+           importe y quitar ocupaban casi todo el renglón y el nombre quedaba
+           en una letra ("G."). Abajo de 640px el nombre va en su propia línea
+           y los controles debajo, alineados a la derecha. */
+        @media (max-width: 639px) {
+          .renglon-carrito { flex-wrap: wrap; row-gap: 0.25rem; justify-content: flex-end; }
+          .renglon-carrito-nombre { flex-basis: 100%; }
+        }
+        /* Barra fija con el total y Cobrar: abajo de 1024px la columna del
+           total queda debajo del ticket, fuera de la vista con 2 o 3
+           productos. El relleno inferior evita que la barra tape lo último. */
+        .cobro-barra-movil { display: none; }
+        @media (max-width: 1023px) {
+          .cobro-barra-movil { display: flex; }
+          .cobro-con-barra { padding-bottom: 5.5rem; }
+        }
+        /* Las pistas de teclado no sirven en pantallas táctiles sin teclado. */
+        @media (hover: none) and (pointer: coarse) {
+          .pistas-teclado { display: none; }
+        }
       `}</style>
 
       <ReciboTermico ticket={reciboActual} />
@@ -1227,17 +1290,20 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         onElegir={(t) => void recuperarTicket(t)}
       />
 
-      <div className="cobro-grid flex min-h-0 flex-1 flex-col gap-4">
+      <div className={cn("cobro-grid flex min-h-0 flex-1 flex-col gap-4", step === "carrito" && carrito.length > 0 && "cobro-con-barra")}>
         {/* ---- Ticket / carrito ---- */}
         <section className="clay-panel flex min-h-[26rem] flex-col rounded-xl bg-card">
-          <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
-            <span className="mono text-[11px] text-muted-foreground">
+          {/* flex-wrap + nowrap en cada pieza: en celular el encabezado se
+              acomoda en dos líneas en vez de partir "2 artículos" y el estado
+              de impresión palabra por palabra. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-2.5">
+            <span className="mono whitespace-nowrap text-[11px] text-muted-foreground">
               {ticketActivoNumero != null
                 ? `Ticket ${ticketActivoNumero}${ticketActivoNombre ? ` · ${ticketActivoNombre}` : ""}`
                 : "Ticket"}
             </span>
-            <div className="flex items-center gap-3">
-              <span className="mono text-[11px] text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+              <span className="mono whitespace-nowrap text-[11px] text-muted-foreground">
                 {totalArticulos} artículo{totalArticulos !== 1 ? "s" : ""}
               </span>
               <AgenteImpresionIndicador
@@ -1252,7 +1318,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 type="button"
                 onClick={() => setAyudaAbierta(true)}
                 title="Atajos de teclado"
-                className="mono flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                className="pistas-teclado mono flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
               >
                 <KeyHint>{ATAJOS_COBRO.ayuda.label}</KeyHint>ayuda
               </button>
@@ -1352,7 +1418,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       </span>
                     </button>
                   ))}
-                  <div className="flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[11px] text-muted-foreground">
+                  <div className="pistas-teclado flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[11px] text-muted-foreground">
                     <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaMover.label}</KeyHint>mover</span>
                     <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaElegir.label}</KeyHint>agregar</span>
                     <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaCerrar.label}</KeyHint>cerrar</span>
@@ -1408,14 +1474,14 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   tabIndex={step === "carrito" ? 0 : -1}
                   onKeyDown={step === "carrito" ? (e) => handleCarritoKeyDown(e, i, l) : undefined}
                   className={cn(
-                    "clay-renglon-discreto flex items-center gap-3 rounded-lg px-4 py-1.5 outline-none focus-visible:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                    "renglon-carrito clay-renglon-discreto flex items-center gap-3 rounded-lg px-4 py-1.5 outline-none focus-visible:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
                     l.producto.id === renglonNuevoId && "renglon-resaltado",
                     // Renglón a nivel de mayoreo resaltado (guiño a Eleventa) —
                     // token --color-warning, contraste AA en claro/oscuro.
                     l.producto.id === renglonNuevoId ? "bg-success/5" : nivel ? "bg-warning/5" : "bg-card",
                   )}
                 >
-                  <div className="min-w-0 flex-1">
+                  <div className="renglon-carrito-nombre min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">
                       {l.producto.nombre}
                       {l.producto.vendido_por === "peso" && (
@@ -1541,7 +1607,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           )}
 
           {step === "carrito" && carrito.length > 0 && (
-            <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2 mono text-[11px] text-muted-foreground">
+            <div className="pistas-teclado flex flex-wrap items-center gap-3 border-t border-border px-4 py-2 mono text-[11px] text-muted-foreground">
               <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoMover.label}</KeyHint>renglón</span>
               <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoCantidad.label}</KeyHint>cantidad</span>
               <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoBorrar.label}</KeyHint>borrar</span>
@@ -1550,7 +1616,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         </section>
 
         {/* ---- Panel lateral: totales / pago / ticket confirmado ---- */}
-        <aside className="clay-panel flex flex-col gap-4 rounded-xl bg-card p-4">
+        {/* gap-3 (no 4): con el paso de pago completo (efectivo, billetes,
+            cambio y los dos botones de cobrar) el panel cabe en 1366×768. */}
+        <aside className="clay-panel flex flex-col gap-3 rounded-xl bg-card p-4">
           {step === "carrito" && (
             <>
               <div className="clay-renglon flex items-baseline justify-between rounded-lg bg-accent px-3 py-2.5">
@@ -1702,7 +1770,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     }}
                     onKeyDown={(e) => handleFormaKeyDown(e, i)}
                     className={cn(
-                      "flex h-16 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors",
+                      "flex h-14 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors",
                       "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
                       pagoForma === value && !filasMixtas
                         ? "border-primary bg-accent text-foreground"
@@ -1755,21 +1823,24 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     onChange={setRecibidoStr}
                     onEnter={() => { if (puedeConfirmar && !pending) confirmarCobro(true); }}
                   />
-                  <div className="flex flex-wrap gap-1.5">
+                  {/* Una sola fila (billetes + Exacto) para que el panel de pago
+                      quepa en una pantalla de 1366×768 sin desplazar. */}
+                  <div className="grid grid-cols-5 gap-1.5">
                     {BILLETES.map((b) => (
                       <button
                         key={b}
                         type="button"
                         onClick={() => setRecibidoStr((b / 100).toFixed(2))}
-                        className="h-11 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent"
+                        aria-label={`Recibido ${formatPeso(b)}`}
+                        className="h-11 min-w-0 rounded-md border border-border px-1 text-xs tabular-nums text-muted-foreground transition-colors hover:bg-accent"
                       >
-                        {formatPeso(b)}
+                        ${b / 100}
                       </button>
                     ))}
                     <button
                       type="button"
                       onClick={() => setRecibidoStr((totalCentavos / 100).toFixed(2))}
-                      className="h-11 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent"
+                      className="h-11 min-w-0 rounded-md border border-border px-1 text-xs text-muted-foreground transition-colors hover:bg-accent"
                     >
                       Exacto
                     </button>
@@ -1778,7 +1849,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     <span className="text-sm text-muted-foreground">Cambio</span>
                     <span
                       className={cn(
-                        "font-heading text-xl font-semibold tabular-nums",
+                        "font-heading text-2xl font-semibold tabular-nums",
                         cambio != null && cambio < 0 && "text-destructive",
                       )}
                     >
@@ -1873,7 +1944,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                                   </span>
                                 </button>
                               ))}
-                              <div className="flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[11px] text-muted-foreground">
+                              <div className="pistas-teclado flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[11px] text-muted-foreground">
                                 <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaMover.label}</KeyHint>mover</span>
                                 <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaElegir.label}</KeyHint>elegir</span>
                                 <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaCerrar.label}</KeyHint>cerrar</span>
@@ -1976,28 +2047,44 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 </span>
               )}
 
-              <div>
-                <p className="mono text-[11px] text-muted-foreground">Folio</p>
-                <p className="font-heading text-xl font-semibold">{ticket.folio}</p>
-              </div>
+              {/* El cambio es lo que la cajera necesita ver al terminar (está
+                  contando billetes con el cliente enfrente): va primero y en
+                  grande, no como "$200.00 / $96.50" en letra chica (revisión
+                  de diseño, 9-dic-2026). Solo existe en un pago de una sola
+                  forma en efectivo con monto recibido. */}
+              {cambioTicket != null && (
+                <div className="clay-renglon flex w-full items-baseline justify-between rounded-lg bg-accent px-3 py-3">
+                  <span className="text-sm font-medium">Cambio</span>
+                  <span className="font-heading text-4xl font-semibold tabular-nums">
+                    {formatPeso(cambioTicket)}
+                  </span>
+                </div>
+              )}
 
               <div className="flex w-full items-baseline justify-between border-t border-border pt-3">
                 <span className="text-sm text-muted-foreground">Total</span>
-                <span className="font-heading text-3xl font-semibold tabular-nums">
+                <span className="font-heading text-2xl font-semibold tabular-nums">
                   {formatPeso(ticket.total)}
                 </span>
               </div>
 
               {ticket.pagos.map((p, i) => (
                 <div key={i} className="flex w-full justify-between text-sm text-muted-foreground">
-                  <span>{FORMA_LABEL[p.forma]}</span>
+                  <span>
+                    {p.forma === "efectivo" && p.recibido != null && p.cambio != null
+                      ? "Efectivo recibido"
+                      : FORMA_LABEL[p.forma]}
+                  </span>
                   <span className="mono tabular-nums">
-                    {p.forma === "efectivo" && p.recibido != null
-                      ? `${formatPeso(p.recibido)} / ${formatPeso(p.cambio ?? 0)}`
-                      : formatPeso(p.monto)}
+                    {formatPeso(p.forma === "efectivo" && p.recibido != null ? p.recibido : p.monto)}
                   </span>
                 </div>
               ))}
+
+              <div className="flex w-full justify-between text-sm text-muted-foreground">
+                <span>Folio</span>
+                <span className="mono">{ticket.folio}</span>
+              </div>
 
               {ticket.aCredito && ticket.clienteNombre && (
                 <div className="flex w-full flex-col gap-1 border-t border-border pt-3 text-sm">
@@ -2040,7 +2127,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 >
                   WhatsApp (Ticket Digital)
                 </label>
+                {/* min-w-0 flex-1: el campo (contenteditable con min-width
+                    100%) empujaba el botón "Enviar" fuera de la tarjeta. Mismo
+                    envoltorio que el buscador de productos. */}
                 <div className="flex gap-2">
+                  <div className="min-w-0 flex-1">
                   <CampoBusqueda
                     ref={telefonoRef}
                     id="whatsapp-tel"
@@ -2055,6 +2146,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     placeholderLeft="0.75rem"
                     className="h-11 pl-3 font-mono text-sm"
                   />
+                  </div>
                   <Button
                     type="button"
                     onClick={enviarWhatsApp}
@@ -2069,12 +2161,29 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               </div>
 
               <Button onClick={nuevaVenta} className="clay-cta h-12 w-full text-base mt-2">
-                Nueva venta
+                Nueva venta <KeyHint>{ATAJOS_COBRO.nuevaVenta.label}</KeyHint>
               </Button>
+              <p className="text-xs text-muted-foreground">
+                O escanea el primer producto del siguiente cliente.
+              </p>
             </div>
           )}
         </aside>
       </div>
+
+      {step === "carrito" && carrito.length > 0 && (
+        <div className="cobro-barra-movil fixed inset-x-0 bottom-0 z-30 items-center gap-3 border-t border-border bg-card px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="mono text-[11px] text-muted-foreground">
+              Total · {totalArticulos} artículo{totalArticulos !== 1 ? "s" : ""}
+            </p>
+            <p className="font-heading text-2xl font-semibold tabular-nums">{formatPeso(totalCentavos)}</p>
+          </div>
+          <Button onClick={irACobrar} className="clay-cta h-12 shrink-0 px-6 text-base">
+            Cobrar
+          </Button>
+        </div>
+      )}
     </>
   );
 }
