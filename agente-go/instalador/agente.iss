@@ -19,7 +19,7 @@
 ; Salida:  Output\ensoulve-agente-impresion-setup.exe   (artefacto, fuera de git)
 
 #define AppName "ENSOULVE Agente de Impresión"
-#define AppVersion "1.0.0"
+#define AppVersion "3.0.0"
 #define AppPublisher "ENSOULVE"
 #define ServiceName "ENSOULVEAgente"
 
