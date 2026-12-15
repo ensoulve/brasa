@@ -37,11 +37,28 @@ create schema if not exists auth;
 create table if not exists auth.users (
   id                 uuid primary key,
   email              text,
-  raw_app_meta_data  jsonb not null default '{}'::jsonb,
-  raw_user_meta_data jsonb not null default '{}'::jsonb,
+  -- Como en supabase/auth: nullables y sin default (un INSERT sin metadatos
+  -- los deja en NULL, no en '{}').
+  raw_app_meta_data  jsonb,
+  raw_user_meta_data jsonb,
   banned_until       timestamptz,
   created_at         timestamptz not null default now(),
   updated_at         timestamptz not null default now()
+);
+
+-- Igual que supabase/auth (migración de identities): la identidad de cada
+-- proveedor, con una copia de los metadatos del registro en identity_data.
+create table if not exists auth.identities (
+  provider_id     text not null,
+  user_id         uuid not null references auth.users (id) on delete cascade,
+  identity_data   jsonb not null,
+  provider        text not null,
+  last_sign_in_at timestamptz,
+  created_at      timestamptz,
+  updated_at      timestamptz,
+  email           text generated always as (lower(identity_data ->> 'email')) stored,
+  id              uuid not null default gen_random_uuid() primary key,
+  constraint identities_provider_id_provider_unique unique (provider_id, provider)
 );
 
 create or replace function auth.uid() returns uuid

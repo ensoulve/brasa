@@ -27,9 +27,11 @@
 
 import { STORE_TURNO_LOCAL, guardar, obtenerUno } from "./db";
 import type { FormaPago, MovimientoCaja, Turno } from "@/lib/types";
+import { PREFIJO_ID_LOCAL, esIdTurnoLocal } from "@/lib/turno/permiso";
+
+export { esIdTurnoLocal };
 
 const ID_FIJO = "actual";
-const PREFIJO_ID_LOCAL = "local-";
 
 export interface TurnoLocalEstado {
   id: "actual";
@@ -61,10 +63,6 @@ function vacio(): TurnoLocalEstado {
     abonosEfectivoAcumulados: 0,
     actualizadoEn: new Date().toISOString(),
   };
-}
-
-export function esIdTurnoLocal(id: string): boolean {
-  return id.startsWith(PREFIJO_ID_LOCAL);
 }
 
 // Turno "de mentiras" para que /cobro y /turno puedan operar de inmediato tras

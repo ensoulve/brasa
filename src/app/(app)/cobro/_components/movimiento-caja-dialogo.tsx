@@ -23,6 +23,7 @@ import {
   resolverTurnoParaMovimiento,
   type TurnoParaMovimiento,
 } from "@/lib/offline/movimiento-caja";
+import { puedeOperarTurno } from "@/lib/turno/permiso";
 import { CampoBusqueda } from "./campo-busqueda";
 
 type Tipo = "entrada" | "salida";
@@ -30,6 +31,10 @@ type Tipo = "entrada" | "salida";
 interface Props {
   abierto: boolean;
   onCerrar: () => void;
+  // Para la regla de /turno: entradas y salidas son de quien abrió el turno
+  // o del dueño (el servidor rechaza las demás).
+  usuarioId: string;
+  esDueno: boolean;
 }
 
 const SELECTOR_FOCUSABLES =
@@ -41,9 +46,10 @@ type EstadoTurno =
   | { fase: "buscando" }
   | { fase: "listo"; turno: TurnoParaMovimiento }
   | { fase: "sin_turno" }
+  | { fase: "ajeno" }
   | { fase: "error"; mensaje: string };
 
-export function MovimientoCajaDialogo({ abierto, onCerrar }: Props) {
+export function MovimientoCajaDialogo({ abierto, onCerrar, usuarioId, esDueno }: Props) {
   const [tipo, setTipo] = useState<Tipo>("salida");
   const [montoStr, setMontoStr] = useState("");
   const [motivo, setMotivo] = useState("");
@@ -74,7 +80,10 @@ export function MovimientoCajaDialogo({ abierto, onCerrar }: Props) {
     disparadorRef.current = document.activeElement as HTMLElement | null;
     resolverTurnoParaMovimiento().then(
       (turno) => {
-        if (vivo) setEstadoTurno(turno ? { fase: "listo", turno } : { fase: "sin_turno" });
+        if (!vivo) return;
+        if (!turno) setEstadoTurno({ fase: "sin_turno" });
+        else if (!puedeOperarTurno(turno, usuarioId, esDueno)) setEstadoTurno({ fase: "ajeno" });
+        else setEstadoTurno({ fase: "listo", turno });
       },
       (e) => {
         if (vivo) setEstadoTurno({ fase: "error", mensaje: mensajeDeError(e, "No se pudo consultar el turno abierto.") });
@@ -84,7 +93,7 @@ export function MovimientoCajaDialogo({ abierto, onCerrar }: Props) {
       vivo = false;
       disparadorRef.current?.focus?.();
     };
-  }, [abierto]);
+  }, [abierto, usuarioId, esDueno]);
 
   if (!abierto) return null;
 
@@ -162,6 +171,11 @@ export function MovimientoCajaDialogo({ abierto, onCerrar }: Props) {
         {estadoTurno.fase === "sin_turno" && (
           <p className="text-sm text-muted-foreground" role="status">
             No hay un turno abierto. Ábrelo en Turno para registrar movimientos de caja.
+          </p>
+        )}
+        {estadoTurno.fase === "ajeno" && (
+          <p className="text-sm text-muted-foreground" role="status">
+            Este turno lo abrió otra persona. Solo ella o el dueño pueden registrar entradas y salidas de efectivo.
           </p>
         )}
         {estadoTurno.fase === "error" && <ErrorBanner>{estadoTurno.mensaje}</ErrorBanner>}

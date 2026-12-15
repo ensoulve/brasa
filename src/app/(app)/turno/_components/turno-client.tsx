@@ -37,6 +37,7 @@ import {
   type TurnoLocalEstado,
 } from "@/lib/offline/turno-local";
 import type { FormaPago, MovimientoCaja, Turno } from "@/lib/types";
+import { puedeOperarTurno } from "@/lib/turno/permiso";
 import { desenvolver, mensajeDeError } from "@/lib/acciones/resultado";
 
 const FORMAS_LABEL: Record<FormaPago, string> = {
@@ -86,9 +87,11 @@ interface Props {
   turnoInicial: Turno | null;
   resumenInicial: ResumenTurno | null;
   movimientosInicial: MovimientoCaja[];
+  cajeroId: string;
+  esDuenoAdmin: boolean;
 }
 
-export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }: Props) {
+export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, cajeroId, esDuenoAdmin }: Props) {
   const [turno, setTurno] = useState(turnoInicial);
   const [resumen, setResumen] = useState(resumenInicial);
   const [movimientos, setMovimientos] = useState<MovimientoCaja[]>(movimientosInicial);
@@ -114,6 +117,11 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
   // primer movimiento. Mismo patrón que `ocupado` en conexion-impresora.tsx.
   const [movOcupado, setMovOcupado] = useState(false);
   const [confirmarCancelar, setConfirmarCancelar] = useState<string | null>(null);
+
+  // Entradas/salidas y el cierre son de quien abrió el turno o del dueño (la
+  // misma regla que aplica el servidor, ver src/lib/turno/permiso.ts). Los
+  // demás ven el turno y sus movimientos, sin poder cambiarlos.
+  const puedeActuar = puedeOperarTurno(turno, cajeroId, esDuenoAdmin);
 
   // Valor de `step` siempre al día, actualizado en cada render (no solo cuando
   // el efecto de abajo se re-suscribe). `refrescar()` es async: una llamada
@@ -584,6 +592,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
 
         <MovimientosCaja
           movimientos={movimientos}
+          soloLectura={!puedeActuar}
           formMov={formMov}
           movMontoStr={movMontoStr}
           movMotivo={movMotivo}
@@ -600,14 +609,26 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
         />
         </div>
 
-        <Button onClick={irACerrar} variant="outline" className="h-12 w-full max-w-sm text-base">
-          Cerrar turno
-        </Button>
+        {puedeActuar ? (
+          <Button onClick={irACerrar} variant="outline" className="h-12 w-full max-w-sm text-base">
+            Cerrar turno
+          </Button>
+        ) : (
+          <AvisoTurnoAjeno />
+        )}
       </div>
     );
   }
 
   if (step === "cerrar") {
+    if (!puedeActuar) {
+      return (
+        <div className="flex w-full max-w-sm flex-col gap-4">
+          <AvisoTurnoAjeno />
+        </div>
+      );
+    }
+
     return (
       <div className="flex w-full max-w-sm flex-col gap-4">
         <button
@@ -726,6 +747,16 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
   return null;
 }
 
+// Turno abierto por otra persona: se puede ver, pero entradas, salidas y el
+// cierre son de quien lo abrió o del dueño.
+function AvisoTurnoAjeno() {
+  return (
+    <p className="w-full max-w-sm rounded-md border border-border px-4 py-3 text-sm text-muted-foreground">
+      Este turno lo abrió otra persona. Solo ella o el dueño pueden registrar entradas y salidas de efectivo o cerrarlo.
+    </p>
+  );
+}
+
 // ---- Sección "Movimientos de caja" (Sprint 13) ------------------------------
 // Vive en el paso `resumen`: dos botones (Entrada / Salida) que abren un
 // formulario inline (monto + motivo), y la lista de movimientos del turno con
@@ -734,6 +765,8 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial }
 
 interface MovimientosCajaProps {
   movimientos: MovimientoCaja[];
+  // Turno de otra persona: se ve la lista, sin Entrada/Salida ni Cancelar.
+  soloLectura: boolean;
   formMov: "entrada" | "salida" | null;
   movMontoStr: string;
   movMotivo: string;
@@ -751,6 +784,7 @@ interface MovimientosCajaProps {
 
 function MovimientosCaja({
   movimientos,
+  soloLectura,
   formMov,
   movMontoStr,
   movMotivo,
@@ -777,7 +811,9 @@ function MovimientosCaja({
         <span className="mono text-[11px] uppercase text-muted-foreground">Movimientos de caja</span>
       </div>
 
-      {formMov === null ? (
+      {soloLectura ? (
+        movimientos.length === 0 && <p className="mt-3 text-sm text-muted-foreground">Sin entradas ni salidas en este turno.</p>
+      ) : formMov === null ? (
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -850,7 +886,7 @@ function MovimientosCaja({
         </div>
       )}
 
-      {formMov === null && movError && (
+      {!soloLectura && formMov === null && movError && (
         <div className="mt-3">
           <ErrorBanner>{movError}</ErrorBanner>
         </div>
@@ -907,7 +943,7 @@ function MovimientosCaja({
                     {formatPeso(m.monto)}
                   </span>
 
-                  {!esReverso && !anulado && (
+                  {!soloLectura && !esReverso && !anulado && (
                     confirmarCancelar === m.id ? (
                       <span className="flex items-center gap-1">
                         <button

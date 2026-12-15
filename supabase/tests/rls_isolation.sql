@@ -4192,6 +4192,214 @@ begin
     format('Tablas sin policy usuario_activo o sin trigger trg_exigir_usuario_activo: %s', v_faltan);
 end $$;
 
+-- ============================================================================
+-- Alta con código (9-dic-2026, 20261209000010_alta_con_codigo.sql): el dueño
+-- crea su cuenta y su tienda con un código de un solo uso, y da de alta a sus
+-- empleados con códigos que genera él.
+-- ============================================================================
+reset role;
+select set_config('request.jwt.claims', '', true);
+do $$
+declare
+  v_cod      text;
+  v_dueno    uuid := 'c0de0000-0000-4000-8000-0000000000d1';
+  v_cajera   uuid := 'c0de0000-0000-4000-8000-0000000000c1';
+  v_id       uuid;
+  v_app      jsonb;
+  v_user     jsonb;
+  v_tenant   uuid;
+  v_n        int;
+begin
+  -- El código sale con su formato y solo se guarda su huella.
+  v_cod := brasa_alta.crear_codigo_tienda('prueba', 14);
+  assert v_cod ~ '^T[A-HJKMNP-Z2-9]{3}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$',
+    format('alta: formato de código inesperado: %s', v_cod);
+  assert not exists (select 1 from brasa_alta.codigo where huella ilike '%' || replace(v_cod, '-', '') || '%'),
+    'FUGA: el código de alta se guardó en claro';
+
+  -- Registro del dueño: minúsculas y sin guiones también vale.
+  insert into auth.users (id, email, raw_user_meta_data) values
+    (v_dueno, 'duena@nueva.test',
+     jsonb_build_object('codigo_alta', lower(replace(v_cod, '-', '')), 'tienda', '  Abarrotes Nueva ', 'nombre', 'Dueña Nueva'));
+  select raw_app_meta_data, raw_user_meta_data into v_app, v_user from auth.users where id = v_dueno;
+  v_tenant := (v_app ->> 'tenant_id')::uuid;
+  assert v_tenant is not null and v_app ->> 'rol' = 'dueno_admin', 'alta: el dueño debe quedar con tienda y rol en app_metadata';
+  assert not (v_user ? 'codigo_alta') and not (v_user ? 'tienda'), 'FUGA: el código se quedó en los metadatos del usuario';
+  assert (select nombre from public.tenant where id = v_tenant) = 'Abarrotes Nueva', 'alta: la tienda debe llamarse como la escribió (sin espacios al borde)';
+  assert (select count(*) from public.sucursal where tenant_id = v_tenant) = 1, 'alta: la tienda nueva lleva una sucursal';
+  assert (select count(*) from public.rol where tenant_id = v_tenant) = 2, 'alta: la tienda nueva lleva sus dos roles';
+  assert exists (select 1 from public.perfil where id = v_dueno and tenant_id = v_tenant and nombre = 'Dueña Nueva' and activo),
+    'alta: falta el perfil del dueño';
+  assert exists (select 1 from public.usuario_rol ur join public.rol r on r.id = ur.rol_id
+                  where ur.perfil_id = v_dueno and r.clave = 'dueno_admin' and r.tenant_id = v_tenant),
+    'alta: el dueño debe tener el rol dueno_admin';
+
+  -- El mismo código no sirve dos veces.
+  begin
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (gen_random_uuid(), 'otra@nueva.test', jsonb_build_object('codigo_alta', v_cod, 'tienda', 'Otra', 'nombre', 'Otra'));
+    raise exception 'FUGA: un código de alta se usó dos veces';
+  exception when sqlstate '22023' then null;
+  end;
+
+  -- Lo que hace Supabase Auth en el mismo registro (signup.go): guarda la
+  -- identidad con los metadatos del registro y luego reescribe user_metadata
+  -- y app_metadata con lo que trae en memoria (sin tienda ni rol). La tienda,
+  -- el rol y el perfil deben sobrevivir, y el código no debe volver.
+  insert into auth.identities (provider_id, user_id, identity_data, provider) values
+    (v_dueno::text, v_dueno, jsonb_build_object('sub', v_dueno, 'email', 'duena@nueva.test',
+       'codigo_alta', v_cod, 'tienda', 'Abarrotes Nueva', 'nombre', 'Dueña Nueva'), 'email');
+  assert not exists (select 1 from auth.identities where user_id = v_dueno
+                      and (identity_data ? 'codigo_alta' or identity_data ? 'tienda')),
+    'FUGA: el código se quedó en la identidad';
+  update auth.users
+     set raw_user_meta_data = jsonb_build_object('sub', v_dueno, 'email', 'duena@nueva.test',
+           'codigo_alta', v_cod, 'tienda', 'Abarrotes Nueva', 'nombre', 'Dueña Nueva'),
+         raw_app_meta_data  = '{"provider":"email","providers":["email"]}'
+   where id = v_dueno;
+  select raw_app_meta_data, raw_user_meta_data into v_app, v_user from auth.users where id = v_dueno;
+  assert (v_app ->> 'tenant_id')::uuid = v_tenant and v_app ->> 'rol' = 'dueno_admin' and v_app ->> 'provider' = 'email',
+    format('alta: Supabase Auth borró la tienda del dueño al reescribir app_metadata: %s', v_app);
+  assert not (v_user ? 'codigo_alta') and not (v_user ? 'tienda') and v_user ->> 'nombre' = 'Dueña Nueva',
+    'FUGA: el código regresó a los metadatos del usuario';
+  assert (select count(*) from public.perfil where id = v_dueno) = 1
+     and (select count(*) from public.usuario_rol where perfil_id = v_dueno) = 1,
+    'alta: reescribir los metadatos no debe duplicar perfil ni rol';
+  assert (select count(*) from public.tenant where nombre = 'Abarrotes Nueva') = 1,
+    'alta: reescribir los metadatos no debe crear otra tienda';
+
+  -- Un código nuevo después no cambia al dueño de tienda ni se gasta.
+  v_cod := brasa_alta.crear_codigo_tienda('no se gasta', 14);
+  update auth.users set raw_user_meta_data = raw_user_meta_data
+      || jsonb_build_object('codigo_alta', v_cod, 'tienda', 'Segunda')
+   where id = v_dueno;
+  assert ((select raw_app_meta_data from auth.users where id = v_dueno) ->> 'tenant_id')::uuid = v_tenant,
+    'FUGA: un segundo código cambió de tienda a un usuario';
+  assert (select usado_en from brasa_alta.codigo where huella = brasa_alta.huella(v_cod)) is null,
+    'alta: un código mandado por quien ya tiene tienda no debe gastarse';
+
+  -- Cuenta sin confirmar que se registró SIN código: Supabase Auth reusa la
+  -- fila (UPDATE, no INSERT) cuando vuelve a registrarse con código.
+  insert into auth.users (id, email, raw_user_meta_data) values
+    ('c0de0000-0000-4000-8000-0000000000e1', 'tarde@nueva.test', '{"nombre":"Sin código"}');
+  assert not exists (select 1 from public.perfil where id = 'c0de0000-0000-4000-8000-0000000000e1'),
+    'alta: sin código no hay perfil';
+  update auth.users
+     set raw_user_meta_data = jsonb_build_object('codigo_alta', v_cod, 'tienda', 'Forrajes Tarde', 'nombre', 'Tardío'),
+         raw_app_meta_data  = '{"provider":"email","providers":["email"]}'
+   where id = 'c0de0000-0000-4000-8000-0000000000e1';
+  select raw_app_meta_data, raw_user_meta_data into v_app, v_user from auth.users where id = 'c0de0000-0000-4000-8000-0000000000e1';
+  assert v_app ->> 'rol' = 'dueno_admin'
+     and (select nombre from public.tenant where id = (v_app ->> 'tenant_id')::uuid) = 'Forrajes Tarde',
+    'alta: la cuenta sin confirmar debe quedar con su tienda al registrarse con código';
+  assert not (v_user ? 'codigo_alta'), 'FUGA: el código se quedó en los metadatos (cuenta reusada)';
+  assert exists (select 1 from public.perfil where id = 'c0de0000-0000-4000-8000-0000000000e1' and nombre = 'Tardío'),
+    'alta: falta el perfil de la cuenta reusada';
+  assert (select usado_por from brasa_alta.codigo where huella = brasa_alta.huella(v_cod)) = 'c0de0000-0000-4000-8000-0000000000e1',
+    'alta: el código debe quedar gastado por la cuenta reusada';
+
+  -- Ni uno inventado, ni uno vencido.
+  begin
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (gen_random_uuid(), 'x@nueva.test', jsonb_build_object('codigo_alta', 'TAAA-BBBB-CCCC-DDDD', 'tienda', 'X', 'nombre', 'X'));
+    raise exception 'FUGA: un código inventado creó una tienda';
+  exception when sqlstate '22023' then null;
+  end;
+  v_cod := brasa_alta.crear_codigo_tienda('vencido', 1);
+  update brasa_alta.codigo set expira_en = now() - interval '1 second' where huella = brasa_alta.huella(v_cod);
+  begin
+    insert into auth.users (id, email, raw_user_meta_data) values
+      (gen_random_uuid(), 'y@nueva.test', jsonb_build_object('codigo_alta', v_cod, 'tienda', 'Y', 'nombre', 'Y'));
+    raise exception 'FUGA: un código vencido creó una tienda';
+  exception when sqlstate '22023' then null;
+  end;
+
+  -- Sin código no pasa nada (los usuarios que crean los scripts).
+  insert into auth.users (id, email) values ('c0de0000-0000-4000-8000-0000000000f1', 'script@nueva.test');
+  assert not coalesce((select raw_app_meta_data from auth.users where id = 'c0de0000-0000-4000-8000-0000000000f1') ? 'tenant_id', false),
+    'alta: un usuario sin código no debe recibir tienda';
+
+  -- Un usuario de los scripts (ya trae tienda) que manda un código no lo gasta.
+  v_cod := brasa_alta.crear_codigo_tienda('script', 14);
+  insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
+    ('c0de0000-0000-4000-8000-0000000000f2', 'script2@nueva.test',
+     jsonb_build_object('tenant_id', v_tenant, 'rol', 'cajero'),
+     jsonb_build_object('codigo_alta', v_cod, 'tienda', 'Nunca', 'nombre', 'Script'));
+  assert (select usado_en from brasa_alta.codigo where huella = brasa_alta.huella(v_cod)) is null
+     and not exists (select 1 from public.tenant where nombre = 'Nunca'),
+    'alta: un usuario que ya tiene tienda no debe gastar códigos';
+
+  -- Nadie con sesión ve los códigos.
+  assert not has_schema_privilege('authenticated', 'brasa_alta', 'usage'), 'FUGA: authenticated puede entrar a brasa_alta';
+  assert not has_schema_privilege('anon', 'brasa_alta', 'usage'), 'FUGA: anon puede entrar a brasa_alta';
+
+  -- El dueño nuevo genera un código de empleado...
+  perform set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_dueno,
+    'app_metadata', jsonb_build_object('tenant_id', v_tenant))::text, true);
+  set local role authenticated;
+  v_cod := public.crear_codigo_empleado('Cajera Ana') ->> 'codigo';
+  assert v_cod like 'E%', 'alta: el código de empleado empieza con E';
+  select count(*) into v_n from public.codigos_empleado_pendientes();
+  assert v_n = 1, 'alta: el dueño debe ver su código pendiente';
+  begin
+    perform public.crear_codigo_empleado('   ');
+    raise exception 'alta: un código de empleado sin nota no debería crearse';
+  exception when sqlstate '22023' then null;
+  end;
+  reset role;
+  perform set_config('request.jwt.claims', '', true);
+
+  -- ...y la cajera lo usa: entra a ESA tienda como cajero (la tienda que
+  -- escriba se ignora).
+  insert into auth.users (id, email, raw_user_meta_data) values
+    (v_cajera, 'ana@nueva.test', jsonb_build_object('codigo_alta', v_cod, 'tienda', 'Ignorada', 'nombre', 'Ana'));
+  select raw_app_meta_data into v_app from auth.users where id = v_cajera;
+  assert (v_app ->> 'tenant_id')::uuid = v_tenant and v_app ->> 'rol' = 'cajero', 'alta: la cajera debe quedar en la tienda del dueño';
+  assert not exists (select 1 from public.tenant where nombre = 'Ignorada'), 'FUGA: un código de empleado creó una tienda';
+  assert exists (select 1 from public.usuario_rol ur join public.rol r on r.id = ur.rol_id
+                  where ur.perfil_id = v_cajera and r.clave = 'cajero' and r.tenant_id = v_tenant),
+    'alta: la cajera debe tener el rol cajero';
+
+  -- La cajera no genera códigos.
+  perform set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_cajera,
+    'app_metadata', jsonb_build_object('tenant_id', v_tenant))::text, true);
+  set local role authenticated;
+  begin
+    perform public.crear_codigo_empleado('Otro');
+    raise exception 'FUGA: una cajera generó un código de empleado';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+
+  -- El dueño de OTRA tienda no ve ni cancela los códigos de ésta.
+  perform set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_dueno,
+    'app_metadata', jsonb_build_object('tenant_id', v_tenant))::text, true);
+  set local role authenticated;
+  perform public.crear_codigo_empleado('Para cancelar');
+  reset role;
+  select id into v_id from brasa_alta.codigo where nota = 'Para cancelar';
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000da","app_metadata":{"tenant_id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}}', true);
+  set local role authenticated;
+  select count(*) into v_n from public.codigos_empleado_pendientes();
+  assert v_n = 0, 'FUGA: el dueño de otra tienda ve códigos ajenos';
+  begin
+    perform public.cancelar_codigo_empleado(v_id);
+    raise exception 'FUGA: el dueño de otra tienda canceló un código ajeno';
+  exception when sqlstate '22023' then null;
+  end;
+  reset role;
+
+  -- Cancelar un código lo deja inservible.
+  perform set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', v_dueno,
+    'app_metadata', jsonb_build_object('tenant_id', v_tenant))::text, true);
+  set local role authenticated;
+  perform public.cancelar_codigo_empleado(v_id);
+  select count(*) into v_n from public.codigos_empleado_pendientes();
+  assert v_n = 0, 'alta: el código cancelado ya no debe estar pendiente';
+  reset role;
+  perform set_config('request.jwt.claims', '', true);
+end $$;
+
 reset role;
 rollback;
 -- Si llegó aquí sin EXCEPTION, el aislamiento RLS multi-tenant funciona.

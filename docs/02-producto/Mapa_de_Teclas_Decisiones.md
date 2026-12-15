@@ -3,6 +3,8 @@
 *Ficha de decisiones. Fecha: 8 de julio de 2026.* 📝 **BORRADOR — pendiente OK final de Abraham.**
 **Para qué:** la fuente única de las decisiones de teclado/accesibilidad, para que Code y cualquier sesión futura no las contradigan ni las reinventen. El **código** que las implementa vive en `src/lib/cobro/atajos.ts` y en los componentes; esta ficha es el *por qué*.
 
+> ⚠️ **Decisión #1 revertida parcialmente (28-jul-2026, corregido en este doc 24-ago-2026 por auditoría de documentación).** Tras probar el sistema en la tienda, Abraham pidió que se pueda operar también con atajos tipo F-keys/combos (ver `ESTADO_DEL_PROYECTO.md`, entrada del 28-jul). La investigación de qué teclas bloquea el navegador y el mapa propuesto de F-keys viven en [Sprint_22_Accesibilidad.md §Parte F](../06-entrega/Sprint_22_Accesibilidad.md) — **F1-F4 y F6-F10 están libres; F11, F12 y Ctrl+D no se pueden portar** (los toma Chrome). A la fecha de esta corrección, la Parte F sigue **propuesta, pendiente de que Abraham confirme la asignación exacta antes de construirse** — no está construida todavía. Los atajos universales (Enter/Esc/flechas/Supr/"?") de las Decisiones 2-7 de abajo **no cambian** y siguen vigentes tal cual.
+
 ---
 
 ## Regla madre (lo que manda sobre todo)
@@ -17,7 +19,7 @@ Viene de la realidad de la tienda (retro de la hermana de Abraham, 8-jul): las c
 
 ## Decisiones
 
-1. **Ni combinaciones (Alt/Ctrl+letra) NI F-keys.** Ambas obligan a memorizar y confunden/enlentecen a usuarias de poca tecnología en hora pico. Solo teclas **universales que cualquiera ya conoce**: **Enter, Esc, flechas, Supr y "?"** — y **botones + clic** para todo lo demás.
+1. ~~**Ni combinaciones (Alt/Ctrl+letra) NI F-keys.**~~ **Revertida parcialmente el 28-jul-2026** (ver aviso al inicio del documento): Abraham pidió F-keys tras probar el sistema en la tienda. Se mantienen como **base obligatoria** las teclas **universales que cualquiera ya conoce**: **Enter, Esc, flechas, Supr y "?"** — y **botones + clic** para todo lo demás; los F-keys se suman como acelerador **opcional adicional** (Sprint 22 Parte F, propuesto, aún sin construir), nunca reemplazan la base universal.
 2. **Cobrar = Enter con el buscador vacío** (y carrito con productos), más el **botón grande "Cobrar"**. Se elimina F12 y con él todas las F-keys. *(Se perdió el F12 que le sonaba a Eleventa, a propósito: las cajeras no iban a usar F-keys, y Enter les resulta más obvio.)*
 3. **Toda acción sin tecla universal = botón grande** (cobrar sin imprimir, cancelar venta, etc.).
 4. **Todo atajo que exista se muestra en pantalla** (`KeyHint`) junto a su acción; más el **overlay "?"** con la lista completa.

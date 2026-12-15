@@ -1,7 +1,9 @@
-# Sprint 22 — Accesibilidad (auditoría WCAG 2.1 AA + corrección)
+# Sprint 22 — Accesibilidad y operación completa por teclado (WCAG 2.1 AA + atajos)
 
-*Plan de construcción para Code o Fer. Planeación: 27 de julio de 2026 (Cowork + Abraham).*
-**Estado:** 📋 **Auditado y planeado, listo para construir.** Reemplaza el placeholder "sin detallar" que el Backlog reservaba para este sprint — Abraham pidió avanzarlo en esta sesión.
+*Plan de construcción para Code o Fer. Planeación: 27-28 de julio de 2026 (Cowork + Abraham).*
+**Estado:** 📋 **Partes A-E auditadas y planeadas. Parte F (atajos F-keys) en investigación — mapa propuesto abajo, pendiente de que Abraham confirme la asignación exacta de teclas antes de construir.** Reemplaza el placeholder "sin detallar" que el Backlog reservaba para este sprint.
+
+> **28-jul-2026 — se fusionó con lo que iba a ser un sprint aparte.** Abraham, tras probar el sistema en la tienda, pidió que TODO se pueda operar con atajos tipo F-keys/combos — revierte la decisión "ni F-keys ni combos" del Sprint 8 (`Mapa_de_Teclas_Decisiones.md`), que se tomó por usabilidad de cajeras de poca tecnología, no por ningún problema técnico. Se funde con este sprint (Parte F) en vez de abrir un sprint nuevo porque toca los MISMOS archivos que las Partes A-E (`cobro-client.tsx`, `catalogo-client.tsx`, etc.) — Code/Fer los toca una sola vez, y la verificación en vivo (teclado + lector de pantalla) se hace junta.
 
 > **No toca dinero ni RPCs.** Es una pasada de accesibilidad (ARIA, foco, semántica) sobre pantallas que ya existen — ningún cambio a `crear_venta`, `registrar_movimiento_caja` ni ninguna otra función `SECURITY DEFINER`. Si al construir algo pide tocar una RPC o el esquema, para y pregunta: no debería hacer falta.
 
@@ -122,12 +124,80 @@ Puntos más chicos, cada uno de una línea o dos de cambio, agrupados porque no 
 
 ---
 
+## Parte F — Atajos de teclado tipo F-keys/combos (revierte la decisión del Sprint 8)
+
+**Por qué se puede revertir sin contradecir el Sprint 8:** la razón original ("ni combos ni F-keys") fue 100% de usabilidad — cajeras de poca tecnología, "Enter les resulta más obvio" (`Mapa_de_Teclas_Decisiones.md:14,20`) — no una limitación técnica. Sigue siendo válida para el **cajero nuevo/de poca tecnología**, así que **no se retira nada de lo que ya funciona**: Enter/Esc/flechas/Supr/"?" siguen siendo el camino principal. Los F-keys se agregan **encima**, como capa de acelerador para quien ya tiene el músculo de Eleventa o quiere velocidad — patrón estándar en terminales de punto de venta (guiado por default, atajos para quien los quiere).
+
+### F.1 — Por qué el mapa de Eleventa NO se puede copiar 1:1 (investigado, no asumido)
+
+Eleventa es una app de **escritorio**; Brasa es **web**, y el navegador reserva varias teclas a nivel de sistema que ninguna página puede interceptar de forma confiable, sin importar `preventDefault()`. Confirmado con dos búsquedas específicas (Chromium bug tracker, W3C webapps-github, documentación de Microsoft Learn):
+
+| Tecla que usa Eleventa hoy | ¿Se puede usar igual en Brasa (Chrome/Edge)? |
+|---|---|
+| **F1-F4** (Ventas/Clientes/Productos/Inventario) | ✅ Sí — Chrome no tiene atajo global en estas en Windows. |
+| **F9, F10** (Verificador, buscar producto) | ✅ Sí, mismo motivo. |
+| **F11** (Mayoreo en Eleventa) | ❌ **No** — pantalla completa. Los navegadores en general sí dejan hacer `preventDefault` en el keydown, pero el comportamiento no es consistente entre navegadores/versiones — no es confiable para algo que el cajero necesita todos los días. |
+| **F12** (Cobrar en Eleventa) | ❌ **No, nunca** — abre DevTools, Chrome NO despacha el evento a la página en absoluto. No hay forma de interceptarlo. (Sin problema real: Cobrar ya es Enter desde el Sprint 8.) |
+| **Ctrl+D** (Descuento en Eleventa) | ❌ **No** — agrega a marcadores, Chrome no despacha el evento a la página. |
+| **F5** (no usada por Eleventa, pero candidata obvia) | ❌ **No** — recargar. |
+| **Ctrl+T/W/N/Shift+N, Ctrl+Tab, Ctrl+L, Ctrl+P, Ctrl+R** | ❌ **No, ninguna** — todas manejo de pestañas/ventana/impresión del navegador, Chrome no las despacha a la página. |
+| **Alt+←/→** | ❌ **No** — atrás/adelante del navegador (además, sería peligroso: navegaría fuera de la app). |
+
+Fuentes: [Chromium issue tracker sobre atajos globales de PWA](https://issues.chromium.org/issues/40749250), [discusión W3C webapps sobre reserva de atajos del navegador](https://lists.w3.org/Archives/Public/public-webapps-github/2016Jan/0255.html), [Microsoft Learn — Ctrl+P no se puede prevenir](https://learn.microsoft.com/en-ca/previous-versions/troubleshoot/browsers/development-website/browser-default-action-ctrlp-cannot-prevented), [GitHub microsoft/vscode #150735 — Ctrl+W en PWA instalada](https://github.com/microsoft/vscode/issues/150735). **Instalar Brasa como PWA (modo standalone, sin pestañas/barra visible) NO cambia esto** — el navegador sigue interceptando estas combinaciones a nivel de motor, no de UI (confirmado en el mismo hilo de VS Code, que es justo una PWA).
+
+**Conclusión:** de las teclas que Eleventa usa hoy, **F11, F12 y Ctrl+D no se pueden portar**. Justo las tres que Abraham sospechaba. El resto de F-keys (F1-F4, F6-F10) sí están libres.
+
+### F.2 — Mapa propuesto para Brasa (borrador — falta tu confirmación antes de construir)
+
+No es una copia de Eleventa, es un mapa nuevo que reutiliza el mismo *espíritu* (F1-F4 para las pantallas principales) donde el navegador lo permite, y reubica lo que no:
+
+| Tecla | Acción propuesta | Nota |
+|---|---|---|
+| **F1** | Ir a Cobro | Igual que Eleventa (Ventas). Cobrar en sí sigue siendo Enter. |
+| **F2** | Ir a Clientes | Igual que Eleventa. |
+| **F3** | Ir a Catálogo | Igual que Eleventa (Productos). |
+| **F4** | Ir a Proveedores | Eleventa usa F4 para Inventario — en Brasa el inventario vive dentro de Catálogo (F3), así que F4 queda libre para Proveedores. **Abierto a tu opinión** si prefieres otra pantalla aquí. |
+| **F6** | Ventas pendientes / tickets en espera (dentro de Cobro) | Ya estaba identificado como hueco en la matriz de paridad, nunca se le puso tecla. |
+| **F7** | Entrada de caja (dentro de Cobro, el modal del Sprint 21 Parte B) | Nuevo — Eleventa no lo tenía mapeado tampoco. |
+| **F8** | Salida de caja (mismo modal) | Nuevo. |
+| **F9** | Verificador de precios | Igual que Eleventa. |
+| **F10** | Panel del dueño / Reportes | Eleventa usa F10 para "buscar producto", pero en Brasa el buscador ya funciona con solo escribir (typeahead) sin necesidad de tecla — F10 queda libre, propongo reasignarlo. **Abierto a tu opinión.** |
+| **F5, F11, F12** | **Ninguna acción de Brasa** | Reservadas por el navegador, no se tocan. |
+| Mayoreo (F11 en Eleventa) | **Sin tecla dedicada por ahora** | Ya se activa solo por cantidad (Sprint 9B) o con el botón de la línea — no bloquea nada, pero si lo quieres con tecla dedicada hay que buscarle otro hueco (ninguna F-key libre le queda bien; un combo Ctrl+letra necesitaría probarse uno por uno en el navegador real antes de prometerlo). |
+| Descuento (Ctrl+D en Eleventa) | **No existe hoy en Brasa como función aparte** | Fuera de alcance de este sprint — si se quiere, es una función nueva, no solo una tecla. |
+
+**Por qué no propongo combos Ctrl+letra nuevos todavía:** casi todas las letras comunes ya están tomadas por Chrome (bookmarks, buscar, historial, descargas, guardar, etc.) — confirmarlo letra por letra requiere probar en el navegador real de la tienda, no solo leer documentación (el comportamiento tiene matices por versión/SO). Si después de la Parte F construida se necesita más profundidad de atajos, se prueba una letra a la vez contra el Chrome real antes de comprometerla.
+
+### F.3 — Qué construir
+
+1. Un manejador global de teclado (nuevo, ej. `src/lib/teclado/atajos-globales.ts` + hook `useAtajosGlobales()`) que escuche `keydown` a nivel de layout autenticado, ignore el evento si el foco está en un campo de texto real (mismo criterio `estaEnCampoDeTexto()` que ya existe) o hay un modal abierto, y navegue con `router.push()` a la pantalla correspondiente para F1-F4 y F10.
+2. F6/F7/F8 son acciones DENTRO de `/cobro` (abrir el panel de ventas pendientes, o el modal de entrada/salida de caja del Sprint 21 Parte B) — si se está en otra pantalla al presionarlas, navegar primero a `/cobro` y luego abrir el panel/modal correspondiente.
+3. Actualizar `AyudaAtajos` (el modal de "?") para listar los F-keys nuevos junto a los universales que ya muestra.
+4. Actualizar `KeyHint`/los botones del panel lateral de Cobro para mostrar visualmente su F-key asignada (mismo patrón de descubribilidad que Eleventa, que es justo lo que la investigación de paridad señaló como brecha — `Investigacion_Eleventa.md §9.5`).
+5. **No tocar** ningún atajo universal existente (Enter/Esc/flechas/Supr/"?") — los F-keys son adicionales, nunca reemplazan.
+
+### F.4 — Verificación
+
+- Cada F-key propuesta navega/actúa correctamente desde cualquier pantalla, y NO se dispara si el foco está en un campo de texto (probar escribiendo "F" + otra letra dentro de un campo — no debe pasar nada raro) ni con un modal abierto.
+- Confirmar en el Chrome real de la PC de la tienda (no solo en la documentación) que F1-F4, F6-F10 llegan a la página sin interferencia del navegador — es la clase de comportamiento que puede variar por versión, así que se prueba, no se asume.
+- `AyudaAtajos` y los `KeyHint` visuales muestran las teclas nuevas correctamente en ambos temas.
+
+---
+
 ## 5. Verificación de cierre
 
-- `tsc --noEmit` + `npm run build` en verde — es solo JSX/atributos ARIA, no debería tocar tipos de dato ni lógica de negocio.
-- Recorrido con NVDA (o VoiceOver si se prueba en Mac) sobre `/cobro` completo: escanear un producto, un código inexistente, cobrar, ver el ticket — confirmar que los 4 anuncios de la Parte A en esa pantalla se escuchan sin mover el foco a mano. Es el único punto de esta auditoría que no se pudo confirmar por lectura de código.
-- Repetir el recorrido de teclado que ya usa el Sprint 8 (Tab/flechas/Enter/Escape) en las pantallas tocadas, para confirmar que ningún `aria-*` nuevo rompió el comportamiento de teclado existente — los cambios de este sprint son aditivos (atributos ARIA), no deberían tocar ningún `onKeyDown`.
-- Responsive/claro-oscuro: no aplica cambio visual en la mayoría de las partes (son atributos invisibles); donde sí hay cambio visual (Parte E.4 envoltura de checkbox, E.9 signo del cambio), confirmar en ambos temas.
+- `tsc --noEmit` + `npm run build` en verde — es solo JSX/atributos ARIA + un manejador de teclado nuevo, no debería tocar tipos de dato ni lógica de negocio.
+- Repetir el recorrido de teclado que ya usa el Sprint 8 (Tab/flechas/Enter/Escape) en las pantallas tocadas, para confirmar que ningún `aria-*`/F-key nuevo rompió el comportamiento existente — los cambios de las Partes A-E son aditivos (atributos ARIA), no deberían tocar ningún `onKeyDown` que ya funciona.
+- Responsive/claro-oscuro: no aplica cambio visual en la mayoría de las partes (son atributos invisibles); donde sí hay cambio visual (Parte E.4 envoltura de checkbox, E.9 signo del cambio, Parte F los `KeyHint` nuevos), confirmar en ambos temas.
+
+### 5.1 — Prueba real con lector de pantalla: qué se puede automatizar y qué no (honesto, 28-jul-2026)
+
+Abraham pidió una auditoría real con lector de pantalla, no solo la lectura de código de arriba. Investigado a fondo qué es posible desde Cowork antes de prometerlo:
+
+- **Cowork no puede sostener un servidor vivo entre pasos** (cada comando de su sandbox corre en un contenedor aislado que se destruye al terminar) y **tampoco puede escuchar audio** — no hay forma de que Cowork "oiga" lo que NVDA narra. Lo que Cowork SÍ puede hacer, y es lo que de verdad importa técnicamente, es leer el **árbol de accesibilidad** de la página real (nombre/rol/estado de cada elemento) — es exactamente la fuente de la que cualquier lector de pantalla lee, así que confirma lo mismo que confirmaría escucharlo, sin necesitar oído.
+- **Candado de credenciales:** Cowork tiene prohibido escribir cualquier contraseña en cualquier campo de login mediante sus herramientas de navegador — incluida la cuenta de prueba documentada (`dueno@ensoulve.local`) — regla dura, no es un criterio caso por caso.
+- **Lo que esto significa en la práctica:** Cowork puede analizar en automático las pantallas públicas sin sesión (`/login`, `/pin`) contra el HTML real que sirve `brasa.ensoulve.com` (ya no es "leer el código fuente", es leer lo que el navegador realmente recibe). Para las pantallas que requieren sesión (`/cobro`, `/catalogo`, etc.), la verificación real con lector de pantalla necesita que alguien con sesión activa la conduzca — Code/Fer, que sí tienen un entorno persistente (no una sandbox que se destruye por paso), son quienes deben correrla como parte de la verificación del sprint.
+- **Recomendación concreta:** agregar una prueba automatizada con **axe-core** (el motor de accesibilidad que usa Chrome DevTools y Lighthouse, catches ~30-50% de violaciones WCAG en automático — contraste real, ARIA mal formado, landmarks, labels) al protocolo de verificación de Code/Fer para este sprint, corrida contra `npm run preview` real con sesión iniciada. Es más valioso que una pasada única de Cowork porque **queda como prueba repetible** para todos los sprints futuros, no solo este. Si además Abraham quiere una pasada de viva voz con Narrator (ya viene en Windows, sin instalar nada) para confirmarlo de oído, es bienvenida pero no reemplaza la de axe-core — es complementaria.
 
 ---
 
@@ -141,4 +211,5 @@ Qué debe hacer:
 3. Parte C: agrega aria-pressed o aria-current (según corresponda) a los 5 grupos de selección listados.
 4. Parte D: lleva cliente-form.tsx y proveedor-form.tsx al mismo patrón de agregar-form.tsx (role=dialog, Escape, foco al disparador restaurado).
 5. Parte E: los 10 puntos agrupados (labels sin asociar, title mismatch en niveles-editor, th scope, checkboxes de 44px, theme-toggle h-11, headings faltantes, indicador de límite solo color, foco en swap de vista de ventas, signo del cambio insuficiente en cobro, inert en modales si el tiempo alcanza).
-Reglas: son cambios aditivos de ARIA/semántica — no toques ningún onKeyDown, ninguna RPC, ningún tipo de dato de dinero/inventario. tsc --noEmit + npm run build en verde. Responsive con el patrón <style>+media query del proyecto, nunca prefijos sm:/md:/lg:. Al terminar, deja una nota explícita en el PR de qué NO se pudo verificar con lector de pantalla real (solo por lectura de código) para que Cowork lo confirme. graphify query para ubicar cada archivo antes de tocarlo, graphify update . al terminar. Commit a la rama del sprint. No push a `main` sin mi OK."
+6. Parte F: manejador global de F-keys (F1-F4 navegan a Cobro/Clientes/Catálogo/Proveedores, F6/F7/F8 abren ventas pendientes/entrada/salida de caja dentro de Cobro, F9 verificador, F10 a Panel — mapa completo y por qué F11/F12/Ctrl+D NO se pueden usar en un navegador está en §Parte F de este doc). Ignora el evento si el foco está en un campo de texto o hay un modal abierto (mismo criterio que ya usa `estaEnCampoDeTexto()`). Actualiza `AyudaAtajos` y los `KeyHint` del panel de Cobro para mostrar las teclas nuevas. NO toques ni reemplaces Enter/Esc/flechas/Supr/'?' — los F-keys son una capa adicional. Antes de construir esta parte, confirma conmigo la asignación de F4 y F10 (las dos marcadas 'abierto a tu opinión' en el doc) si no te llegó ya mi respuesta.
+Reglas: son cambios aditivos de ARIA/semántica + un manejador de teclado nuevo — no toques ninguna RPC, ningún tipo de dato de dinero/inventario, ni el candado del dinero. tsc --noEmit + npm run build en verde. Responsive con el patrón <style>+media query del proyecto, nunca prefijos sm:/md:/lg:. Agrega una prueba automatizada con axe-core corrida contra `npm run preview` con sesión real iniciada (dueño-admin y cajero) — ver §5.1 de este doc para por qué esto reemplaza a Cowork tratando de hacerlo en su sandbox. Prueba F1-F4/F6-F10 en el Chrome real de la máquina que uses, no asumas del navegador de referencia — el comportamiento de teclas reservadas varía por versión. graphify query para ubicar cada archivo antes de tocarlo, graphify update . al terminar. Commit a la rama del sprint. No push a `main` sin mi OK."

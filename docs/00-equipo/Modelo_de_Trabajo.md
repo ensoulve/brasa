@@ -1,7 +1,10 @@
 # ENSOULVE Brasa — Modelo de Trabajo del Equipo
 
-*Cómo trabajamos. Fecha: 25 de junio de 2026 · actualizado 20-jul-2026 (se suma Fer, desarrollador humano).*
-**Lee esto si vas a colaborar en el proyecto** (seas Cowork, Claude Code, Abraham, Fer, u otra persona que entre).
+*Cómo trabajamos. Fecha: 25 de junio de 2026 · actualizado 20-jul-2026 (se suma Fer, desarrollador humano) · actualizado 9-dic-2026 (se deja de usar Cowork).*
+**Lee esto si vas a colaborar en el proyecto** (seas Claude, Abraham, Fer, u otra persona que entre).
+
+> **Cambio de forma de trabajo (9-dic-2026, decisión de Abraham): Claude Cowork ya no se usa.** Todo el trabajo de Claude (planear, investigar, documentar, construir, revisar, desplegar) se hace en el **proyecto de Claude** de ENSOULVE Brasa, que guarda su propia memoria entre conversaciones. Ese Claude hace también lo que este documento asigna a Cowork, incluida la edición de `ESTADO_DEL_PROYECTO.md`, el backlog y las puertas de entrada (§3.1), y lo hace todo él: compilar, firmar, publicar, configurar, mergear y desplegar. A Abraham solo se le pide lo que es imposible sin él (decisiones de negocio, aprobar cambios a la base real o irreversibles, cosas que pasan físicamente en la tienda). Fer sigue igual. Lo de abajo se conserva como referencia de cómo se trabajó hasta el 28-jul-2026; donde diga "Cowork", léase "el Claude del proyecto".
+
 
 ---
 
@@ -87,6 +90,8 @@ Este proyecto lo construyen **cuatro integrantes reales**, cada uno con un rol d
 ---
 
 ## 3.1 Quién puede editar qué documento (default de Cowork, 20-jul-2026 — reversible por Abraham)
+
+> **Desde el 9-dic-2026, "Solo Cowork" = el Claude del proyecto** (ver la nota al inicio). La regla de fondo sigue: un solo dueño por documento de planeación/estado. El Claude de Fer sigue sin editar estos documentos; reporta y el Claude del proyecto los actualiza.
 
 **Regla base:** Code y Fer construyen **código**; leen toda la documentación para hacerlo bien, pero **no editan los documentos de planeación/estado** — eso mantiene una sola voz consistente y evita que dos builders (con sus propios Claude, sin verse entre sí) dejen el mismo documento en dos versiones distintas.
 

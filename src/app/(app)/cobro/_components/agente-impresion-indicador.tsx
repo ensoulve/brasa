@@ -25,7 +25,7 @@ export function AgenteImpresionIndicador({ conectado, necesitaActualizar = false
         type="button"
         onClick={() => setAbierto((v) => !v)}
         className={cn(
-          "mono flex h-11 items-center gap-1.5 rounded-full border px-3 text-[11px] transition-colors",
+          "mono flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] transition-colors",
           necesitaActualizar
             ? "border-warning/40 bg-warning/5 text-warning"
             : conectado === true

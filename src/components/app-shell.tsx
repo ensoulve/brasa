@@ -308,14 +308,15 @@ export function AppShell({
                 {rolPrincipal}
               </div>
             </div>
-            {/* Configurar PIN local (Sprint 20 · Parte A1): oculto en modo
-                PIN — establecerlo exige sesión real (requireSesion() del
-                servidor), que no existe aquí. */}
+            {/* "Tu acceso": contraseña y PIN local (Sprint 20 · Parte A1;
+                contraseña desde el 9-dic-2026). Oculto en modo PIN: los dos
+                exigen sesión real (requireSesion() del servidor), que no
+                existe aquí. */}
             {!modoPin && (
               <Link
                 href="/pin"
-                aria-label="Configurar PIN local"
-                title="Configurar PIN local"
+                aria-label="Tu acceso: contraseña y PIN"
+                title="Tu acceso: contraseña y PIN"
                 className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-11")}
               >
                 <KeyRound className="size-5" />
