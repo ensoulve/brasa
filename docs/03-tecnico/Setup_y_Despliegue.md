@@ -16,7 +16,7 @@
 | Tema | `next-themes` — claro por defecto, por dispositivo, sin FOUC |
 | Datos | Supabase (Postgres + Auth + RLS) — plan **Free** en el piloto |
 | Hosting | Cloudflare Workers vía **OpenNext** (`@opennextjs/cloudflare`) |
-| CI/CD | GitHub Actions (`.github/workflows/deploy.yml`) |
+| CI/CD | Cloudflare Workers Builds, plan gratis (`scripts/ci/cloudflare-build.sh`); hasta el 18-dic-2026, GitHub Actions |
 
 ```
 raíz/
@@ -30,7 +30,7 @@ raíz/
 │  ├─ migrations/          # 0001_core, 0002_rls, 0003_seed_comercio
 │  └─ tests/rls_isolation.sql
 ├─ scripts/                # db-push.mjs, run-rls-test.mjs, seed-users.mjs
-├─ open-next.config.ts · wrangler.jsonc · .github/workflows/deploy.yml
+├─ open-next.config.ts · wrangler.jsonc · scripts/ci/cloudflare-build.sh
 └─ docs/                   # toda la documentación
 ```
 
@@ -90,7 +90,7 @@ npm run db:seed               # crea los usuarios del piloto en Supabase Auth
 
 **`db:test` usa una base desechable.** `scripts/db-local.mjs` crea `brasa_prueba` en un Postgres local (`LOCAL_DB_URL`; se niega si apunta a Supabase), le pone un shim con los roles, `auth.uid()`/`auth.jwt()` y los privilegios por defecto de Supabase, aplica todas las migraciones con el mismo `db-push.mjs` y corre `supabase/tests/rls_isolation.sql`. Usa `db:test:remoto` solo para confirmar el candado después de aplicar una migración en la base real.
 
-**CI:** `.github/workflows/ci.yml` corre en cada PR: lint sin advertencias, `tsc`, `test:unit`, `go vet` + `go test` del agente y `db:test` contra un `postgres:17`. `deploy.yml` lo corre antes de desplegar y no publica si falla. `dependencias.yml` revisa avisos de seguridad (npm y Go) los lunes y en cada PR que toque dependencias.
+**CI (desde el 18-dic-2026):** Cloudflare Workers Builds corre `scripts/ci/cloudflare-build.sh` en cada push a cualquier rama (y lo publica como check en el PR de GitHub): lint sin advertencias, `tsc`, `test:unit`, `go vet` + `go test` del agente, `db:test:embebida` (el mismo `db:test`, con un Postgres 17 desechable del paquete npm `embedded-postgres`, porque ahí no hay contenedores de servicio) y el build. Si algo truena no hay deploy. Los avisos de seguridad de dependencias llegan por **Dependabot alerts** de GitHub (gratis, no usa Actions) en vez de `dependencias.yml`. Hasta el 18-dic-2026 todo esto eran los workflows `ci.yml`, `deploy.yml` y `dependencias.yml` de GitHub Actions, que se borraron cuando GitHub dejó de correrlos por un cobro y Abraham decidió no pagar nada por ahora.
 
 **Diseño RLS (resumen):** cada tabla lleva `tenant_id`; el `tenant_id` del usuario viaja en el JWT (`app_metadata.tenant_id`) y se lee con `public.current_tenant_id()`. Las policies filtran `using (tenant_id = current_tenant_id())`; la escritura sensible exige rol vía `public.has_rol('dueno_admin')`. La prueba `rls_isolation.sql` crea 2 tenants y verifica que uno **no** ve datos del otro (hace `ROLLBACK`, no deja basura).
 
@@ -109,7 +109,19 @@ npm run db:seed               # crea los usuarios del piloto en Supabase Auth
 
 ## 5. Despliegue
 
-**Automático (lo normal):** `git push` a `main` → GitHub Actions corre la CI y, si pasa, `npm run deploy` (build OpenNext + `wrangler deploy`). Los cambios que solo tocan documentos (`docs/**`, `*.md`) no despliegan.
+**Automático (lo normal):** `git push` a `main` → Cloudflare Workers Builds (plan gratis: 3,000 minutos de build al mes, un build a la vez) corre `bash scripts/ci/cloudflare-build.sh` (verificaciones + binarios del agente + build OpenNext) y, si pasa, `npx opennextjs-cloudflare deploy`. En las otras ramas corre lo mismo y sube una versión de vista previa (`npx opennextjs-cloudflare upload`), sin tocar producción. Los cambios que solo tocan documentos no disparan build (rutas excluidas en la configuración).
+
+**Configuración en Cloudflare** (Workers & Pages → `ensoulve-brasa` → Settings → Build), conectado al repo `ensoulve/brasa` con la app de GitHub de Cloudflare:
+
+| Campo | Valor |
+|---|---|
+| Rama de producción | `main` |
+| Build command | `bash scripts/ci/cloudflare-build.sh` |
+| Deploy command | `npx opennextjs-cloudflare deploy` |
+| Non-production branch deploy command | `npx opennextjs-cloudflare upload` |
+| Build watch paths, excluir | `docs/*`, `*.md` |
+
+Las variables `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` del build vienen de `.env.production` (en git: son públicas por diseño, van dentro del JS que baja cualquier navegador). Node: `.nvmrc` (22). Los `.exe` del agente los baja `scripts/agente/bajar-descargas.mjs` del bucket público de R2 `ensoulve-brasa-descargas` y `verificar-descargas.mjs` comprueba su sha256 (ver [Release_del_Agente.md](Release_del_Agente.md)).
 
 **Migraciones:** el deploy NO aplica migraciones. Si un PR trae una, se aplica a la base real **antes** de mergear (`npm run db:push`, luego `npm run db:test:remoto`), siempre que la migración sea compatible con el código que está en producción; si no lo es, el PR lo dice y se coordina el orden.
 
@@ -118,8 +130,7 @@ npm run db:seed               # crea los usuarios del piloto en Supabase Auth
 CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… npm run deploy
 ```
 
-**Secrets requeridos en GitHub** (*Settings → Secrets and variables → Actions*):
-`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+Ya no hay secrets de deploy en GitHub: Workers Builds usa su propio token de la cuenta. Los secrets viejos de Actions (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `NEXT_PUBLIC_*`, `SUPABASE_DB_URL`, `R2_*`) ya no los usa nada.
 
 - Cuenta Cloudflare del piloto: **ensoulve@gmail.com** · Worker: `ensoulve-brasa`.
 - Proyecto Supabase del piloto: ref `nznwthlsiemerdrmwfxg` (Free).

@@ -6,7 +6,7 @@
 # PRUEBA (NUNCA en producción), para confirmar que los respaldos son usables.
 # Un respaldo que nunca se ha restaurado es una esperanza, no un respaldo.
 #
-# Requiere en el entorno (los mismos secrets del workflow respaldo.yml):
+# Requiere en el entorno (sin DUMP_LOCAL, ver abajo):
 #   R2_ENDPOINT_URL, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY
 #   TARGET_DB_URL = cadena de conexión de una base VACÍA de prueba
 #                   (local o un proyecto Supabase desechable). ¡NO producción!
@@ -25,11 +25,18 @@
 # ============================================================================
 set -euo pipefail
 
-: "${R2_ENDPOINT_URL:?falta R2_ENDPOINT_URL}"
-: "${R2_BUCKET_NAME:?falta R2_BUCKET_NAME}"
-: "${R2_ACCESS_KEY_ID:?falta R2_ACCESS_KEY_ID}"
-: "${R2_SECRET_ACCESS_KEY:?falta R2_SECRET_ACCESS_KEY}"
+# Dos formas de darle el respaldo:
+#   * DUMP_LOCAL=<ruta .sql.gz> (y su .permisos.txt al lado): ya bajado. Así lo
+#     usa scripts/respaldo/simulacro.mjs (PC con Windows, sin awscli ni Docker,
+#     desde el 18-dic-2026).
+#   * Sin DUMP_LOCAL: lo baja de R2 con awscli y las variables R2_*.
 : "${TARGET_DB_URL:?falta TARGET_DB_URL (base de PRUEBA, NO producción)}"
+if [ -z "${DUMP_LOCAL:-}" ]; then
+  : "${R2_ENDPOINT_URL:?falta R2_ENDPOINT_URL}"
+  : "${R2_BUCKET_NAME:?falta R2_BUCKET_NAME}"
+  : "${R2_ACCESS_KEY_ID:?falta R2_ACCESS_KEY_ID}"
+  : "${R2_SECRET_ACCESS_KEY:?falta R2_SECRET_ACCESS_KEY}"
+fi
 
 # Salvaguarda: evita restaurar sobre la base del piloto por accidente.
 case "$TARGET_DB_URL" in
@@ -43,31 +50,46 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PERMISOS_SQL="$DIR/respaldo/permisos.sql"
 ANTES_SQL="$DIR/respaldo/antes-de-restaurar.sql"
 
-export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
-export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
-export AWS_DEFAULT_REGION=auto
-
-echo "== 1/6 Buscando el respaldo más reciente en R2 =="
-LATEST=$(aws s3 ls "s3://${R2_BUCKET_NAME}/respaldos/" --endpoint-url "$R2_ENDPOINT_URL" \
-  | awk '{print $4}' | grep '\.sql\.gz$' | sort | tail -n 1 || true)
-if [ -z "${LATEST:-}" ]; then
-  echo "No se encontró ningún respaldo en respaldos/ — ¿ya corrió el workflow con éxito?"
-  exit 1
-fi
-PERMISOS="${LATEST%.sql.gz}.permisos.txt"
-echo "   Más reciente: $LATEST"
-
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "== 2/6 Descargando dump y huella de permisos =="
-aws s3 cp "s3://${R2_BUCKET_NAME}/respaldos/${LATEST}" "$TMP/${LATEST}" \
-  --endpoint-url "$R2_ENDPOINT_URL"
-if ! aws s3 cp "s3://${R2_BUCKET_NAME}/respaldos/${PERMISOS}" "$TMP/${PERMISOS}" \
-     --endpoint-url "$R2_ENDPOINT_URL"; then
-  echo "ABORTADO: falta ${PERMISOS}. Ese respaldo es anterior al 9-dic-2026 y se generó"
-  echo "con --no-acl: NO trae el candado y no debe usarse para restaurar producción."
-  exit 1
+if [ -n "${DUMP_LOCAL:-}" ]; then
+  echo "== 1/6 Respaldo ya descargado =="
+  LATEST="$(basename "$DUMP_LOCAL")"
+  PERMISOS="${LATEST%.sql.gz}.permisos.txt"
+  echo "== 2/6 Usando $LATEST y su huella de permisos =="
+  if [ ! -f "$(dirname "$DUMP_LOCAL")/${PERMISOS}" ]; then
+    echo "ABORTADO: falta ${PERMISOS} junto al dump: sin huella no se puede comprobar el candado."
+    exit 1
+  fi
+  cp "$DUMP_LOCAL" "$TMP/${LATEST}"
+  cp "$(dirname "$DUMP_LOCAL")/${PERMISOS}" "$TMP/${PERMISOS}"
+else
+  export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+  export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+  export AWS_DEFAULT_REGION=auto
+
+  echo "== 1/6 Buscando el respaldo más reciente en R2 =="
+  LATEST=$(aws s3 ls "s3://${R2_BUCKET_NAME}/respaldos/" --endpoint-url "$R2_ENDPOINT_URL" \
+    | awk '{print $4}' | grep '\.sql\.gz$' | sort | tail -n 1 || true)
+  if [ -z "${LATEST:-}" ]; then
+    echo "No se encontró ningún respaldo en respaldos/ — ¿ya corrió el respaldo con éxito?"
+    exit 1
+  fi
+  PERMISOS="${LATEST%.sql.gz}.permisos.txt"
+  echo "   Más reciente: $LATEST"
+
+
+  echo "== 2/6 Descargando dump y huella de permisos =="
+  aws s3 cp "s3://${R2_BUCKET_NAME}/respaldos/${LATEST}" "$TMP/${LATEST}" \
+    --endpoint-url "$R2_ENDPOINT_URL"
+  if ! aws s3 cp "s3://${R2_BUCKET_NAME}/respaldos/${PERMISOS}" "$TMP/${PERMISOS}" \
+       --endpoint-url "$R2_ENDPOINT_URL"; then
+    echo "ABORTADO: falta ${PERMISOS}. Ese respaldo es anterior al 9-dic-2026 y se generó"
+    echo "con --no-acl: NO trae el candado y no debe usarse para restaurar producción."
+    exit 1
+  fi
+
 fi
 
 echo "== 3/6 Cerrando los privilegios por defecto del destino =="
@@ -94,7 +116,7 @@ echo "   Errores durante la carga: ${ERRORES} (los de auth/storage/extensiones s
 echo "   Agrupados (veces · error · inicio de la sentencia):"
 # Solo la línea ERROR y la primera línea de su STATEMENT. A propósito NO se
 # imprimen CONTEXT ni DETAIL: en un COPY fallido traen filas de datos reales
-# (correos, montos) y el log de Actions no es lugar para eso.
+# (correos, montos) y una bitácora no es lugar para eso.
 awk '
   /^ERROR:/     { if (err != "") { print err " · (sin sentencia)" }; err = substr($0, 9); next }
   END           { if (err != "") { print err " · (sin sentencia)" } }
@@ -109,8 +131,10 @@ awk '
 ' "$TMP/restaurar.log" | sort | uniq -c | sort -rn || true
 
 echo "== 5/6 Comprobando el candado (permisos, RLS, políticas, SECURITY DEFINER) =="
-psql "$TARGET_DB_URL" -X -q -t -A -v ON_ERROR_STOP=1 -f "$PERMISOS_SQL" > "$TMP/permisos_restaurada.txt"
-if ! diff -u "$TMP/${PERMISOS}" "$TMP/permisos_restaurada.txt" > "$TMP/permisos.diff"; then
+psql "$TARGET_DB_URL" -X -q -t -A -v ON_ERROR_STOP=1 -f "$PERMISOS_SQL" | tr -d '\r' > "$TMP/permisos_restaurada.txt"
+# psql en Windows escribe CRLF: se comparan las dos huellas sin \r.
+tr -d '\r' < "$TMP/${PERMISOS}" > "$TMP/permisos_respaldo.txt"
+if ! diff -u "$TMP/permisos_respaldo.txt" "$TMP/permisos_restaurada.txt" > "$TMP/permisos.diff"; then
   echo "✗ EL CANDADO NO QUEDÓ IGUAL. Diferencias (- respaldo / + restaurada):"
   cat "$TMP/permisos.diff"
   echo ""
@@ -118,7 +142,7 @@ if ! diff -u "$TMP/${PERMISOS}" "$TMP/permisos_restaurada.txt" > "$TMP/permisos.
   echo "  a los de producción. No la uses como base real."
   exit 1
 fi
-echo "   ✓ Idéntico a producción ($(wc -l < "$TMP/${PERMISOS}") líneas comparadas)."
+echo "   ✓ Idéntico a producción ($(wc -l < "$TMP/permisos_respaldo.txt") líneas comparadas)."
 
 echo "== 6/6 Comprobando que llegaron TODAS las filas =="
 # Los errores del paso 4 no se pueden revisar a ojo uno por uno (cientos, casi
@@ -147,7 +171,7 @@ fi
   echo ";"
 } > "$TMP/contar.sql"
 psql "$TARGET_DB_URL" -X -q -t -A -F $'\t' -v ON_ERROR_STOP=1 -f "$TMP/contar.sql" \
-  > "$TMP/filas_restaurada.tsv"
+  | tr -d '\r' > "$TMP/filas_restaurada.tsv"
 
 FALTAN=0
 INFORMATIVAS=0

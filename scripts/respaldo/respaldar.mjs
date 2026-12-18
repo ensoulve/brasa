@@ -38,6 +38,7 @@ import { fileURLToPath } from "node:url";
 import { createGzip, createGunzip } from "node:zlib";
 import { createInterface } from "node:readline";
 import { pipeline } from "node:stream/promises";
+import { avisar } from "./avisar.mjs";
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CARPETA = join(RAIZ, ".respaldos");
@@ -98,13 +99,13 @@ async function contarGrantsVenta(archivoGz) {
   return n;
 }
 
-async function subirAR2(bucket, archivo, nombre) {
+// Sube un archivo a R2 con wrangler (sesión OAuth de `npx wrangler login`).
+async function subirAR2(destino, archivo, extra = []) {
   const wrangler = join(RAIZ, "node_modules", ".bin", ES_WINDOWS ? "wrangler.cmd" : "wrangler");
   if (!existsSync(wrangler)) throw new Error("No está wrangler en node_modules (corre npm ci en el repo).");
-  const destino = `${bucket}/respaldos/${nombre}`;
   // .cmd en Windows necesita shell; las rutas van entre comillas por si traen espacios.
   const comillas = (s) => (ES_WINDOWS ? `"${s}"` : s);
-  await correr(comillas(wrangler), ["r2", "object", "put", comillas(destino), "--file", comillas(archivo), "--remote"], {
+  await correr(comillas(wrangler), ["r2", "object", "put", comillas(destino), "--file", comillas(archivo), "--remote", ...extra], {
     shell: ES_WINDOWS,
   });
 }
@@ -147,11 +148,28 @@ async function main() {
     const huella = await readFile(rutaPermisos, "utf8");
     if (!/^tabla\|venta\|authenticated\|/m.test(huella)) throw new Error("La huella de permisos salió vacía o incompleta.");
 
-    await subirAR2(bucket, rutaDump, dump);
-    await subirAR2(bucket, rutaPermisos, permisos);
+    await subirAR2(`${bucket}/respaldos/${dump}`, rutaDump);
+    await subirAR2(`${bucket}/respaldos/${permisos}`, rutaPermisos);
 
-    await writeFile(join(CARPETA, "ultimo.json"), JSON.stringify({ archivo: dump, subido: new Date().toISOString() }, null, 2));
+    const subido = new Date().toISOString();
+    await writeFile(join(CARPETA, "ultimo.json"), JSON.stringify({ archivo: dump, subido }, null, 2));
     await log(`OK: subido respaldos/${dump} y su huella`);
+
+    // Latido para la alarma externa (/api/salud/respaldos): solo la hora, en el
+    // bucket público de descargas. Si esto falla el respaldo YA quedó; se
+    // avisa pero no se marca como respaldo fallido.
+    const rutaEstado = join(CARPETA, "estado.json");
+    await writeFile(rutaEstado, JSON.stringify({ subido }));
+    try {
+      await subirAR2(`${process.env.R2_BUCKET_DESCARGAS || "ensoulve-brasa-descargas"}/estado/respaldo.json`, rutaEstado, [
+        "--content-type",
+        "application/json",
+        "--cache-control",
+        "no-store",
+      ]);
+    } catch (e) {
+      await log(`AVISO: el respaldo quedó, pero no pude actualizar estado/respaldo.json: ${e.message}`);
+    }
   } finally {
     await rm(rutaDump, { force: true });
     await rm(rutaPermisos, { force: true });
@@ -161,5 +179,6 @@ async function main() {
 main().catch(async (e) => {
   await mkdir(CARPETA, { recursive: true }).catch(() => {});
   await log(`ERROR: ${e.message}`);
+  avisar("Brasa: falló el respaldo de la base", `${e.message} (bitácora: .respaldos\\respaldo.log)`);
   process.exit(1);
 });

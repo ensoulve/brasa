@@ -91,7 +91,7 @@
 ## Sprint 7 — Respaldo offsite + observabilidad (E7)  → *Confiabilidad*  🔨 PARCIAL (6-jul-2026: respaldo ✅, observabilidad pendiente)
 **Meta:** cumplir "no se pierde la info" y enterarnos si algo falla.
 
-- [x] **`pg_dump` horario a Cloudflare R2** (offsite) + **anti-pausa** del Free. → workflow `.github/workflows/respaldo.yml` cada hora (la propia consulta horaria evita la pausa); bucket privado, retención 30 días. Doc: [../03-tecnico/Respaldos_y_Restauracion.md](../03-tecnico/Respaldos_y_Restauracion.md).
+- [x] **`pg_dump` horario a Cloudflare R2** (offsite) + **anti-pausa** del Free. → workflow `.github/workflows/respaldo.yml` cada hora (la propia consulta horaria evita la pausa); bucket privado, retención 30 días. *Desde el 18-dic-2026 corre cada 4 h en la PC de Abraham (`scripts/respaldo/respaldar.mjs`), no en GitHub Actions.* Doc: [../03-tecnico/Respaldos_y_Restauracion.md](../03-tecnico/Respaldos_y_Restauracion.md).
 - [x] **Prueba de restauración** — HECHA (verificación de contenido del dump: esquema completo + 200 productos + ventas reales). Script reutilizable `scripts/restore-drill.sh`.
 - [ ] **Monitoreo/health-check** + alerta a Abraham (WhatsApp/correo) si se cae. *(Pendiente.)*
 - [ ] **Telemetría** mínima: tiempo de cobro, ventas offline sincronizadas (ver [../03-tecnico/Telemetria_y_DevOps.md](../03-tecnico/Telemetria_y_DevOps.md)). *(Pendiente.)*
