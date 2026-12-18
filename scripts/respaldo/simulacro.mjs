@@ -53,17 +53,27 @@ function binario(nombre) {
 }
 
 // Corre un comando mostrando su salida y guardándola en la bitácora.
-function correr(cmd, args, { env, shell = false } = {}) {
+// `sinSalida`: para `pg_ctl start`. En Windows el postgres que arranca hereda
+// las tuberías de pg_ctl y las deja abiertas, así que 'close' nunca llega y el
+// simulacro se queda colgado (pasó en la primera corrida en la PC, 18-dic).
+// Su bitácora va a -l de todos modos; se espera 'exit' (pg_ctl -w ya esperó a
+// que el servidor acepte conexiones).
+function correr(cmd, args, { env, shell = false, sinSalida = false } = {}) {
   return new Promise((ok, mal) => {
-    const hijo = spawn(cmd, args, { env: env ?? process.env, shell, windowsHide: true });
+    const hijo = spawn(cmd, args, {
+      env: env ?? process.env,
+      shell,
+      windowsHide: true,
+      stdio: sinSalida ? "ignore" : "pipe",
+    });
     const copiar = (d) => {
       process.stdout.write(d);
       appendFile(BITACORA, d).catch(() => {});
     };
-    hijo.stdout.on("data", copiar);
-    hijo.stderr.on("data", copiar);
+    hijo.stdout?.on("data", copiar);
+    hijo.stderr?.on("data", copiar);
     hijo.on("error", mal);
-    hijo.on("close", (codigo) =>
+    hijo.on(sinSalida ? "exit" : "close", (codigo) =>
       codigo === 0 ? ok() : mal(new Error(`${cmd.split(/[\\/]/).pop().replace(/"/g, "")} salió con código ${codigo}`)),
     );
   });
@@ -131,7 +141,7 @@ async function main() {
       join(trabajo, "postgres.log"),
       "-w",
       "start",
-    ]);
+    ], { sinSalida: true });
     encendida = true;
     const url = `postgresql://postgres@127.0.0.1:${puerto}/postgres`;
 
@@ -149,7 +159,7 @@ async function main() {
     });
     await log(`OK: ${dump} se restauró completo y con el candado idéntico`);
   } finally {
-    if (encendida) await correr(binario("pg_ctl"), ["-D", datos, "-m", "fast", "-w", "stop"]).catch(() => {});
+    if (encendida) await correr(binario("pg_ctl"), ["-D", datos, "-m", "fast", "-w", "stop"], { sinSalida: true }).catch(() => {});
     rmSync(trabajo, { recursive: true, force: true });
   }
 }
