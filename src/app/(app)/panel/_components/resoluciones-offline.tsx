@@ -32,8 +32,8 @@ function queEra(r: ResolucionOffline): string {
 export function ResolucionesOffline({ resoluciones }: { resoluciones: ResolucionOffline[] }) {
   if (resoluciones.length === 0) return null;
   return (
-    <section className="clay-panel rounded-xl bg-card p-5" aria-labelledby="resoluciones-offline-titulo">
-      <h2 id="resoluciones-offline-titulo" className="mono text-[11px] text-muted-foreground">
+    <section className="superficie rounded-xl bg-card p-5" aria-labelledby="resoluciones-offline-titulo">
+      <h2 id="resoluciones-offline-titulo" className="etiqueta text-xs text-muted-foreground">
         Operaciones sin internet resueltas a mano · últimos 30 días
       </h2>
       <p className="mt-2 text-sm text-muted-foreground">
@@ -59,7 +59,7 @@ export function ResolucionesOffline({ resoluciones }: { resoluciones: Resolucion
           </li>
         ))}
         {resoluciones.length > 20 && (
-          <li className="px-1 text-[11px] text-muted-foreground">y {resoluciones.length - 20} más…</li>
+          <li className="px-1 text-xs text-muted-foreground">y {resoluciones.length - 20} más…</li>
         )}
       </ul>
     </section>

@@ -95,7 +95,7 @@ export function AyudaAtajos({ abierto, onClose }: Props) {
           <div className="flex flex-col gap-5">
             {GRUPOS_AYUDA.map((grupo) => (
               <div key={grupo.titulo} className="flex flex-col gap-2">
-                <h3 className="mono text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+                <h3 className="etiqueta text-xs font-medium tracking-wider text-muted-foreground uppercase">
                   {grupo.titulo}
                 </h3>
                 <ul className="flex flex-col gap-1.5">
@@ -111,7 +111,7 @@ export function AyudaAtajos({ abierto, onClose }: Props) {
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 border-t border-border px-5 py-3 mono text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-1.5 border-t border-border px-5 py-3 etiqueta text-xs text-muted-foreground">
           <KeyHint>Esc</KeyHint>cierra esta ayuda
         </div>
       </div>

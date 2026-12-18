@@ -326,7 +326,7 @@ export function PendientesDialog({
                 <li key={r.idempotencia} className="flex flex-col gap-2 py-3">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-sm font-medium">{descripcion(item)}</span>
-                    <span className="mono shrink-0 text-xs text-muted-foreground">{hora(r.creadoEn)}</span>
+                    <span className="etiqueta shrink-0 text-xs text-muted-foreground">{hora(r.creadoEn)}</span>
                   </div>
                   {r.dueno && <span className="text-xs text-muted-foreground">La hizo: {r.dueno.nombre}</span>}
                   <span className={alerta ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>{texto}</span>

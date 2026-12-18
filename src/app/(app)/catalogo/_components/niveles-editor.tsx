@@ -167,7 +167,7 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <span className="text-sm font-medium">Niveles de precio</span>
-          <span className="mono text-[11px] text-muted-foreground">
+          <span className="etiqueta text-xs text-muted-foreground">
             Normal {formatPeso(normal)}{producto.vendido_por === "peso" ? " / kg" : ""}
           </span>
         </div>
@@ -220,7 +220,7 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
                         title={`Desde cuántas ${unidad === "kg" ? "kg" : "piezas"} aplica solo (vacío = solo manual)`}
                         className="h-11 w-16 pr-7 text-right font-mono text-sm"
                       />
-                      <span className="mono pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">{unidad}</span>
+                      <span className="etiqueta pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{unidad}</span>
                     </div>
                     <div className="relative">
                       <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">$</span>
@@ -258,7 +258,7 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
                     <span className="min-w-0 flex-1 truncate text-sm">{n.nombre}</span>
                     {n.cantidad_minima != null && (
                       <span
-                        className={cn("mono text-[11px] tabular-nums", dup ? "text-warning" : "text-muted-foreground")}
+                        className={cn("etiqueta text-xs tabular-nums", dup ? "text-warning" : "text-muted-foreground")}
                         title={
                           dup
                             ? "Otro nivel usa la misma cantidad mínima; en automático solo uno aplicará."
@@ -277,7 +277,7 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
                         <TriangleAlert className="size-3.5" aria-label="Cuesta más que el normal" />
                       </span>
                     )}
-                    <span className={cn("mono text-sm tabular-nums", caro && "text-warning")}>
+                    <span className={cn("etiqueta text-sm tabular-nums", caro && "text-warning")}>
                       {formatPeso(n.precio)}
                     </span>
                     <button
@@ -332,7 +332,7 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
               title={`Cantidad desde la que baja solo (vacío = solo manual con el botón por renglón)`}
               className="h-11 w-20 pr-7 text-right font-mono text-sm"
             />
-            <span className="mono pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">{unidad}</span>
+            <span className="etiqueta pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{unidad}</span>
           </div>
         </div>
         <div className="flex flex-col gap-1">
@@ -356,7 +356,7 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
           type="button"
           onClick={guardarNuevo}
           disabled={pending || !nuevoNombre.trim() || !nuevoPrecioStr.trim()}
-          className="clay-cta h-11 gap-1.5"
+          className="h-11 gap-1.5"
         >
           <Plus className="size-4" />
           Agregar
@@ -364,7 +364,7 @@ export function NivelesEditor({ producto, onCambio, onCerrar }: Props) {
       </div>
 
       {/* Nota de ayuda para el umbral */}
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         “Desde” es opcional: si lo pones, el precio baja solo al llegar a esa cantidad. Si lo dejas vacío, el nivel solo se usa a mano con el botón de nivel en el cobro.
       </p>
 

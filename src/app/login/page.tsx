@@ -77,9 +77,9 @@ export default function LoginPage() {
       </div>
 
       <div className="flex flex-1 items-center justify-center px-4 pb-20">
-        <div className="clay-panel w-full max-w-sm rounded-xl bg-card p-6">
+        <div className="superficie w-full max-w-sm rounded-xl bg-card p-6">
           <div className="mb-8 flex flex-col items-center gap-3 text-center">
-            <div className="clay-nav-item flex size-11 items-center justify-center rounded-lg bg-card">
+            <div className="insignia flex size-11 items-center justify-center rounded-lg bg-card">
               <Store className="size-5 text-primary" />
             </div>
             <div>
@@ -151,7 +151,7 @@ export default function LoginPage() {
                 </p>
               ) : null}
 
-              <Button type="submit" disabled={pending} className="clay-cta mt-1 h-11 w-full text-base">
+              <Button type="submit" disabled={pending} className="mt-1 h-11 w-full text-base">
                 {pending ? "Entrando…" : "Entrar"}
               </Button>
 

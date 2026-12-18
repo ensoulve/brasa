@@ -201,10 +201,10 @@ export function ConexionImpresora() {
   const impresoras = impresorasDe(vista);
 
   return (
-    <section className="clay-panel rounded-xl bg-card p-4" data-testid="conexion-impresora">
+    <section className="superficie rounded-xl bg-card p-4" data-testid="conexion-impresora">
       <div className="mb-3 flex items-center gap-2">
         <Printer className="size-4 text-muted-foreground" />
-        <h2 className="mono text-[11px] text-muted-foreground">Impresora</h2>
+        <h2 className="etiqueta text-xs text-muted-foreground">Impresora</h2>
       </div>
 
       {errorAccion && (
@@ -214,7 +214,7 @@ export function ConexionImpresora() {
       )}
 
       {vista.paso === "cargando" && (
-        <p className="mono text-[11px] text-muted-foreground">Comprobando el agente de impresión…</p>
+        <p className="etiqueta text-xs text-muted-foreground">Comprobando el agente de impresión…</p>
       )}
 
       {vista.paso === "sin-agente" && (
@@ -233,7 +233,7 @@ export function ConexionImpresora() {
           <div className="rounded-lg border border-primary/40 bg-primary/5 p-4 flex flex-col gap-3.5">
             <div className="flex items-center gap-2">
               <ServerCog className="size-4 text-primary" />
-              <h3 className="mono text-[11px] font-semibold text-foreground uppercase tracking-wider">
+              <h3 className="etiqueta text-xs font-semibold text-foreground uppercase tracking-wider">
                 Recomendado — Instalar agente
               </h3>
             </div>
@@ -246,13 +246,13 @@ export function ConexionImpresora() {
               <a
                 href="/descargas/ensoulve-agente-impresion-setup.exe"
                 download="ensoulve-agente-impresion-setup.exe"
-                className="clay-cta inline-flex h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
               >
                 <Download className="size-4" />
                 Instalar agente de impresión
               </a>
             </div>
-            <ol className="list-decimal pl-4 mono text-[11px] text-muted-foreground flex flex-col gap-1.5">
+            <ol className="list-decimal pl-4 etiqueta text-xs text-muted-foreground flex flex-col gap-1.5">
               <li>Descarga y corre el instalador (Windows pedirá permiso de Administrador).</li>
               <li>Listo — no hay que abrir nada ni dejar ventanas abiertas.</li>
               <li>Pulsa &quot;Ya lo instalé, reintentar&quot; abajo para conectarlo.</li>
@@ -278,7 +278,7 @@ export function ConexionImpresora() {
             Agente detectado. Conéctalo a esta cuenta para imprimir en silencio.
           </p>
           <div>
-            <Button onClick={conectar} disabled={ocupado} className="clay-cta h-11 gap-2">
+            <Button onClick={conectar} disabled={ocupado} className="h-11 gap-2">
               <Plug className="size-4" />
               {ocupado ? "Conectando…" : "Conectar"}
             </Button>
@@ -327,14 +327,14 @@ export function ConexionImpresora() {
                   type="button"
                   onClick={actualizarLista}
                   disabled={ocupado}
-                  className="mono inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                  className="etiqueta inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <RotateCw className="size-3" />
                   Actualizar
                 </button>
               </div>
               {impresoras.length === 0 ? (
-                <p className="mono text-[11px] text-muted-foreground">
+                <p className="etiqueta text-xs text-muted-foreground">
                   Sin impresoras instaladas en Windows. Instala el driver y pulsa Actualizar.
                 </p>
               ) : (
@@ -403,7 +403,7 @@ export function ConexionImpresora() {
           </div>
 
           <div className="flex gap-2">
-            <Button onClick={guardarImpresora} disabled={ocupado} className="clay-cta h-11 flex-1">
+            <Button onClick={guardarImpresora} disabled={ocupado} className="h-11 flex-1">
               {ocupado ? "Guardando…" : "Guardar impresora"}
             </Button>
             {config.etiquetaImpresora && (
@@ -427,7 +427,7 @@ export function ConexionImpresora() {
             </span>
             <div>
               <p className="text-sm font-medium">Impresora conectada</p>
-              <p className="mono text-[11px] text-muted-foreground">
+              <p className="etiqueta text-xs text-muted-foreground">
                 {config.transporte === "red" ? "Red · " : "USB · "}
                 {config.etiquetaImpresora}
                 {config.anchoPapel && ` · ${config.anchoPapel}mm`}

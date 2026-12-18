@@ -282,11 +282,11 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
           Volver a la lista
         </button>
 
-        <section className="clay-panel flex flex-col gap-4 rounded-xl bg-card p-5">
+        <section className="superficie flex flex-col gap-4 rounded-xl bg-card p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="font-heading text-base font-semibold tabular-nums">{v.folio}</div>
-              <div className="mono text-[11px] text-muted-foreground">{horaCorta(v.created_at)}</div>
+              <div className="etiqueta text-xs text-muted-foreground">{horaCorta(v.created_at)}</div>
             </div>
             <div className="text-right">
               <EstadoBadge estado={v.estado} tieneDevoluciones={detalle.totalDevuelto > 0} />
@@ -318,7 +318,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
                 <p className="mt-1 pl-6">
                   Cuenta de <strong className="text-foreground">{detalle.cliente.nombre}</strong> · saldo
                   actual{" "}
-                  <span className="mono tabular-nums text-foreground">{formatPeso(detalle.cliente.saldo)}</span>
+                  <span className="etiqueta tabular-nums text-foreground">{formatPeso(detalle.cliente.saldo)}</span>
                   {detalle.cliente.saldo < 0 && " (a favor)"}
                 </p>
               )}
@@ -353,11 +353,11 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
 
           {/* Pagos */}
           <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted/20 px-3 py-2">
-            <span className="mono text-[11px] uppercase text-muted-foreground">Pagos</span>
+            <span className="etiqueta text-xs uppercase text-muted-foreground">Pagos</span>
             {detalle.pagos.map((p) => (
               <div key={p.id} className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{FORMAS_LABEL[p.forma]}</span>
-                <span className="mono tabular-nums">{formatPeso(p.monto)}</span>
+                <span className="etiqueta tabular-nums">{formatPeso(p.monto)}</span>
               </div>
             ))}
             {detalle.totalDevuelto > 0 && (
@@ -365,7 +365,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
                 <span className="text-muted-foreground">
                   Ya devuelto ({detalle.numDevoluciones})
                 </span>
-                <span className="mono tabular-nums text-destructive">−{formatPeso(detalle.totalDevuelto)}</span>
+                <span className="etiqueta tabular-nums text-destructive">−{formatPeso(detalle.totalDevuelto)}</span>
               </div>
             )}
           </div>
@@ -407,7 +407,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
                     <Button
                       onClick={() => ejecutar("devolver")}
                       disabled={pending || seleccion.lineas.length === 0}
-                      className="clay-cta h-11 flex-1 text-base"
+                      className="h-11 flex-1 text-base"
                     >
                       {pending
                         ? esCredito ? "Abonando…" : "Devolviendo…"
@@ -481,7 +481,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
               {esCredito && detalle.cliente && (
                 <p className="mt-1">
                   Cuenta de <strong className="text-foreground">{detalle.cliente.nombre}</strong> · saldo{" "}
-                  <span className="mono tabular-nums text-foreground">{formatPeso(detalle.cliente.saldo)}</span>
+                  <span className="etiqueta tabular-nums text-foreground">{formatPeso(detalle.cliente.saldo)}</span>
                   {detalle.cliente.saldo < 0 && " (a favor)"}
                 </p>
               )}
@@ -516,9 +516,9 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
     <div className="flex flex-col gap-4">
       {/* Resumen del turno: efectivo esperado en vivo (baja con cada devolución) */}
       {turno && resumen && (
-        <div className="clay-panel flex flex-wrap items-center justify-between gap-3 rounded-xl bg-card px-4 py-3">
+        <div className="superficie flex flex-wrap items-center justify-between gap-3 rounded-xl bg-card px-4 py-3">
           <div>
-            <span className="mono text-[11px] text-muted-foreground">Turno abierto</span>
+            <span className="etiqueta text-xs text-muted-foreground">Turno abierto</span>
             <div className="text-sm text-muted-foreground">
               {resumen.numVentas} venta{resumen.numVentas !== 1 ? "s" : ""} cobrada
               {resumen.numVentas !== 1 ? "s" : ""}
@@ -528,7 +528,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
             </div>
           </div>
           <div className="text-right">
-            <span className="mono text-[11px] text-muted-foreground">Efectivo esperado</span>
+            <span className="etiqueta text-xs text-muted-foreground">Efectivo esperado</span>
             <div className="font-heading text-xl font-semibold tabular-nums">
               {formatPeso(resumen.efectivoEsperado)}
             </div>
@@ -594,14 +594,14 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
               type="button"
               onClick={() => abrirDetalle(v.id)}
               disabled={cargandoDetalle}
-              className="clay-renglon-discreto flex items-center justify-between gap-3 rounded-lg bg-card px-4 py-3 text-left transition-colors hover:bg-muted/50 disabled:opacity-60"
+              className="renglon-lista flex items-center justify-between gap-3 rounded-lg bg-card px-4 py-3 text-left transition-colors hover:bg-muted/50 disabled:opacity-60"
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="font-heading text-sm font-semibold tabular-nums">{v.folio}</span>
                   <EstadoBadge estado={v.estado} tieneDevoluciones={v.tieneDevoluciones} />
                 </div>
-                <div className="mono mt-0.5 text-[11px] text-muted-foreground">
+                <div className="etiqueta mt-0.5 text-xs text-muted-foreground">
                   {horaCorta(v.created_at)}
                   {v.formas.length > 0 && ` · ${v.formas.map((f) => FORMAS_LABEL[f]).join(", ")}`}
                 </div>
@@ -626,20 +626,20 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
 function EstadoBadge({ estado, tieneDevoluciones }: { estado: "cobrada" | "cancelada"; tieneDevoluciones: boolean }) {
   if (estado === "cancelada") {
     return (
-      <span className="rounded-full border border-destructive/30 bg-destructive/3 px-2 py-0.5 text-[11px] font-medium text-destructive">
+      <span className="rounded-full border border-destructive/30 bg-destructive/3 px-2 py-0.5 text-xs font-medium text-destructive">
         Cancelada
       </span>
     );
   }
   if (tieneDevoluciones) {
     return (
-      <span className="rounded-full border border-warning/30 bg-warning/5 px-2 py-0.5 text-[11px] font-medium text-warning">
+      <span className="rounded-full border border-warning/30 bg-warning/5 px-2 py-0.5 text-xs font-medium text-warning">
         Devuelta parcial
       </span>
     );
   }
   return (
-    <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+    <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
       Cobrada
     </span>
   );
@@ -663,20 +663,20 @@ function LineaFila({
     n != null && (n > linea.pendiente || (linea.vendido_por === "unidad" && n !== Math.trunc(n)));
 
   return (
-    <div className="clay-renglon-discreto flex flex-col gap-2 rounded-lg bg-card px-3 py-3">
+    <div className="renglon-lista flex flex-col gap-2 rounded-lg bg-card px-3 py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="truncate text-sm font-medium">{linea.nombre}</div>
-          <div className="mono text-[11px] text-muted-foreground">
+          <div className="etiqueta text-xs text-muted-foreground">
             {formatCantidad(linea.cantidad, linea.vendido_por)} × {formatPeso(linea.precio_unitario)}
             {linea.nivel_precio !== "normal" && ` · ${linea.nivel_precio}`}
           </div>
         </div>
-        <span className="mono shrink-0 text-sm tabular-nums">{formatPeso(linea.importe)}</span>
+        <span className="etiqueta shrink-0 text-sm tabular-nums">{formatPeso(linea.importe)}</span>
       </div>
 
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {linea.devuelta > 0 && (
             <>Devuelto {formatCantidad(linea.devuelta, linea.vendido_por)} · </>
           )}

@@ -100,14 +100,14 @@ export function ProveedoresClient({ proveedoresIniciales, esDueno }: Props) {
           />
         </div>
         {esDueno && !mostrarForm && !editando && (
-          <Button onClick={() => setMostrarForm(true)} className="clay-cta h-11 gap-2">
+          <Button onClick={() => setMostrarForm(true)} className="h-11 gap-2">
             <Plus className="size-4" />
             Agregar proveedor
           </Button>
         )}
       </div>
 
-      <div className="clay-panel rounded-xl bg-card" style={{ overflowX: "auto" }}>
+      <div className="superficie rounded-xl bg-card" style={{ overflowX: "auto" }}>
         {filtrados.length === 0 ? (
           <div className="py-16">
             <EstadoVacio
@@ -146,14 +146,14 @@ export function ProveedoresClient({ proveedoresIniciales, esDueno }: Props) {
                   <td className="px-3 py-2.5 font-medium" style={{ minWidth: "160px" }}>
                     <div className="flex max-w-[280px] items-center gap-2">
                       <span className="min-w-0 truncate">{p.nombre}</span>
-                      {!p.activo && <span className="mono shrink-0 text-[11px] text-muted-foreground uppercase">Inactivo</span>}
+                      {!p.activo && <span className="etiqueta shrink-0 text-xs text-muted-foreground uppercase">Inactivo</span>}
                     </div>
                   </td>
                   <td className="prov-col-tel px-3 py-2.5 text-muted-foreground" style={{ whiteSpace: "nowrap" }}>
                     {p.telefono ?? "—"}
                   </td>
                   <td className="px-3 py-2.5 text-right" style={{ whiteSpace: "nowrap" }}>
-                    <span className={cn("mono tabular-nums font-medium", p.saldo > 0 && "text-amber-text")}>
+                    <span className={cn("etiqueta tabular-nums font-medium", p.saldo > 0 && "text-amber-text")}>
                       {formatPeso(p.saldo)}
                     </span>
                   </td>

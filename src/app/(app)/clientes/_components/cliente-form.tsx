@@ -70,7 +70,7 @@ export function ClienteForm({ cliente, onClose, onGuardado }: Props) {
   }
 
   return (
-    <div className="clay-panel rounded-xl bg-card p-5">
+    <div className="superficie rounded-xl bg-card p-5">
       <style>{`
         @media (min-width: 640px) { .cliente-grid { grid-template-columns: 1fr 1fr; } }
       `}</style>
@@ -133,7 +133,7 @@ export function ClienteForm({ cliente, onClose, onGuardado }: Props) {
               className="h-11 pl-7 font-mono"
             />
           </div>
-          <p className="mono text-[11px] text-muted-foreground">
+          <p className="etiqueta text-xs text-muted-foreground">
             Déjalo vacío para no imponer un límite.
           </p>
         </div>
@@ -144,7 +144,7 @@ export function ClienteForm({ cliente, onClose, onGuardado }: Props) {
           <Button type="button" variant="ghost" onClick={onClose} className="h-11">
             Cancelar
           </Button>
-          <Button type="submit" disabled={pending} className="clay-cta h-11 gap-2">
+          <Button type="submit" disabled={pending} className="h-11 gap-2">
             {cliente ? <Check className="size-4" /> : <Plus className="size-4" />}
             {pending ? "Guardando…" : cliente ? "Guardar cambios" : "Guardar cliente"}
           </Button>

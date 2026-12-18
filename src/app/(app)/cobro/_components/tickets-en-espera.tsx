@@ -151,11 +151,11 @@ export function TicketsEnEspera({ abierto, tickets, onClose, onElegir }: Props) 
                     >
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate font-medium">{t.nombre ?? `Ticket ${t.numero}`}</span>
-                        <span className="mono text-[11px] text-muted-foreground">
+                        <span className="etiqueta text-xs text-muted-foreground">
                           {piezas} pieza{piezas !== 1 ? "s" : ""}
                         </span>
                       </span>
-                      <span className="mono shrink-0 text-sm tabular-nums">{formatPeso(totalDeTicket(t))}</span>
+                      <span className="etiqueta shrink-0 text-sm tabular-nums">{formatPeso(totalDeTicket(t))}</span>
                     </button>
                   </li>
                 );
@@ -164,7 +164,7 @@ export function TicketsEnEspera({ abierto, tickets, onClose, onElegir }: Props) 
           )}
         </div>
 
-        <div className="flex items-center gap-3 border-t border-border px-5 py-3 mono text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-3 border-t border-border px-5 py-3 etiqueta text-xs text-muted-foreground">
           <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaMover.label}</KeyHint>mover</span>
           <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaElegir.label}</KeyHint>recuperar</span>
           <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaCerrar.label}</KeyHint>cerrar</span>

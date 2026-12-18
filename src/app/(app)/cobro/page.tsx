@@ -27,19 +27,10 @@ export default async function CobroPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5">
       <TurnoRefreshKeeper tieneTurnoInicial={!!turno} />
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <p className="mono text-[11px] text-muted-foreground">
-            {sesion.tenant.nombre}
-          </p>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">
-            Cobro de mostrador
-          </h1>
-        </div>
-        <span className="mono rounded-md border border-border bg-card px-2 py-1 text-[11px] text-muted-foreground">
-          Caja 1
-        </span>
-      </div>
+      {/* Sin encabezado visible (rediseño 18-dic-2026): la tienda y la caja
+          ya están en el menú lateral, y cada pixel de alto le hace falta al
+          panel de pago en una pantalla de 768 px (revisión del 9-dic). */}
+      <h1 className="sr-only">Cobro de mostrador</h1>
 
       {/* La decisión final "¿hay turno?" la toma el gate en el cliente — la
           foto del servidor (`turno`) es solo el punto de partida; sin red,

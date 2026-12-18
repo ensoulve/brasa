@@ -40,7 +40,6 @@ export default async function ConfiguracionPage() {
       `}</style>
 
       <div>
-        <p className="mono text-[11px] text-muted-foreground">{sesion.tenant.nombre}</p>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">
           Configuración
         </h1>
@@ -48,8 +47,8 @@ export default async function ConfiguracionPage() {
 
       <div className="config-grid grid gap-4">
         {/* Negocio */}
-        <section className="clay-panel rounded-xl bg-card p-4">
-          <h2 className="mono mb-3 text-[11px] text-muted-foreground">Negocio</h2>
+        <section className="superficie rounded-xl bg-card p-4">
+          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Negocio</h2>
           <div className="mb-2 text-sm">
             <NombreNegocioForm nombreInicial={sesion.tenant.nombre} />
           </div>
@@ -60,13 +59,13 @@ export default async function ConfiguracionPage() {
         </section>
 
         {/* Sucursales */}
-        <section className="clay-panel rounded-xl bg-card p-4">
-          <h2 className="mono mb-3 text-[11px] text-muted-foreground">Sucursales</h2>
+        <section className="superficie rounded-xl bg-card p-4">
+          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Sucursales</h2>
           <ul className="flex flex-col gap-2 text-sm">
             {(sucursales ?? []).map((s, i) => (
               <li key={i} className="flex items-center justify-between">
                 <span>{s.nombre}</span>
-                <span className="mono text-[11px] text-muted-foreground">
+                <span className="etiqueta text-xs text-muted-foreground">
                   {s.zona_horaria}
                 </span>
               </li>
@@ -78,8 +77,8 @@ export default async function ConfiguracionPage() {
         </section>
 
         {/* Equipo */}
-        <section className="clay-panel rounded-xl bg-card p-4">
-          <h2 className="mono mb-3 text-[11px] text-muted-foreground">Equipo</h2>
+        <section className="superficie rounded-xl bg-card p-4">
+          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Equipo</h2>
           <ul className="flex flex-col gap-2 text-sm">
             {(personas ?? []).map((p) => {
               const persona = p as {
@@ -101,7 +100,7 @@ export default async function ConfiguracionPage() {
                       <span className={persona.activo ? undefined : "text-muted-foreground line-through"}>
                         {persona.nombre}
                       </span>
-                      <span className="mono text-[11px] text-muted-foreground">
+                      <span className="etiqueta text-xs text-muted-foreground">
                         {persona.activo ? roles || "—" : "Dado de baja"}
                       </span>
                     </div>
@@ -134,14 +133,14 @@ export default async function ConfiguracionPage() {
         </section>
 
         {/* Almacenamiento (Sprint 20 · Parte A4) */}
-        <section className="clay-panel rounded-xl bg-card p-4">
-          <h2 className="mono mb-3 text-[11px] text-muted-foreground">Almacenamiento</h2>
+        <section className="superficie rounded-xl bg-card p-4">
+          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Almacenamiento</h2>
           <AlmacenamientoPersistente />
         </section>
 
         {/* Módulos activos */}
-        <section className="clay-panel rounded-xl bg-card p-4">
-          <h2 className="mono mb-3 text-[11px] text-muted-foreground">Módulos activos</h2>
+        <section className="superficie rounded-xl bg-card p-4">
+          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Módulos activos</h2>
           <ul className="flex flex-wrap gap-1.5">
             {modulos.map(([clave, activo]) => (
               <li
@@ -159,8 +158,8 @@ export default async function ConfiguracionPage() {
         </section>
 
         {/* Cobro — preferencia por dispositivo, no de negocio (Sprint 18 · C3). */}
-        <section className="clay-panel rounded-xl bg-card p-4">
-          <h2 className="mono mb-3 text-[11px] text-muted-foreground">Cobro</h2>
+        <section className="superficie rounded-xl bg-card p-4">
+          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Cobro</h2>
           <SonidoErrorToggle />
         </section>
       </div>

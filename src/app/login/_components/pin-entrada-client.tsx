@@ -95,7 +95,7 @@ export function PinEntradaClient() {
           <Button
             onClick={entrar}
             disabled={pin.length < 4 || verificando}
-            className="clay-cta h-11 w-full text-base"
+            className="h-11 w-full text-base"
           >
             {verificando ? "Verificando…" : "Entrar con PIN"}
           </Button>

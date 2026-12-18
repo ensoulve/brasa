@@ -24,9 +24,6 @@ export default async function EstadoCuentaPage({
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <p className="mono text-[11px] text-muted-foreground">
-          {sesion.tenant.nombre}
-        </p>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">
           Estado de cuenta
         </h1>

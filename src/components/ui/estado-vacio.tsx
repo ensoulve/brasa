@@ -2,20 +2,13 @@ import type { ComponentType } from "react";
 
 import { cn } from "@/lib/utils";
 
-// Insignia circular con acento clay (Sprint 15 · Parte B; desde Sprint 16 el
-// clay ya no es exclusivo de esta insignia — ver docs/06-entrega/
-// Sprint_16_Clay_Completo_Operacion.md). Receta exacta de
-// docs/02-producto/Rediseno_Claymorphism_Spec.md §2, portada 1:1 desde
-// Rediseno_Claymorphism_Referencia.html ("Estado vacío… Después"): 1 sombra
-// externa + 2 insets (luz arriba-izquierda, sombra abajo-derecha), sobre
-// bg-primary/text-primary-foreground para que resuelva sola en los dos temas.
-const SOMBRA_CLAY_INSIGNIA = cn(
-  "shadow-[5px_6px_14px_rgba(120,80,20,0.4),inset_-3px_-3px_7px_rgba(0,0,0,0.18),inset_3px_3px_7px_rgba(255,255,255,0.35)]",
-  "dark:shadow-[5px_6px_14px_rgba(0,0,0,0.5),inset_-3px_-3px_7px_rgba(0,0,0,0.35),inset_3px_3px_7px_rgba(255,255,255,0.14)]",
-);
+// Insignia del estado vacío: cuadro plano con el ícono en ámbar (rediseño
+// 18-dic-2026; antes era un círculo ámbar con relieve clay). El ámbar
+// relleno se queda para el botón principal de la pantalla, que es el único
+// acento (Anti_Look_IA.md).
 
 interface EstadoVacioProps {
-  /** Ícono Lucide (línea, monocromático — toma currentColor vía text-primary-foreground). */
+  /** Ícono Lucide (línea, monocromático — toma currentColor). */
   icono: ComponentType<{ className?: string }>;
   /** Encabezado corto opcional (ej. "Abrir turno"). La mayoría de los estados vacíos no lo necesita. */
   titulo?: string;
@@ -31,10 +24,7 @@ export function EstadoVacio({ icono: Icono, titulo, mensaje, accion, className }
   return (
     <div className={cn("flex flex-col items-center gap-3 text-center", className)}>
       <div
-        className={cn(
-          "flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground",
-          SOMBRA_CLAY_INSIGNIA,
-        )}
+        className="insignia flex size-12 items-center justify-center rounded-lg bg-accent text-amber-text"
       >
         <Icono className="size-6" />
       </div>

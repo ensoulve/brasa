@@ -1,5 +1,7 @@
 # Ficha técnica — Rediseño claymorphism (sistema completo)
 
+> **⚠️ REEMPLAZADO el 18-dic-2026.** El claymorphism se retiró de toda la app (rediseño con menú lateral y superficies planas, a pedido de Abraham). Las clases `.clay-*` ya no existen. La receta vigente está en [Sistema_de_Diseno.md §6.1](Sistema_de_Diseno.md); este documento se conserva solo como historia.
+
 *Decisión de diseño. Fecha: 7 de julio de 2026. Aprobada por Abraham · refinada 20-jul-2026 · **alcance extendido a TODO el sistema, decisión final 23-jul-2026** (ver historial completo en [Anti_Look_IA.md §1.1](Anti_Look_IA.md)).*
 **Para qué:** congelar la **receta exacta** del rediseño para que el **Sprint 16** lo reproduzca **tal cual** — sin interpretar ni adivinar. El objetivo visual renderizado está en **[Rediseno_Claymorphism_Referencia.html](Rediseno_Claymorphism_Referencia.html)** (onboarding/deleite) y **[Pulido_Operacion_Referencia.html](Pulido_Operacion_Referencia.html)** (la comparación clay-completo vs. plano-completo en Cobro que decidió el alcance). La regla de alcance vive en **[Anti_Look_IA.md §1.1](Anti_Look_IA.md)**.
 

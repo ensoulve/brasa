@@ -242,7 +242,7 @@ export function MovimientoCajaDialogo({ abierto, onCerrar, usuarioId, esDueno }:
             {estadoTurno.fase === "listo" ? "Cancelar" : "Cerrar"}
           </button>
           {estadoTurno.fase === "listo" && (
-            <Button type="button" onClick={guardar} disabled={ocupado} className="clay-cta h-11 flex-1">
+            <Button type="button" onClick={guardar} disabled={ocupado} className="h-11 flex-1">
               {ocupado ? "Guardando…" : "Guardar"}
             </Button>
           )}

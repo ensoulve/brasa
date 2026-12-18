@@ -31,7 +31,7 @@ export function RevocarPinBoton({ usuarioId, yaRevocado }: Props) {
   }
 
   if (hecho) {
-    return <span className="mono text-[11px] text-muted-foreground">PIN revocado</span>;
+    return <span className="etiqueta text-xs text-muted-foreground">PIN revocado</span>;
   }
 
   return (
