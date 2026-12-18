@@ -452,7 +452,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
       )}
 
       {/* Tabla */}
-      <div className="cat-table-wrap superficie rounded-xl bg-card">
+      <div className="cat-table-wrap superficie rounded-xl bg-card" tabIndex={0} role="region" aria-label="Tabla de productos">
         {filtrados.length === 0 ? (
           <div className="py-16">
             <EstadoVacio
@@ -553,7 +553,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                       <div className="flex items-center gap-2">
                         <span className="cat-col-nombre-texto">{p.nombre}</span>
                         {p.vendido_por === "peso" && (
-                          <span className="etiqueta shrink-0 rounded-sm border border-border bg-accent/30 px-1.5 py-0.5 text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                          <span className="etiqueta shrink-0 rounded-sm border border-border bg-accent/30 px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                             Granel
                           </span>
                         )}

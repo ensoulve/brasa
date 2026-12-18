@@ -1318,7 +1318,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 type="button"
                 onClick={() => setAyudaAbierta(true)}
                 title="Atajos de teclado"
-                className="pistas-teclado etiqueta flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                className="pistas-teclado etiqueta flex h-11 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 <KeyHint>{ATAJOS_COBRO.ayuda.label}</KeyHint>Ayuda
               </button>
@@ -1357,6 +1357,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 <Button
                   type="button"
                   size="icon"
+                  variant="outline"
                   className="size-11 shrink-0"
                   onClick={handleSubmitScan}
                   disabled={!query.trim() || buscandoCodigo}
@@ -1402,7 +1403,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       onMouseEnter={() => setResaltado(i)}
                       onClick={() => intentarAgregarConCantidad(p, cantidadTecleada, conMultiplicador)}
                       className={cn(
-                        "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                        "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                         i === resaltado ? "bg-accent" : "hover:bg-accent",
                       )}
                     >
@@ -1457,7 +1458,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           ) : (
             /* Spec §4 (densidad del ticket): renglón discreto — solo sombra
                externa, sin insets — el panel ya lleva el relieve completo. */
-            <ul className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2">
+            <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
               {carrito.map((l, i) => {
                 const nivel = nivelDeLinea(l);       // PrecioNivel resuelto, null = Normal
                 const precioU = precioUnitAplicado(l);
@@ -1474,7 +1475,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   tabIndex={step === "carrito" ? 0 : -1}
                   onKeyDown={step === "carrito" ? (e) => handleCarritoKeyDown(e, i, l) : undefined}
                   className={cn(
-                    "renglon-carrito renglon-lista flex items-center gap-3 rounded-lg px-4 py-1.5 outline-none focus-visible:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                    "renglon-carrito renglon-lista flex items-center gap-3 rounded-lg px-4 py-1.5 outline-none focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                     l.producto.id === renglonNuevoId && "renglon-resaltado",
                     // Renglón a nivel de mayoreo resaltado (guiño a Eleventa) —
                     // token --color-warning, contraste AA en claro/oscuro.
@@ -1485,12 +1486,12 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     <p className="truncate text-sm font-medium">
                       {l.producto.nombre}
                       {l.producto.vendido_por === "peso" && (
-                        <span className="ml-2 etiqueta text-xs text-muted-foreground uppercase">Granel</span>
+                        <span className="ml-2 etiqueta text-xs text-muted-foreground font-medium">Granel</span>
                       )}
                       {/* En el paso de pago el renglón es de solo lectura: la
                           etiqueta del nivel se muestra junto al nombre. */}
                       {step !== "carrito" && nivel && (
-                        <span className="ml-2 etiqueta text-xs text-warning uppercase">{nivel.nombre}</span>
+                        <span className="ml-2 etiqueta text-xs text-warning font-medium">{nivel.nombre.charAt(0).toUpperCase() + nivel.nombre.slice(1)}</span>
                       )}
                     </p>
                     <p className="etiqueta text-xs text-muted-foreground">
@@ -1681,19 +1682,21 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   type="button"
                   onClick={iniciarAparcar}
                   disabled={carrito.length === 0}
-                  className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-md border border-border text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                  className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-md border border-border px-2 text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
                 >
                   <Clock className="size-4 shrink-0" />
-                  En espera
+                  <span className="truncate">Poner en espera</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setModalEsperaAbierto(true)}
+                  aria-label={`Ver tickets en espera (${enEspera.length})`}
+                  title="Ver tickets en espera"
                   className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-md border border-border px-2 text-sm text-muted-foreground transition-colors hover:bg-accent"
                 >
                   <Layers className="size-4 shrink-0" />
-                  <span className="truncate">Tickets en espera</span>
-                  <span className="shrink-0">({enEspera.length})</span>
+                  <span className="truncate">En espera</span>
+                  <span className="shrink-0 rounded-sm bg-accent px-1.5 text-xs font-medium text-foreground tabular-nums">{enEspera.length}</span>
                 </button>
               </div>
 
@@ -1771,7 +1774,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     onKeyDown={(e) => handleFormaKeyDown(e, i)}
                     className={cn(
                       "flex h-14 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors",
-                      "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                      "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring",
                       pagoForma === value && !filasMixtas
                         ? "border-primary bg-accent text-foreground"
                         : "border-border text-muted-foreground hover:bg-accent",
@@ -1931,7 +1934,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                                   onMouseEnter={() => setClienteResaltado(i)}
                                   onClick={() => { setClienteSel(c); setClienteQuery(""); setConfirmarSobregiro(false); }}
                                   className={cn(
-                                    "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                                    "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                                     i === clienteResaltado ? "bg-accent" : "hover:bg-accent",
                                   )}
                                 >
@@ -2125,7 +2128,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   onClick={() => telefonoRef.current?.focus()}
                   className="etiqueta text-left text-xs text-muted-foreground"
                 >
-                  WhatsApp (Ticket Digital)
+                  Mandar el ticket por WhatsApp
                 </label>
                 {/* min-w-0 flex-1: el campo (contenteditable con min-width
                     100%) empujaba el botón "Enviar" fuera de la tarjeta. Mismo
@@ -2144,13 +2147,14 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     soloNumeros
                     maxLongitud={10}
                     placeholderLeft="0.75rem"
-                    className="h-11 pl-3 font-mono text-sm"
+                    className="h-11 pl-3 text-sm tabular-nums"
                   />
                   </div>
                   <Button
                     type="button"
                     onClick={enviarWhatsApp}
                     disabled={telefono.length !== 10}
+                    variant="outline"
                     className="h-11 gap-2 px-3 shrink-0"
                     title="Enviar por WhatsApp"
                   >

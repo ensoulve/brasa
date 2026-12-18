@@ -25,6 +25,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType }
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SyncIndicator } from "@/components/sync-indicator";
+import { LogoBrasa, Marca } from "@/components/marca";
 import { fijarOperador } from "@/lib/offline/operador";
 import { cerrarSesion } from "@/lib/auth/actions";
 import { desactivarModoPin, leerModoPin, suscribirModoPin } from "@/lib/offline/pin";
@@ -293,7 +294,7 @@ export function AppShell({
     <div className="flex min-h-dvh">
       <style>{CSS_SHELL}</style>
 
-      <aside className="shell-lateral shell-oscuro" data-compacto={compacto ? "si" : "no"}>
+      <aside aria-label="Menú principal" className="shell-lateral shell-oscuro" data-compacto={compacto ? "si" : "no"}>
         {menu(false)}
       </aside>
 
@@ -307,7 +308,10 @@ export function AppShell({
             >
               <Menu className="size-5" />
             </Dialog.Trigger>
-            <Marca />
+            <div className="flex items-center gap-2">
+              <LogoBrasa className="size-7 text-sm" />
+              <Marca />
+            </div>
             <div className="ml-auto flex items-center gap-1">
               <SyncIndicator puedeResolver={!modoPin && sesion.roles.includes("dueno_admin")} />
             </div>
@@ -335,19 +339,6 @@ export function AppShell({
           {children}
         </main>
       </div>
-    </div>
-  );
-}
-
-function Marca() {
-  return (
-    <div className="flex min-w-0 items-baseline gap-1.5">
-      <span className="font-heading text-[19px] leading-none font-bold tracking-tight text-[var(--sidebar-foreground)]">
-        brasa
-      </span>
-      <span className="shell-solo-completo text-[10px] leading-none font-semibold tracking-[0.14em] text-[var(--sidebar-muted)]">
-        ENSOULVE
-      </span>
     </div>
   );
 }
@@ -414,7 +405,10 @@ function MenuLateral({
       {/* Marca + tienda. */}
       <div className={cn("flex flex-col gap-1 px-5 pt-5 pb-4", enPanelMovil && "pr-14")}>
         <div className="shell-solo-completo flex flex-col gap-3">
-          <Marca />
+          <div className="flex items-center gap-2.5">
+            <LogoBrasa className="size-8 text-sm" />
+            <Marca />
+          </div>
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold text-foreground" title={negocio}>
               {negocio}
@@ -423,12 +417,8 @@ function MenuLateral({
           </div>
         </div>
         <div className="shell-solo-compacto hidden justify-center">
-          <span
-            className="font-heading flex size-9 items-center justify-center rounded-lg bg-primary text-base font-bold text-primary-foreground"
-            title={`brasa · ${negocio}`}
-            aria-label={`brasa · ${negocio}`}
-          >
-            b
+          <span title={`brasa · ${negocio}`} aria-label={`brasa · ${negocio}`} role="img">
+            <LogoBrasa />
           </span>
         </div>
       </div>

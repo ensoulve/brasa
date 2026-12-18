@@ -204,7 +204,7 @@ export function ConexionImpresora() {
     <section className="superficie rounded-xl bg-card p-4" data-testid="conexion-impresora">
       <div className="mb-3 flex items-center gap-2">
         <Printer className="size-4 text-muted-foreground" />
-        <h2 className="etiqueta text-xs text-muted-foreground">Impresora</h2>
+        <h2 className="text-sm font-semibold">Impresora</h2>
       </div>
 
       {errorAccion && (
@@ -233,7 +233,7 @@ export function ConexionImpresora() {
           <div className="rounded-lg border border-primary/40 bg-primary/5 p-4 flex flex-col gap-3.5">
             <div className="flex items-center gap-2">
               <ServerCog className="size-4 text-primary" />
-              <h3 className="etiqueta text-xs font-semibold text-foreground uppercase tracking-wider">
+              <h3 className="text-sm font-semibold">
                 Recomendado — Instalar agente
               </h3>
             </div>

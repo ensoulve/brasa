@@ -32,7 +32,7 @@ export function EstadoCajas({ latidos, ahora }: { latidos: LatidoCaja[]; ahora: 
 
   return (
     <section className="superficie rounded-xl bg-card p-5" aria-labelledby="estado-cajas-titulo">
-      <h2 id="estado-cajas-titulo" className="etiqueta text-xs text-muted-foreground">
+      <h2 id="estado-cajas-titulo" className="text-sm font-semibold">
         Cajas · lo que tienen sin subir
       </h2>
       <ul className="mt-3 flex flex-col gap-2 border-t border-border pt-3">

@@ -510,7 +510,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
         <div className="turno-grid flex flex-col gap-4">
         <section className="superficie rounded-xl bg-card p-5">
           <div className="flex items-center justify-between">
-            <span className="etiqueta text-xs text-muted-foreground">Turno abierto</span>
+            <h2 className="text-sm font-semibold">Turno abierto</h2>
             <span className="etiqueta text-xs text-muted-foreground">
               Desde {new Date(turno.apertura).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}
             </span>
@@ -542,7 +542,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
 
           {resumen && Object.keys(resumen.totalesAbonos).length > 0 && (
             <div className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
-              <span className="etiqueta text-xs uppercase text-muted-foreground">Abonos de crédito</span>
+              <span className="text-xs font-semibold text-muted-foreground">Abonos de crédito</span>
               {(Object.entries(resumen.totalesAbonos) as [FormaPago, number][]).map(([forma, monto]) => (
                 <div key={forma} className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>{FORMAS_LABEL[forma]}</span>
@@ -808,7 +808,7 @@ function MovimientosCaja({
     <section className="superficie rounded-xl bg-card p-5">
       <div className="flex items-center gap-2">
         <ArrowLeftRight className="size-4 text-muted-foreground" />
-        <span className="etiqueta text-xs uppercase text-muted-foreground">Movimientos de caja</span>
+        <h2 className="text-sm font-semibold">Movimientos de caja</h2>
       </div>
 
       {soloLectura ? (
@@ -896,7 +896,7 @@ function MovimientosCaja({
         // Lista corta (movimientos por turno, no por mes) dentro de un panel
         // que ya lleva el relieve completo — renglón discreto para dar
         // textura sin apilar sombra sobre sombra.
-        <ul className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3">
+        <ul className="mt-3 flex flex-col border-t border-border pt-1">
           {movimientos.map((m) => {
             const esReverso = m.tipo === "reverso_entrada" || m.tipo === "reverso_salida";
             const anulado = reversados.has(m.id);

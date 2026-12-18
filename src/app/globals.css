@@ -230,6 +230,11 @@ html {
     interior --success que no ocupa espacio de caja; vive ~600 ms
     (temporizador en cobro-client.tsx).
   */
+  /* El último renglón no lleva división: el borde del panel ya cierra. */
+  .renglon-lista:last-child {
+    box-shadow: none;
+  }
+
   .renglon-lista.renglon-resaltado {
     box-shadow: inset 0 0 0 2px var(--success);
   }

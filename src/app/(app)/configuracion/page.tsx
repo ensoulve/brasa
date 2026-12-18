@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { requireRol } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { ConexionImpresora } from "./_components/conexion-impresora";
@@ -27,7 +28,8 @@ export default async function ConfiguracionPage() {
     supabase.rpc("codigos_empleado_pendientes"),
   ]);
 
-  const modulos = Object.entries(sesion.tenant.modulos_activos);
+  // Activos primero; dentro de cada grupo, el orden de la base.
+  const modulos = Object.entries(sesion.tenant.modulos_activos).sort((a, b) => Number(b[1]) - Number(a[1]));
 
   return (
     <div className="flex flex-col gap-5">
@@ -48,7 +50,7 @@ export default async function ConfiguracionPage() {
       <div className="config-grid grid gap-4">
         {/* Negocio */}
         <section className="superficie rounded-xl bg-card p-4">
-          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Negocio</h2>
+          <h2 className="mb-3 text-sm font-semibold">Negocio</h2>
           <div className="mb-2 text-sm">
             <NombreNegocioForm nombreInicial={sesion.tenant.nombre} />
           </div>
@@ -60,13 +62,13 @@ export default async function ConfiguracionPage() {
 
         {/* Sucursales */}
         <section className="superficie rounded-xl bg-card p-4">
-          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Sucursales</h2>
+          <h2 className="mb-3 text-sm font-semibold">Sucursales</h2>
           <ul className="flex flex-col gap-2 text-sm">
             {(sucursales ?? []).map((s, i) => (
               <li key={i} className="flex items-center justify-between">
                 <span>{s.nombre}</span>
-                <span className="etiqueta text-xs text-muted-foreground">
-                  {s.zona_horaria}
+                <span className="etiqueta text-xs text-muted-foreground" title={s.zona_horaria}>
+                  Hora de {zonaLegible(s.zona_horaria)}
                 </span>
               </li>
             ))}
@@ -78,7 +80,7 @@ export default async function ConfiguracionPage() {
 
         {/* Equipo */}
         <section className="superficie rounded-xl bg-card p-4">
-          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Equipo</h2>
+          <h2 className="mb-3 text-sm font-semibold">Equipo</h2>
           <ul className="flex flex-col gap-2 text-sm">
             {(personas ?? []).map((p) => {
               const persona = p as {
@@ -94,8 +96,8 @@ export default async function ConfiguracionPage() {
                 .join(", ");
               const esUnoMismo = persona.id === sesion.id;
               return (
-                <li key={persona.id} className="flex flex-col gap-1.5 border-b border-border pb-2 last:border-b-0 last:pb-0">
-                  <div className="flex items-center justify-between gap-2">
+                <li key={persona.id} className="border-b border-border pb-2 last:border-b-0 last:pb-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-col">
                       <span className={persona.activo ? undefined : "text-muted-foreground line-through"}>
                         {persona.nombre}
@@ -108,19 +110,21 @@ export default async function ConfiguracionPage() {
                         — surte efecto en la próxima sincronización de SU
                         dispositivo. La key incluye la marca para que, al dar
                         de baja (que también revoca), el botón se actualice. */}
-                    {persona.activo && (
-                      <RevocarPinBoton
-                        key={persona.pin_revocado_en ?? "vigente"}
-                        usuarioId={persona.id}
-                        yaRevocado={persona.pin_revocado_en != null}
-                      />
-                    )}
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {persona.activo && (
+                        <RevocarPinBoton
+                          key={persona.pin_revocado_en ?? "vigente"}
+                          usuarioId={persona.id}
+                          yaRevocado={persona.pin_revocado_en != null}
+                        />
+                      )}
+                      {/* Baja de empleado (M3): el dueño no puede darse de
+                          baja a sí mismo (la base también lo impide). */}
+                      {!esUnoMismo && (
+                        <BajaUsuarioBoton usuarioId={persona.id} nombre={persona.nombre} activo={persona.activo} />
+                      )}
+                    </div>
                   </div>
-                  {/* Baja de empleado (M3): el dueño no puede darse de baja a
-                      sí mismo (la base también lo impide). */}
-                  {!esUnoMismo && (
-                    <BajaUsuarioBoton usuarioId={persona.id} nombre={persona.nombre} activo={persona.activo} />
-                  )}
                 </li>
               );
             })}
@@ -134,24 +138,27 @@ export default async function ConfiguracionPage() {
 
         {/* Almacenamiento (Sprint 20 · Parte A4) */}
         <section className="superficie rounded-xl bg-card p-4">
-          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Almacenamiento</h2>
+          <h2 className="mb-3 text-sm font-semibold">Almacenamiento</h2>
           <AlmacenamientoPersistente />
         </section>
 
         {/* Módulos activos */}
         <section className="superficie rounded-xl bg-card p-4">
-          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Módulos activos</h2>
+          <h2 className="mb-3 text-sm font-semibold">Módulos activos</h2>
           <ul className="flex flex-wrap gap-1.5">
             {modulos.map(([clave, activo]) => (
               <li
                 key={clave}
+                title={activo ? "Activo" : "Apagado"}
                 className={
                   activo
-                    ? "rounded-md border border-success/40 px-2 py-1 text-xs text-success"
+                    ? "flex items-center gap-1 rounded-md border border-success/40 px-2 py-1 text-xs font-medium text-success"
                     : "rounded-md border border-border px-2 py-1 text-xs text-muted-foreground"
                 }
               >
-                {clave}
+                {activo && <Check className="size-3.5" aria-hidden />}
+                {nombreModulo(clave)}
+                {!activo && <span className="sr-only"> (apagado)</span>}
               </li>
             ))}
           </ul>
@@ -159,7 +166,7 @@ export default async function ConfiguracionPage() {
 
         {/* Cobro — preferencia por dispositivo, no de negocio (Sprint 18 · C3). */}
         <section className="superficie rounded-xl bg-card p-4">
-          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Cobro</h2>
+          <h2 className="mb-3 text-sm font-semibold">Cobro</h2>
           <SonidoErrorToggle />
         </section>
       </div>
@@ -170,11 +177,39 @@ export default async function ConfiguracionPage() {
   );
 }
 
+// Nombres para personas de las claves de módulos (las claves son de base).
+const NOMBRES_MODULO: Record<string, string> = {
+  cobro_mostrador: "Cobro de mostrador",
+  escaner: "Escáner",
+  inventario: "Inventario",
+  turnos: "Turnos",
+  fiado: "Fiado",
+  peso: "Venta a granel",
+  mesas: "Mesas",
+  comandero: "Comandero",
+  kds: "Pantalla de cocina",
+  menu_digital: "Menú digital",
+  ia_voz: "Pedidos por voz",
+};
+
+function nombreModulo(clave: string): string {
+  return NOMBRES_MODULO[clave] ?? capitalizar(clave.replace(/_/g, " "));
+}
+
+function capitalizar(texto: string): string {
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+// "America/Mazatlan" → "Mazatlan"; el valor completo queda en el title.
+function zonaLegible(zona: string): string {
+  return (zona.split("/").pop() ?? zona).replace(/_/g, " ");
+}
+
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex items-center justify-between">
       <dt className="text-muted-foreground">{k}</dt>
-      <dd className="font-medium">{v}</dd>
+      <dd className="font-medium">{capitalizar(v)}</dd>
     </div>
   );
 }

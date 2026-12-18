@@ -120,6 +120,15 @@ Abraham pidió el rediseño ("está feo el actual… no IA"). La revisión del 9
 
 El botón principal es ámbar **sólido**, sin sombra (`.clay-cta` desapareció). La línea va con `box-shadow` y no con `border` a propósito: no ocupa espacio de caja, así el cambio no movió ningún pixel (el renglón del ticket sigue midiendo 56 px). Las ventanas flotantes (diálogos, menús) sí conservan su sombra: ahí hay elevación real.
 
+**Revisión de UI/UX del 18-dic-2026 (mismo PR), reglas que salieron de ahí:**
+- **Títulos de sección** (el nombre de una tarjeta: "Turno actual", "Equipo", "Movimientos de caja") van en `text-sm font-semibold` color de texto normal. Los rótulos de un dato ("Total", "Vendido hoy") y los subtítulos dentro de una tarjeta ("Pagos por forma") sí van en `text-xs text-muted-foreground`.
+- **Listas:** los renglones viven dentro de UN panel `.superficie`, sin espacio entre ellos; la división la da `.renglon-lista` y el último no la lleva. Nada de renglones sueltos como tarjetas.
+- **Foco:** línea sólida, nunca halo translúcido. Campos: borde + `ring-1` del color `--ring`. Botones: `ring-2` con `ring-offset-2` (se ve también sobre el botón ámbar).
+- **Un ámbar por pantalla:** los botones de apoyo junto a un CTA (buscar en cobro, "Enviar" por WhatsApp) van en `variant="outline"`.
+- **Selección en botones de filtro** (Hoy / Ayer…, Turno abierto / Todas hoy): `bg-accent` + `font-medium` y `aria-pressed`.
+- **Textos para personas, no claves:** nada de claves de base en pantalla (`cobro_mostrador`, `America/Mazatlan`, "cola offline"): se traducen ("Cobro de mostrador", "Hora de Mazatlan", "ventas guardadas sin internet").
+- **Marca:** `src/components/marca.tsx` (`LogoBrasa` + `Marca`) es el único dibujo del logo: menú lateral, barra del celular, inicio de sesión y alta.
+
 **No reintroducir** sombras de relieve, insets ni el grano sin una decisión nueva de Abraham. La historia de esas recetas queda en [Rediseno_Claymorphism_Spec.md](Rediseno_Claymorphism_Spec.md) (marcado como reemplazado) y en el git log.
 
 ### 6.2 · Etiquetas chicas  *(18-dic-2026; reemplaza la regla de mono-mayúscula del 25-jul-2026)*

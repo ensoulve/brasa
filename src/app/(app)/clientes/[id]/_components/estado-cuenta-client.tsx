@@ -323,7 +323,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
                 onKeyDown={(e) => handleFormaKeyDown(e, i)}
                 className={cn(
                   "flex h-14 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors",
-                  "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring",
                   forma === value
                     ? "border-primary bg-accent text-foreground"
                     : "border-border text-muted-foreground hover:bg-accent",
@@ -412,7 +412,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
           // (solo sombra externa) en vez del relieve completo — el panel de
           // arriba ya lleva el relieve, aquí solo se quiere textura, no ruido.
           <>
-            <ul className="flex flex-col gap-2 p-3">
+            <ul className="flex flex-col px-3 py-1">
               {movimientos.slice(0, visibles).map((m) => {
                 const esReverso = m.tipo === "reverso_abono";
                 const puedeRevertir =
@@ -429,10 +429,10 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
                               ? `Reverso de abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`
                               : `Abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`}
                         {m.pendiente && (
-                          <span className="ml-2 etiqueta text-xs text-primary uppercase">Pendiente</span>
+                          <span className="ml-2 etiqueta text-xs text-primary font-medium">Pendiente</span>
                         )}
                         {m.tipo === "abono" && revertidos.has(m.id) && (
-                          <span className="ml-2 etiqueta text-xs text-muted-foreground uppercase">Revertido</span>
+                          <span className="ml-2 etiqueta text-xs text-muted-foreground font-medium">Revertido</span>
                         )}
                       </p>
                       <p className="etiqueta text-xs text-muted-foreground">

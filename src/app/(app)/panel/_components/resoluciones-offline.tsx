@@ -33,7 +33,7 @@ export function ResolucionesOffline({ resoluciones }: { resoluciones: Resolucion
   if (resoluciones.length === 0) return null;
   return (
     <section className="superficie rounded-xl bg-card p-5" aria-labelledby="resoluciones-offline-titulo">
-      <h2 id="resoluciones-offline-titulo" className="etiqueta text-xs text-muted-foreground">
+      <h2 id="resoluciones-offline-titulo" className="text-sm font-semibold">
         Operaciones sin internet resueltas a mano · últimos 30 días
       </h2>
       <p className="mt-2 text-sm text-muted-foreground">

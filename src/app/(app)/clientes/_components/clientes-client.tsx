@@ -153,7 +153,7 @@ export function ClientesClient({ clientesIniciales }: Props) {
                     <td className="px-3 py-2.5 font-medium" style={{ minWidth: "160px" }}>
                       <div className="flex max-w-[280px] items-center gap-2">
                         <span className="min-w-0 truncate">{c.nombre}</span>
-                        {!c.activo && <span className="etiqueta shrink-0 text-xs text-muted-foreground uppercase">Inactivo</span>}
+                        {!c.activo && <span className="etiqueta shrink-0 text-xs text-muted-foreground font-medium">Inactivo</span>}
                       </div>
                     </td>
                     <td className="cli-col-tel px-3 py-2.5 text-muted-foreground" style={{ whiteSpace: "nowrap" }}>

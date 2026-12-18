@@ -353,7 +353,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
 
           {/* Pagos */}
           <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted/20 px-3 py-2">
-            <span className="etiqueta text-xs uppercase text-muted-foreground">Pagos</span>
+            <span className="text-xs font-semibold text-muted-foreground">Pagos</span>
             {detalle.pagos.map((p) => (
               <div key={p.id} className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{FORMAS_LABEL[p.forma]}</span>
@@ -518,7 +518,7 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
       {turno && resumen && (
         <div className="superficie flex flex-wrap items-center justify-between gap-3 rounded-xl bg-card px-4 py-3">
           <div>
-            <span className="etiqueta text-xs text-muted-foreground">Turno abierto</span>
+            <h2 className="text-sm font-semibold">Turno abierto</h2>
             <div className="text-sm text-muted-foreground">
               {resumen.numVentas} venta{resumen.numVentas !== 1 ? "s" : ""} cobrada
               {resumen.numVentas !== 1 ? "s" : ""}
@@ -543,9 +543,10 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
             type="button"
             onClick={() => cambiarModo("turno")}
             disabled={!turno}
+            aria-pressed={modo === "turno"}
             className={cn(
               "h-11 px-4 text-sm transition-colors disabled:opacity-40",
-              modo === "turno" ? "bg-secondary text-secondary-foreground" : "hover:bg-muted",
+              modo === "turno" ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-muted",
             )}
           >
             Turno abierto
@@ -553,9 +554,10 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
           <button
             type="button"
             onClick={() => cambiarModo("hoy")}
+            aria-pressed={modo === "hoy"}
             className={cn(
               "h-11 border-l border-border px-4 text-sm transition-colors",
-              modo === "hoy" ? "bg-secondary text-secondary-foreground" : "hover:bg-muted",
+              modo === "hoy" ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-muted",
             )}
           >
             Todas hoy
@@ -587,14 +589,14 @@ export function VentasClient({ turnoInicial, resumenInicial, ventasIniciales, ne
           />
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="superficie flex flex-col overflow-hidden rounded-xl bg-card">
           {mostradas.map((v) => (
             <button
               key={v.id}
               type="button"
               onClick={() => abrirDetalle(v.id)}
               disabled={cargandoDetalle}
-              className="renglon-lista flex items-center justify-between gap-3 rounded-lg bg-card px-4 py-3 text-left transition-colors hover:bg-muted/50 disabled:opacity-60"
+              className="renglon-lista flex items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 disabled:opacity-60"
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2">

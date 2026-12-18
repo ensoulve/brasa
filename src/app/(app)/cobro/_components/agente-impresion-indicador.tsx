@@ -1,6 +1,7 @@
 "use client";
 // Indicador de estado del agente de impresión (pastilla en el header de /cobro).
-// Verde "Agente conectado" (imprime silencioso) o gris "Impresión por navegador"
+// Verde "Impresora lista" (agente conectado, imprime silencioso) o gris
+// "Sin impresora directa" (imprime por el navegador)
 // (fallback). El SETUP (conectar/emparejar/elegir impresora) ya NO se hace aquí:
 // vive en Configuración → Impresora (un clic). Esta pastilla solo informa y deja
 // re-comprobar la conexión. Ver docs/03-tecnico/Arquitectura_de_Impresion.md §5.
@@ -25,7 +26,7 @@ export function AgenteImpresionIndicador({ conectado, necesitaActualizar = false
         type="button"
         onClick={() => setAbierto((v) => !v)}
         className={cn(
-          "etiqueta flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs transition-colors",
+          "etiqueta flex h-11 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-xs transition-colors",
           necesitaActualizar
             ? "border-warning/40 bg-warning/5 text-warning"
             : conectado === true
@@ -38,9 +39,9 @@ export function AgenteImpresionIndicador({ conectado, necesitaActualizar = false
         {necesitaActualizar
           ? "Actualiza el agente"
           : conectado === true
-            ? "Agente conectado"
+            ? "Impresora lista"
             : conectado === false
-              ? "Impresión por navegador"
+              ? "Sin impresora directa"
               : "Comprobando…"}
       </button>
 

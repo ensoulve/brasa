@@ -145,7 +145,7 @@ export function TicketsEnEspera({ abierto, tickets, onClose, onElegir }: Props) 
                       onFocus={() => setResaltado(i)}
                       onClick={() => onElegir(t)}
                       className={cn(
-                        "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                        "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                         i === resaltado ? "bg-accent" : "hover:bg-accent",
                       )}
                     >

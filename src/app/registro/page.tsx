@@ -6,7 +6,7 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { MailCheck, Store } from "lucide-react";
+import { MailCheck } from "lucide-react";
 
 import { registrarse, type RegistroState } from "./actions";
 import { tipoDeCodigo } from "@/lib/alta/registro";
@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { LogoBrasa, Marca } from "@/components/marca";
 
 export default function RegistroPage() {
   const [state, action, pending] = useActionState<RegistroState, FormData>(registrarse, undefined);
@@ -36,8 +37,9 @@ export default function RegistroPage() {
       <div className="flex flex-1 items-center justify-center px-4 pb-20">
         <div className="superficie w-full max-w-sm rounded-xl bg-card p-6">
           <div className="mb-6 flex flex-col items-center gap-3 text-center">
-            <div className="insignia flex size-11 items-center justify-center rounded-lg bg-card">
-              <Store className="size-5 text-primary" />
+            <div className="flex items-center gap-2.5">
+              <LogoBrasa className="bg-[var(--sidebar)] text-[var(--sidebar-primary)]" />
+              <Marca grande />
             </div>
             <div>
               <h1 className="font-heading text-xl font-semibold tracking-tight">Crea tu cuenta</h1>

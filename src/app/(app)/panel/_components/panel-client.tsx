@@ -178,7 +178,7 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial, fu
 
       <div className="panel-grid flex flex-col gap-4">
         <section className="superficie rounded-xl bg-card p-5">
-          <h2 className="etiqueta mb-3 text-xs text-muted-foreground">Turno actual</h2>
+          <h2 className="mb-3 text-sm font-semibold">Turno actual</h2>
           {turno ? (
             <dl className="flex flex-col gap-2 text-sm">
               <Row k="Cajero" v={turno.cajeroNombre ?? "—"} />
@@ -200,10 +200,10 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial, fu
 
         <section className="superficie rounded-xl bg-card p-5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="etiqueta text-xs text-muted-foreground">Cuentas por cobrar</h2>
+            <h2 className="text-sm font-semibold">Cuentas por cobrar</h2>
             <Link
               href="/clientes"
-              className="etiqueta flex items-center gap-1 text-xs text-primary transition-colors hover:underline"
+              className="-my-3 flex h-11 items-center gap-1 px-1 text-sm text-primary transition-colors hover:underline"
             >
               Ver clientes
               <ArrowRight className="size-3" />
@@ -244,7 +244,7 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial, fu
 
       {fueraDeCorte.movimientos.length > 0 && (
         <section className="superficie rounded-xl bg-card p-5" aria-labelledby="fuera-de-corte-titulo">
-          <h2 id="fuera-de-corte-titulo" className="etiqueta text-xs text-muted-foreground">
+          <h2 id="fuera-de-corte-titulo" className="text-sm font-semibold">
             Efectivo fuera de corte · últimos {fueraDeCorte.dias} días
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -289,23 +289,8 @@ export function PanelClient({ resumenInicial, turnoInicial, porCobrarInicial, fu
         </section>
       )}
 
-      <div className="panel-grid flex flex-col gap-4">
-        <Link
-          href="/proveedores"
-          className="etiqueta flex h-11 items-center justify-center gap-1.5 rounded-md border border-border text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          Ver proveedores
-          <ArrowRight className="size-3.5" />
-        </Link>
-
-        <Link
-          href="/reportes"
-          className="etiqueta flex h-11 items-center justify-center gap-1.5 rounded-md border border-border text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          Ver reportes completos
-          <ArrowRight className="size-3.5" />
-        </Link>
-      </div>
+      {/* Sin "Ver proveedores" ni "Ver reportes completos" (18-dic-2026):
+          los dos están a un clic en el menú lateral. */}
     </div>
   );
 }
