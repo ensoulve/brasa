@@ -38,7 +38,10 @@ npm run dev                  # http://localhost:3000
   `current_tenant_id()` (lee `app_metadata.tenant_id` del JWT).
 
 ## Despliegue (CI/CD)
-Un push a `main` dispara [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml),
-que construye con OpenNext y despliega a Cloudflare. Requiere estos **secrets** en
-GitHub: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
-`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+Un push a `main` dispara **Cloudflare Workers Builds** (plan gratis), que corre
+[`scripts/ci/cloudflare-build.sh`](scripts/ci/cloudflare-build.sh) (lint, tipos,
+pruebas, candado de la base y build con OpenNext) y, si pasa, despliega. Los
+respaldos de la base corren en la PC de Abraham. Desde el 18-dic-2026 no se usa
+GitHub Actions; detalle en
+[`docs/03-tecnico/Setup_y_Despliegue.md`](docs/03-tecnico/Setup_y_Despliegue.md) y
+[`docs/03-tecnico/Respaldos_y_Restauracion.md`](docs/03-tecnico/Respaldos_y_Restauracion.md).

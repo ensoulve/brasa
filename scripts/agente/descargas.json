@@ -1,0 +1,8 @@
+{
+  "//": "Bucket público de R2 ensoulve-brasa-descargas con los .exe del agente (ver bajar-descargas.mjs y docs/03-tecnico/Release_del_Agente.md). El sha256 del instalador va aquí porque el manifiesto solo trae los binarios; origen = su nombre en el bucket (desde la v4, con sufijo -vN).",
+  "base": "https://pub-fcc29fdd6a2343ee93bbe28cc9f600c5.r2.dev",
+  "instalador": {
+    "archivo": "ensoulve-agente-impresion-setup.exe",
+    "sha256": "708eaab326fa7f2a24ec809993382b0f8c20f837d160066400441949f76c61f0"
+  }
+}
