@@ -120,21 +120,24 @@ html {
   --warning: #8a5a1e;
 
   /*
-    Menú lateral (rediseño 18-dic-2026): superficie oscura cálida en los dos
-    temas — es la identidad de "brasa" (carbón con la brasa ámbar). Contrastes
-    sobre --sidebar: foreground 14:1, muted 6.1:1, primary 7.9:1 (y en oscuro,
-    sobre #0e0c0a: 15.7, 6.9 y 8.9).
+    Menú lateral: sigue al tema (19-dic-2026; del 18 al 19-dic fue oscuro en
+    los dos temas y Abraham pidió que en claro también sea claro). En claro es
+    la superficie de tarjeta (#fbf9f5), un escalón más clara que el fondo, con
+    hairline a la derecha. Contrastes sobre --sidebar: foreground 15.8:1,
+    muted 5.7:1, primary 5.4:1; sobre --sidebar-accent (activo/hover):
+    13.1, 4.75 y 4.5 (icono, no texto). Estados (--success, --destructive,
+    --info) quedan arriba de 4.5 en los dos.
   */
-  --sidebar: #1d1a16;
-  --sidebar-foreground: #ece6da;
-  --sidebar-muted: #a39888;
-  --sidebar-primary: #e0a458;
-  --sidebar-primary-foreground: #1d1a16;
-  --sidebar-accent: #2e2822;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #2e2822;
-  --sidebar-ring: #e0a458;
-  --sidebar-destructive: #ec8a80;
+  --sidebar: #fbf9f5;
+  --sidebar-foreground: #221e18;
+  --sidebar-muted: #6b6254;
+  --sidebar-primary: #94591a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ece4d5;
+  --sidebar-accent-foreground: #221e18;
+  --sidebar-border: #e2dacb;
+  --sidebar-ring: #94591a;
+  --sidebar-destructive: #b23b36;
 }
 
 /* ---------------- Tema OSCURO ("brasa") ---------------- */

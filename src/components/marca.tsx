@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 
 // Marca de brasa (rediseño 18-dic-2026): un solo dibujo para el menú lateral,
 // el inicio de sesión y el alta. Usa --foreground/--muted-foreground, así
-// que dentro de `.shell-oscuro` toma solo los colores del menú.
+// que dentro de `.shell-menu` toma solo los colores del menú.
 
 /** Cuadro con la "b": el logo cuando no cabe la palabra (menú compacto) o junto a ella. */
 export function LogoBrasa({ className }: { className?: string }) {
