@@ -20,6 +20,9 @@ set -euo pipefail
 
 paso() { echo; echo "== $* =="; }
 
+# Versiones del entorno de build, para diagnosticar un fallo desde el log.
+echo "node $(node --version) · npm $(npm --version) · $(go version 2>/dev/null || echo 'sin go') · usuario $(id -un) (uid $(id -u))"
+
 paso "Lint (sin advertencias)"
 npm run lint -- --max-warnings 0
 
