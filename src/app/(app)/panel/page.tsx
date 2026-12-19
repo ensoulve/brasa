@@ -13,7 +13,7 @@ export default async function PanelPage() {
   // primero (mismo patrón que /configuracion) para no disparar trabajo de
   // base si un cajero no autorizado cae aquí. Las consultas de datos sí
   // son independientes entre sí y van en paralelo.
-  const sesion = await requireRol("dueno_admin");
+  await requireRol("dueno_admin");
   const [resumen, turno, porCobrar, fueraDeCorte, resoluciones, latidos] = await Promise.all([
     resumenHoy(),
     turnoActual(),
@@ -27,9 +27,6 @@ export default async function PanelPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <p className="mono text-[11px] text-muted-foreground">
-          {sesion.tenant.nombre}
-        </p>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">
           Hoy
         </h1>

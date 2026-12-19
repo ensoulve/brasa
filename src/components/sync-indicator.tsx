@@ -82,7 +82,7 @@ export function SyncIndicator({ puedeResolver }: { puedeResolver: boolean }) {
       <DropdownMenu>
         <DropdownMenuTrigger
           className={cn(
-            "mono flex h-11 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[11px] transition-colors",
+            "etiqueta flex h-11 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors",
             online
               ? "border-primary/30 bg-primary/10 text-primary"
               : "border-destructive/30 bg-destructive/3 text-destructive",
@@ -119,7 +119,7 @@ export function SyncIndicator({ puedeResolver }: { puedeResolver: boolean }) {
                   key={p.idempotencia}
                   className="flex items-center justify-between gap-2 py-1 text-xs"
                 >
-                  <span className="mono">{p.folioLocal}</span>
+                  <span className="etiqueta">{p.folioLocal}</span>
                   <span
                     className={cn(
                       "text-muted-foreground",
@@ -149,12 +149,12 @@ export function SyncIndicator({ puedeResolver }: { puedeResolver: boolean }) {
 
           {/* Frescura (Sprint 20 · Parte A5): mientras las pantallas sigan
               siendo fotos congeladas, esto dice qué tan viejo es lo que ves. */}
-          <p className="px-1.5 py-1.5 text-[11px] text-muted-foreground">
+          <p className="px-1.5 py-1.5 text-xs text-muted-foreground">
             {ultimaSync ? `Datos de ${haceCuanto(ultimaSync, ahora)}` : "Sin sincronizar todavía en este dispositivo"}
           </p>
 
           {atoradas > 0 && (
-            <p className="px-1.5 py-1.5 text-[11px] text-destructive">
+            <p className="px-1.5 py-1.5 text-xs text-destructive">
               {atoradas} no se pueden subir solas: revísalas.
             </p>
           )}

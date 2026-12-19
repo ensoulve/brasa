@@ -19,14 +19,11 @@ export default async function ProveedoresPage() {
     <div className="flex flex-col gap-5">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <p className="mono text-[11px] text-muted-foreground">
-            {sesion.tenant.nombre}
-          </p>
           <h1 className="font-heading text-2xl font-semibold tracking-tight">
             Proveedores
           </h1>
         </div>
-        <span className="mono rounded-md border border-border bg-card px-2 py-1 text-[11px] text-muted-foreground">
+        <span className="etiqueta rounded-md border border-border bg-card px-2 py-1 text-xs text-muted-foreground">
           {proveedores.length} proveedor{proveedores.length !== 1 ? "es" : ""}
         </span>
       </div>

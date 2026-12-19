@@ -276,7 +276,7 @@ export const CampoBusqueda = forwardRef<CampoBusquedaHandle, Props>(function Cam
           // `w-full`/`min-w-0`: dos reglas de la misma especificidad compitiendo
           // por el mismo par de propiedades es una carrera de orden de hoja.
           "campo-busqueda relative rounded-lg border border-input bg-transparent py-0 pr-2.5 pl-9 text-base transition-colors outline-none",
-          "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+          "focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring",
           "dark:bg-input/30",
           className,
         )}

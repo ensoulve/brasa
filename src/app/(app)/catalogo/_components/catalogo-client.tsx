@@ -293,7 +293,20 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
   return (
     <>
       <style>{`
-        .cat-table-wrap { overflow-x: auto; }
+        .cat-table-wrap { overflow-x: auto; container-type: inline-size; }
+        /* Por el ancho de la TABLA, no de la ventana: desde el menú lateral
+           (18-dic-2026) el contenido mide la ventana menos el menú, así que
+           un media query ya no dice cuánto cabe. */
+        @container (max-width: 1100px) {
+          .cat-col-present { display: none !important; }
+        }
+        @container (max-width: 900px) {
+          .cat-col-marca { display: none !important; }
+        }
+        @container (max-width: 760px) {
+          .cat-col-cat { display: none !important; }
+          .cat-col-nombre-texto { max-width: 200px; }
+        }
         .cat-th, .cat-td { white-space: nowrap; }
         /* Antes envolvía a 2-3 líneas (white-space: normal) y en renglones
            angostos se encimaba con el precio/existencia de al lado — nombre
@@ -364,7 +377,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
         {!mostrarForm && (
           <Button
             onClick={(e) => { triggerAgregarRef.current = e.currentTarget; setMostrarForm(true); }}
-            className="clay-cta h-11 gap-2"
+            className="h-11 gap-2"
           >
             <Plus className="size-4" />
             Agregar producto
@@ -375,7 +388,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
       {/* Barra de acciones en lote */}
       {algunoMarcado && esDueno && (
         <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-accent/50 px-4 py-2.5">
-          <span className="mono text-[11px] text-muted-foreground">
+          <span className="etiqueta text-xs text-muted-foreground">
             {seleccionados.size} seleccionado{seleccionados.size !== 1 ? "s" : ""}
           </span>
           <div className="flex items-center gap-2">
@@ -439,7 +452,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
       )}
 
       {/* Tabla */}
-      <div className="cat-table-wrap clay-panel rounded-xl bg-card">
+      <div className="cat-table-wrap superficie rounded-xl bg-card" tabIndex={0} role="region" aria-label="Tabla de productos">
         {filtrados.length === 0 ? (
           <div className="py-16">
             <EstadoVacio
@@ -531,7 +544,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                     )}
                     {/* Código */}
                     <td className="cat-td cat-col-codigo px-3 py-2.5">
-                      <span className="mono text-[11px] text-muted-foreground">
+                      <span className="etiqueta text-xs text-muted-foreground">
                         {p.codigo_barras ?? "—"}
                       </span>
                     </td>
@@ -540,7 +553,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                       <div className="flex items-center gap-2">
                         <span className="cat-col-nombre-texto">{p.nombre}</span>
                         {p.vendido_por === "peso" && (
-                          <span className="mono shrink-0 rounded-sm border border-border bg-accent/30 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                          <span className="etiqueta shrink-0 rounded-sm border border-border bg-accent/30 px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                             Granel
                           </span>
                         )}
@@ -556,7 +569,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                     </td>
                     {/* Categoría */}
                     <td className="cat-td cat-col-cat px-3 py-2.5">
-                      <span className="mono rounded-sm border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                      <span className="etiqueta rounded-sm border border-border px-1.5 py-0.5 text-xs text-muted-foreground">
                         {p.categoria ?? "abarrote"}
                       </span>
                     </td>
@@ -600,7 +613,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                           <button
                             onClick={() => abrirEditPrecio(p)}
                             title="Clic para editar el precio"
-                            className="mono rounded-sm px-2 py-1 text-sm font-medium tabular-nums transition-colors hover:bg-accent"
+                            className="etiqueta rounded-sm px-2 py-1 text-sm font-medium tabular-nums transition-colors hover:bg-accent"
                           >
                             {p.precio != null ? formatPeso(p.precio) : (
                               <span className="text-muted-foreground">Sin precio</span>
@@ -609,7 +622,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                         ) : (
                           // Precios: solo el dueño los cambia (auditoría
                           // 9-dic-2026, A6); la cajera solo los ve.
-                          <span className="mono px-2 py-1 text-sm font-medium tabular-nums">
+                          <span className="etiqueta px-2 py-1 text-sm font-medium tabular-nums">
                             {p.precio != null ? formatPeso(p.precio) : (
                               <span className="text-muted-foreground">Sin precio</span>
                             )}
@@ -620,7 +633,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                             Solo el dueño los edita (A6); la cajera ve cuántos hay. */}
                         {!esDueno ? (
                           p.niveles.length > 0 && (
-                            <span className="mono flex items-center gap-1 px-1.5 py-1 text-[11px] text-muted-foreground">
+                            <span className="etiqueta flex items-center gap-1 px-1.5 py-1 text-xs text-muted-foreground">
                               <Tags className="size-3" />
                               {`${p.niveles.length} nivel${p.niveles.length !== 1 ? "es" : ""}`}
                             </span>
@@ -637,7 +650,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                           aria-label={`Niveles de precio de ${p.nombre}`}
                           title="Niveles de precio (mayoreo)"
                           className={cn(
-                            "mono flex items-center gap-1 rounded-sm px-1.5 py-1 text-[11px] transition-colors hover:bg-accent hover:text-foreground",
+                            "etiqueta flex items-center gap-1 rounded-sm px-1.5 py-1 text-xs transition-colors hover:bg-accent hover:text-foreground",
                             p.niveles.length > 0 ? "text-foreground" : "text-muted-foreground",
                           )}
                         >
@@ -662,7 +675,7 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                         )}
                         <span
                           className={cn(
-                            "mono text-sm tabular-nums",
+                            "etiqueta text-sm tabular-nums",
                             p.existencia < 0 ? "font-semibold text-destructive" : stockBajo && "text-warning",
                           )}
                         >
@@ -777,14 +790,14 @@ export function CatalogoClient({ productosIniciales, esDueno }: Props) {
                             <Button
                               onClick={() => aplicarAjuste(p)}
                               disabled={pending || !ajusteCantidadStr}
-                              className="clay-cta h-11"
+                              className="h-11"
                             >
                               Aplicar <KeyHint>Enter</KeyHint>
                             </Button>
                           </div>
 
                           <div className="flex shrink-0 items-center gap-2">
-                            <span className="mono flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <span className="etiqueta flex items-center gap-1 text-xs text-muted-foreground">
                               <KeyHint>Esc</KeyHint>cerrar
                             </span>
                             <button

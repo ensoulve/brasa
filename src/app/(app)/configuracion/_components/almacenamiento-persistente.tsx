@@ -15,15 +15,15 @@ type Estado = "cargando" | "concedido" | "negado" | "no-soportado";
 const DETALLE: Record<Estado, { texto: string; clase: string }> = {
   cargando: { texto: "Comprobando…", clase: "text-muted-foreground" },
   concedido: {
-    texto: "Concedido — la cola offline no se borra bajo presión de disco.",
+    texto: "Protegidas: el navegador no las borra aunque falte espacio en el disco.",
     clase: "text-success",
   },
   negado: {
-    texto: "El navegador lo negó — la cola offline podría borrarse si el disco anda justo de espacio.",
+    texto: "Sin protección: si el disco se llena, el navegador podría borrar las que aún no se suben.",
     clase: "text-warning",
   },
   "no-soportado": {
-    texto: "Este navegador no soporta almacenamiento persistente.",
+    texto: "Este navegador no permite protegerlas.",
     clase: "text-muted-foreground",
   },
 };
@@ -55,7 +55,7 @@ export function AlmacenamientoPersistente() {
     <div className="flex items-start gap-2 text-sm">
       <HardDrive className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div>
-        <div className="text-foreground">Almacenamiento persistente</div>
+        <div className="text-foreground">Ventas guardadas sin internet</div>
         <div className={cn("text-xs", clase)}>{texto}</div>
       </div>
     </div>

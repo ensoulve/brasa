@@ -1292,18 +1292,18 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
       <div className={cn("cobro-grid flex min-h-0 flex-1 flex-col gap-4", step === "carrito" && carrito.length > 0 && "cobro-con-barra")}>
         {/* ---- Ticket / carrito ---- */}
-        <section className="clay-panel flex min-h-[26rem] flex-col rounded-xl bg-card">
+        <section className="superficie flex min-h-[26rem] flex-col rounded-xl bg-card">
           {/* flex-wrap + nowrap en cada pieza: en celular el encabezado se
               acomoda en dos líneas en vez de partir "2 artículos" y el estado
               de impresión palabra por palabra. */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-2.5">
-            <span className="mono whitespace-nowrap text-[11px] text-muted-foreground">
+            <span className="etiqueta whitespace-nowrap text-xs text-muted-foreground">
               {ticketActivoNumero != null
                 ? `Ticket ${ticketActivoNumero}${ticketActivoNombre ? ` · ${ticketActivoNombre}` : ""}`
                 : "Ticket"}
             </span>
             <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-              <span className="mono whitespace-nowrap text-[11px] text-muted-foreground">
+              <span className="etiqueta whitespace-nowrap text-xs text-muted-foreground">
                 {totalArticulos} artículo{totalArticulos !== 1 ? "s" : ""}
               </span>
               <AgenteImpresionIndicador
@@ -1318,9 +1318,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 type="button"
                 onClick={() => setAyudaAbierta(true)}
                 title="Atajos de teclado"
-                className="pistas-teclado mono flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                className="pistas-teclado etiqueta flex h-11 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
-                <KeyHint>{ATAJOS_COBRO.ayuda.label}</KeyHint>ayuda
+                <KeyHint>{ATAJOS_COBRO.ayuda.label}</KeyHint>Ayuda
               </button>
             </div>
           </div>
@@ -1351,12 +1351,13 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       setSugerenciasCerradas(false);
                     }}
                     onKeyDown={handleScanKeyDown}
-                    className={cn("h-11 font-mono", error && "border-destructive focus-visible:border-destructive")}
+                    className={cn("h-11", error && "border-destructive focus-visible:border-destructive")}
                   />
                 </div>
                 <Button
                   type="button"
                   size="icon"
+                  variant="outline"
                   className="size-11 shrink-0"
                   onClick={handleSubmitScan}
                   disabled={!query.trim() || buscandoCodigo}
@@ -1368,7 +1369,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               </div>
 
               {buscandoCodigo && (
-                <p className="mono mt-1.5 text-[11px] text-muted-foreground">Buscando…</p>
+                <p className="etiqueta mt-1.5 text-xs text-muted-foreground">Buscando…</p>
               )}
 
               {/* Feedback de búsqueda (Sprint 17 · A3): pegado al campo que lo
@@ -1402,23 +1403,23 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       onMouseEnter={() => setResaltado(i)}
                       onClick={() => intentarAgregarConCantidad(p, cantidadTecleada, conMultiplicador)}
                       className={cn(
-                        "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                        "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                         i === resaltado ? "bg-accent" : "hover:bg-accent",
                       )}
                     >
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate font-medium">{p.nombre}</span>
-                        <span className="mono truncate text-[11px] text-muted-foreground">
+                        <span className="etiqueta truncate text-xs text-muted-foreground">
                           {p.marca ? `${p.marca} · ` : ""}
                           {p.codigo_barras ?? "sin código"}
                         </span>
                       </span>
-                      <span className="mono shrink-0 text-sm tabular-nums">
+                      <span className="etiqueta shrink-0 text-sm tabular-nums">
                         {p.precio != null ? formatPeso(p.precio) : "Sin precio"}
                       </span>
                     </button>
                   ))}
-                  <div className="pistas-teclado flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[11px] text-muted-foreground">
+                  <div className="pistas-teclado flex items-center gap-3 border-t border-border px-3 py-1.5 etiqueta text-xs text-muted-foreground">
                     <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaMover.label}</KeyHint>mover</span>
                     <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaElegir.label}</KeyHint>agregar</span>
                     <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaCerrar.label}</KeyHint>cerrar</span>
@@ -1457,7 +1458,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           ) : (
             /* Spec §4 (densidad del ticket): renglón discreto — solo sombra
                externa, sin insets — el panel ya lleva el relieve completo. */
-            <ul className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2">
+            <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
               {carrito.map((l, i) => {
                 const nivel = nivelDeLinea(l);       // PrecioNivel resuelto, null = Normal
                 const precioU = precioUnitAplicado(l);
@@ -1474,7 +1475,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   tabIndex={step === "carrito" ? 0 : -1}
                   onKeyDown={step === "carrito" ? (e) => handleCarritoKeyDown(e, i, l) : undefined}
                   className={cn(
-                    "renglon-carrito clay-renglon-discreto flex items-center gap-3 rounded-lg px-4 py-1.5 outline-none focus-visible:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                    "renglon-carrito renglon-lista flex items-center gap-3 rounded-lg px-4 py-1.5 outline-none focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                     l.producto.id === renglonNuevoId && "renglon-resaltado",
                     // Renglón a nivel de mayoreo resaltado (guiño a Eleventa) —
                     // token --color-warning, contraste AA en claro/oscuro.
@@ -1485,15 +1486,15 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     <p className="truncate text-sm font-medium">
                       {l.producto.nombre}
                       {l.producto.vendido_por === "peso" && (
-                        <span className="ml-2 mono text-[11px] text-muted-foreground uppercase">Granel</span>
+                        <span className="ml-2 etiqueta text-xs text-muted-foreground font-medium">Granel</span>
                       )}
                       {/* En el paso de pago el renglón es de solo lectura: la
                           etiqueta del nivel se muestra junto al nombre. */}
                       {step !== "carrito" && nivel && (
-                        <span className="ml-2 mono text-[11px] text-warning uppercase">{nivel.nombre}</span>
+                        <span className="ml-2 etiqueta text-xs text-warning font-medium">{nivel.nombre.charAt(0).toUpperCase() + nivel.nombre.slice(1)}</span>
                       )}
                     </p>
-                    <p className="mono text-[11px] text-muted-foreground">
+                    <p className="etiqueta text-xs text-muted-foreground">
                       {formatPeso(precioU)} {l.producto.vendido_por === "peso" ? "x kg" : "c/u"}
                     </p>
                   </div>
@@ -1526,7 +1527,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                           <Tags className="size-3.5 shrink-0" />
                           <span className="max-w-28 truncate">{textoNivel}</span>
                           {sufijoNivel && (
-                            <span className="text-[11px] font-normal opacity-70">· {sufijoNivel}</span>
+                            <span className="text-xs font-normal opacity-70">· {sufijoNivel}</span>
                           )}
                         </button>
                       )}
@@ -1541,7 +1542,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                             >
                               <Minus className="size-4" />
                             </button>
-                            <span className="mono w-7 text-center text-sm tabular-nums">
+                            <span className="etiqueta w-7 text-center text-sm tabular-nums">
                               {l.cantidad}
                             </span>
                             <button
@@ -1574,11 +1575,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                               placeholder="kg"
                               autoFocus
                             />
-                            <span className="mono text-xs text-muted-foreground">kg</span>
+                            <span className="etiqueta text-xs text-muted-foreground">kg</span>
                           </div>
                         )}
                       </div>
-                      <span className="mono w-20 shrink-0 text-right text-sm font-medium tabular-nums">
+                      <span className="etiqueta w-20 shrink-0 text-right text-sm font-medium tabular-nums">
                         {formatPeso(Math.round(precioU * l.cantidad))}
                       </span>
                       <button
@@ -1592,10 +1593,10 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     </>
                   ) : (
                     <>
-                      <span className="mono w-16 shrink-0 text-right text-sm tabular-nums text-muted-foreground">
+                      <span className="etiqueta w-16 shrink-0 text-right text-sm tabular-nums text-muted-foreground">
                         {l.producto.vendido_por === "peso" ? `${l.cantidad} kg` : `× ${l.cantidad}`}
                       </span>
-                      <span className="mono w-20 shrink-0 text-right text-sm font-medium tabular-nums">
+                      <span className="etiqueta w-20 shrink-0 text-right text-sm font-medium tabular-nums">
                         {formatPeso(Math.round(precioU * l.cantidad))}
                       </span>
                     </>
@@ -1607,7 +1608,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
           )}
 
           {step === "carrito" && carrito.length > 0 && (
-            <div className="pistas-teclado flex flex-wrap items-center gap-3 border-t border-border px-4 py-2 mono text-[11px] text-muted-foreground">
+            <div className="pistas-teclado flex flex-wrap items-center gap-3 border-t border-border px-4 py-2 etiqueta text-xs text-muted-foreground">
               <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoMover.label}</KeyHint>renglón</span>
               <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoCantidad.label}</KeyHint>cantidad</span>
               <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.carritoBorrar.label}</KeyHint>borrar</span>
@@ -1618,11 +1619,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
         {/* ---- Panel lateral: totales / pago / ticket confirmado ---- */}
         {/* gap-3 (no 4): con el paso de pago completo (efectivo, billetes,
             cambio y los dos botones de cobrar) el panel cabe en 1366×768. */}
-        <aside className="clay-panel flex flex-col gap-3 rounded-xl bg-card p-4">
+        <aside className="superficie flex flex-col gap-3 rounded-xl bg-card p-4">
           {step === "carrito" && (
             <>
-              <div className="clay-renglon flex items-baseline justify-between rounded-lg bg-accent px-3 py-2.5">
-                <span className="mono text-[11px] text-muted-foreground">Total</span>
+              <div className="superficie-bloque flex items-baseline justify-between rounded-lg bg-accent px-3 py-2.5">
+                <span className="etiqueta text-xs text-muted-foreground">Total</span>
                 <span className="font-heading text-3xl font-semibold tabular-nums">
                   {formatPeso(totalCentavos)}
                 </span>
@@ -1632,7 +1633,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               <Button
                 onClick={irACobrar}
                 disabled={carrito.length === 0}
-                className="clay-cta h-12 w-full gap-2 text-base"
+                className="h-12 w-full gap-2 text-base"
               >
                 Cobrar
               </Button>
@@ -1681,19 +1682,21 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   type="button"
                   onClick={iniciarAparcar}
                   disabled={carrito.length === 0}
-                  className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-md border border-border text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                  className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-md border border-border px-2 text-sm text-muted-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
                 >
                   <Clock className="size-4 shrink-0" />
-                  En espera
+                  <span className="truncate">Poner en espera</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setModalEsperaAbierto(true)}
+                  aria-label={`Ver tickets en espera (${enEspera.length})`}
+                  title="Ver tickets en espera"
                   className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-md border border-border px-2 text-sm text-muted-foreground transition-colors hover:bg-accent"
                 >
                   <Layers className="size-4 shrink-0" />
-                  <span className="truncate">Tickets en espera</span>
-                  <span className="shrink-0">({enEspera.length})</span>
+                  <span className="truncate">En espera</span>
+                  <span className="shrink-0 rounded-sm bg-accent px-1.5 text-xs font-medium text-foreground tabular-nums">{enEspera.length}</span>
                 </button>
               </div>
 
@@ -1740,8 +1743,8 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 Volver al ticket <KeyHint>{ATAJOS_COBRO.cancelarPago.label}</KeyHint>
               </button>
 
-              <div className="clay-renglon flex items-baseline justify-between rounded-lg bg-accent px-3 py-2.5">
-                <span className="mono text-[11px] text-muted-foreground">Total a cobrar</span>
+              <div className="superficie-bloque flex items-baseline justify-between rounded-lg bg-accent px-3 py-2.5">
+                <span className="etiqueta text-xs text-muted-foreground">Total a cobrar</span>
                 <span className="font-heading text-3xl font-semibold tabular-nums">
                   {formatPeso(totalCentavos)}
                 </span>
@@ -1771,7 +1774,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     onKeyDown={(e) => handleFormaKeyDown(e, i)}
                     className={cn(
                       "flex h-14 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors",
-                      "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                      "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring",
                       pagoForma === value && !filasMixtas
                         ? "border-primary bg-accent text-foreground"
                         : "border-border text-muted-foreground hover:bg-accent",
@@ -1872,7 +1875,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium">{clienteSel.nombre}</p>
                           {clienteSel.telefono && (
-                            <p className="mono text-[11px] text-muted-foreground">{clienteSel.telefono}</p>
+                            <p className="etiqueta text-xs text-muted-foreground">{clienteSel.telefono}</p>
                           )}
                         </div>
                         <button
@@ -1883,18 +1886,18 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                             setClienteResaltado(0);
                             setClienteListaCerrada(false);
                           }}
-                          className="mono shrink-0 text-[11px] text-primary hover:underline"
+                          className="etiqueta shrink-0 text-xs text-primary hover:underline"
                         >
                           Cambiar
                         </button>
                       </div>
                       <div className="flex items-baseline justify-between text-sm">
                         <span className="text-muted-foreground">Saldo actual</span>
-                        <span className="mono tabular-nums">{formatPeso(clienteSel.saldo)}</span>
+                        <span className="etiqueta tabular-nums">{formatPeso(clienteSel.saldo)}</span>
                       </div>
                       <div className="flex items-baseline justify-between text-sm">
                         <span className="text-muted-foreground">Límite</span>
-                        <span className="mono tabular-nums">
+                        <span className="etiqueta tabular-nums">
                           {limiteCliente != null ? formatPeso(limiteCliente) : "Sin límite"}
                         </span>
                       </div>
@@ -1931,20 +1934,20 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                                   onMouseEnter={() => setClienteResaltado(i)}
                                   onClick={() => { setClienteSel(c); setClienteQuery(""); setConfirmarSobregiro(false); }}
                                   className={cn(
-                                    "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                                    "flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                                     i === clienteResaltado ? "bg-accent" : "hover:bg-accent",
                                   )}
                                 >
                                   <span className="flex min-w-0 flex-col">
                                     <span className="truncate font-medium">{c.nombre}</span>
-                                    <span className="mono text-[11px] text-muted-foreground">
+                                    <span className="etiqueta text-xs text-muted-foreground">
                                       Saldo {formatPeso(c.saldo)}
                                       {c.limite_credito != null ? ` · límite ${formatPeso(c.limite_credito)}` : ""}
                                     </span>
                                   </span>
                                 </button>
                               ))}
-                              <div className="pistas-teclado flex items-center gap-3 border-t border-border px-3 py-1.5 mono text-[11px] text-muted-foreground">
+                              <div className="pistas-teclado flex items-center gap-3 border-t border-border px-3 py-1.5 etiqueta text-xs text-muted-foreground">
                                 <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaMover.label}</KeyHint>mover</span>
                                 <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaElegir.label}</KeyHint>elegir</span>
                                 <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaCerrar.label}</KeyHint>cerrar</span>
@@ -1969,7 +1972,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                           onEnter={() => { if (puedeConfirmar && !pending) confirmarCobro(true); }}
                         />
                         {!abonoAhoraValido && (
-                          <p className="text-[11px] text-destructive">
+                          <p className="text-xs text-destructive">
                             El pago en efectivo no puede ser mayor al total.
                           </p>
                         )}
@@ -1978,11 +1981,11 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       <div className="flex flex-col gap-1 rounded-md bg-muted/50 px-3 py-2 text-sm">
                         <div className="flex items-baseline justify-between">
                           <span className="text-muted-foreground">A crédito</span>
-                          <span className="mono tabular-nums">{formatPeso(Math.max(creditoMonto, 0))}</span>
+                          <span className="etiqueta tabular-nums">{formatPeso(Math.max(creditoMonto, 0))}</span>
                         </div>
                         <div className="flex items-baseline justify-between">
                           <span className="text-muted-foreground">Nuevo saldo</span>
-                          <span className={cn("mono tabular-nums", excedeLimite && "text-destructive")}>
+                          <span className={cn("etiqueta tabular-nums", excedeLimite && "text-destructive")}>
                             {formatPeso(saldoNuevoCliente)}
                           </span>
                         </div>
@@ -2011,7 +2014,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               <Button
                 onClick={() => confirmarCobro(true)}
                 disabled={!puedeConfirmar || pending}
-                className="clay-cta h-12 w-full gap-2 text-base"
+                className="h-12 w-full gap-2 text-base"
               >
                 {pending ? "Cobrando…" : (
                   <>Cobrar e imprimir <KeyHint>{ATAJOS_COBRO.cobrarEImprimir.label}</KeyHint></>
@@ -2036,13 +2039,13 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
               </div>
 
               {ticket.pendienteSync && (
-                <span className="mono rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] text-primary">
+                <span className="etiqueta rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs text-primary">
                   Pendiente de sincronizar
                 </span>
               )}
 
               {ticket.aCredito && (
-                <span className="mono rounded-full border border-warning/40 bg-warning/5 px-2.5 py-1 text-[11px] text-warning">
+                <span className="etiqueta rounded-full border border-warning/40 bg-warning/5 px-2.5 py-1 text-xs text-warning">
                   A crédito
                 </span>
               )}
@@ -2053,7 +2056,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   de diseño, 9-dic-2026). Solo existe en un pago de una sola
                   forma en efectivo con monto recibido. */}
               {cambioTicket != null && (
-                <div className="clay-renglon flex w-full items-baseline justify-between rounded-lg bg-accent px-3 py-3">
+                <div className="superficie-bloque flex w-full items-baseline justify-between rounded-lg bg-accent px-3 py-3">
                   <span className="text-sm font-medium">Cambio</span>
                   <span className="font-heading text-4xl font-semibold tabular-nums">
                     {formatPeso(cambioTicket)}
@@ -2075,7 +2078,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                       ? "Efectivo recibido"
                       : FORMA_LABEL[p.forma]}
                   </span>
-                  <span className="mono tabular-nums">
+                  <span className="etiqueta tabular-nums">
                     {formatPeso(p.forma === "efectivo" && p.recibido != null ? p.recibido : p.monto)}
                   </span>
                 </div>
@@ -2083,7 +2086,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
 
               <div className="flex w-full justify-between text-sm text-muted-foreground">
                 <span>Folio</span>
-                <span className="mono">{ticket.folio}</span>
+                <span className="etiqueta">{ticket.folio}</span>
               </div>
 
               {ticket.aCredito && ticket.clienteNombre && (
@@ -2095,7 +2098,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                   {ticket.saldoNuevo != null && (
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Nuevo saldo</span>
-                      <span className="mono tabular-nums">{formatPeso(ticket.saldoNuevo)}</span>
+                      <span className="etiqueta tabular-nums">{formatPeso(ticket.saldoNuevo)}</span>
                     </div>
                   )}
                 </div>
@@ -2123,9 +2126,9 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     a mano vía telefonoRef para no perder ese atajo de UX. */}
                 <label
                   onClick={() => telefonoRef.current?.focus()}
-                  className="mono text-left text-[11px] text-muted-foreground"
+                  className="etiqueta text-left text-xs text-muted-foreground"
                 >
-                  WhatsApp (Ticket Digital)
+                  Mandar el ticket por WhatsApp
                 </label>
                 {/* min-w-0 flex-1: el campo (contenteditable con min-width
                     100%) empujaba el botón "Enviar" fuera de la tarjeta. Mismo
@@ -2144,13 +2147,14 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                     soloNumeros
                     maxLongitud={10}
                     placeholderLeft="0.75rem"
-                    className="h-11 pl-3 font-mono text-sm"
+                    className="h-11 pl-3 text-sm tabular-nums"
                   />
                   </div>
                   <Button
                     type="button"
                     onClick={enviarWhatsApp}
                     disabled={telefono.length !== 10}
+                    variant="outline"
                     className="h-11 gap-2 px-3 shrink-0"
                     title="Enviar por WhatsApp"
                   >
@@ -2160,7 +2164,7 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
                 </div>
               </div>
 
-              <Button onClick={nuevaVenta} className="clay-cta h-12 w-full text-base mt-2">
+              <Button onClick={nuevaVenta} className="h-12 w-full text-base mt-2">
                 Nueva venta <KeyHint>{ATAJOS_COBRO.nuevaVenta.label}</KeyHint>
               </Button>
               <p className="text-xs text-muted-foreground">
@@ -2174,12 +2178,12 @@ export function CobroClient({ productosIniciales, clientesIniciales, negocio, ca
       {step === "carrito" && carrito.length > 0 && (
         <div className="cobro-barra-movil fixed inset-x-0 bottom-0 z-30 items-center gap-3 border-t border-border bg-card px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="mono text-[11px] text-muted-foreground">
+            <p className="etiqueta text-xs text-muted-foreground">
               Total · {totalArticulos} artículo{totalArticulos !== 1 ? "s" : ""}
             </p>
             <p className="font-heading text-2xl font-semibold tabular-nums">{formatPeso(totalCentavos)}</p>
           </div>
-          <Button onClick={irACobrar} className="clay-cta h-12 shrink-0 px-6 text-base">
+          <Button onClick={irACobrar} className="h-12 shrink-0 px-6 text-base">
             Cobrar
           </Button>
         </div>
@@ -2225,7 +2229,7 @@ function PagoMixtoEditor({
         <button
           type="button"
           onClick={onSalir}
-          className="mono h-11 px-1 text-[11px] text-primary hover:underline"
+          className="etiqueta h-11 px-1 text-xs text-primary hover:underline"
         >
           Una sola forma
         </button>
@@ -2281,7 +2285,7 @@ function PagoMixtoEditor({
               }
             />
             {fila.montoStr.trim() === "" && montoMostrado != null && montoMostrado > 0 && resultado.ok && (
-              <p className="text-[11px] text-muted-foreground">Toma lo que falta: {formatPeso(montoMostrado)}</p>
+              <p className="text-xs text-muted-foreground">Toma lo que falta: {formatPeso(montoMostrado)}</p>
             )}
           </div>
         );
@@ -2312,7 +2316,7 @@ function PagoMixtoEditor({
         </span>
       </div>
       {!resultado.ok && algoCapturado && (
-        <p role="status" className="text-[11px] text-destructive">{resultado.error}</p>
+        <p role="status" className="text-xs text-destructive">{resultado.error}</p>
       )}
     </div>
   );

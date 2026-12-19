@@ -260,17 +260,17 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
       </Link>
 
       {/* Encabezado: cliente + saldo */}
-      <section className="clay-panel rounded-xl bg-card p-5">
+      <section className="superficie rounded-xl bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-heading text-base font-semibold">{cliente.nombre}</h2>
-            <p className="mono text-[11px] text-muted-foreground">
+            <p className="etiqueta text-xs text-muted-foreground">
               {cliente.telefono ?? "Sin teléfono"}
               {cliente.limite_credito != null ? ` · límite ${formatPeso(cliente.limite_credito)}` : " · sin límite"}
             </p>
           </div>
           <div className="text-right">
-            <p className="mono text-[11px] text-muted-foreground">{aFavor ? "Saldo a favor" : "Saldo"}</p>
+            <p className="etiqueta text-xs text-muted-foreground">{aFavor ? "Saldo a favor" : "Saldo"}</p>
             <p className={cn("font-heading text-3xl font-semibold tabular-nums", saldo > 0 && "text-amber-text")}>
               {formatPeso(Math.abs(saldo))}
             </p>
@@ -297,7 +297,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
       </section>
 
       {/* Abonar */}
-      <section className="clay-panel rounded-xl bg-card p-5">
+      <section className="superficie rounded-xl bg-card p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-heading text-base font-semibold">Registrar abono</h3>
           {saldo > 0 && (
@@ -323,7 +323,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
                 onKeyDown={(e) => handleFormaKeyDown(e, i)}
                 className={cn(
                   "flex h-14 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors",
-                  "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring",
                   forma === value
                     ? "border-primary bg-accent text-foreground"
                     : "border-border text-muted-foreground hover:bg-accent",
@@ -377,7 +377,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
                 ¿Confirmar?
               </p>
               <div className="flex items-center gap-2">
-                <Button ref={confirmarAFavorRef} onClick={() => abonar(true)} disabled={pending} className="clay-cta h-11 w-fit">
+                <Button ref={confirmarAFavorRef} onClick={() => abonar(true)} disabled={pending} className="h-11 w-fit">
                   {pending ? "Registrando…" : "Confirmar abono a favor"}
                 </Button>
                 <Button
@@ -391,7 +391,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
               </div>
             </div>
           ) : (
-            <Button onClick={() => abonar()} disabled={!puedeAbonar || pending} className="clay-cta h-11 w-fit gap-2">
+            <Button onClick={() => abonar()} disabled={!puedeAbonar || pending} className="h-11 w-fit gap-2">
               {pending ? "Registrando…" : (<>Registrar abono <KeyHint>Enter</KeyHint></>)}
             </Button>
           )}
@@ -399,7 +399,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
       </section>
 
       {/* Historial */}
-      <section className="clay-panel rounded-xl bg-card">
+      <section className="superficie rounded-xl bg-card">
         <div className="border-b border-border px-5 py-3">
           <h3 className="font-heading text-base font-semibold">Movimientos</h3>
         </div>
@@ -412,13 +412,13 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
           // (solo sombra externa) en vez del relieve completo — el panel de
           // arriba ya lleva el relieve, aquí solo se quiere textura, no ruido.
           <>
-            <ul className="flex flex-col gap-2 p-3">
+            <ul className="flex flex-col px-3 py-1">
               {movimientos.slice(0, visibles).map((m) => {
                 const esReverso = m.tipo === "reverso_abono";
                 const puedeRevertir =
                   esDueno && m.tipo === "abono" && !m.pendiente && !revertidos.has(m.id);
                 return (
-                  <li key={m.id} className="clay-renglon-discreto flex items-center justify-between gap-3 rounded-lg bg-card px-4 py-3">
+                  <li key={m.id} className="renglon-lista flex items-center justify-between gap-3 rounded-lg bg-card px-4 py-3">
                     <div className="min-w-0">
                       <p className="text-sm font-medium">
                         {m.tipo === "cargo"
@@ -429,13 +429,13 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
                               ? `Reverso de abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`
                               : `Abono · ${m.forma ? FORMA_LABEL[m.forma] : ""}`}
                         {m.pendiente && (
-                          <span className="ml-2 mono text-[11px] text-primary uppercase">Pendiente</span>
+                          <span className="ml-2 etiqueta text-xs text-primary font-medium">Pendiente</span>
                         )}
                         {m.tipo === "abono" && revertidos.has(m.id) && (
-                          <span className="ml-2 mono text-[11px] text-muted-foreground uppercase">Revertido</span>
+                          <span className="ml-2 etiqueta text-xs text-muted-foreground font-medium">Revertido</span>
                         )}
                       </p>
-                      <p className="mono text-[11px] text-muted-foreground">
+                      <p className="etiqueta text-xs text-muted-foreground">
                         {new Date(m.created_at).toLocaleString("es-MX", {
                           day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
                         })}
@@ -444,7 +444,7 @@ export function EstadoCuentaClient({ estadoInicial, negocio, esDueno }: Props) {
                     <div className="flex shrink-0 items-center gap-3">
                       <span
                         className={cn(
-                          "mono text-sm font-medium tabular-nums",
+                          "etiqueta text-sm font-medium tabular-nums",
                           m.tipo === "abono" || m.tipo === "nota_credito" ? "text-primary" : esReverso ? "text-muted-foreground" : "text-foreground",
                         )}
                       >

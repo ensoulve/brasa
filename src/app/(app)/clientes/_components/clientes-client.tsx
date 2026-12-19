@@ -104,14 +104,14 @@ export function ClientesClient({ clientesIniciales }: Props) {
           />
         </div>
         {!mostrarForm && !editando && (
-          <Button onClick={() => setMostrarForm(true)} className="clay-cta h-11 gap-2">
+          <Button onClick={() => setMostrarForm(true)} className="h-11 gap-2">
             <Plus className="size-4" />
             Agregar cliente
           </Button>
         )}
       </div>
 
-      <div className="clay-panel rounded-xl bg-card" style={{ overflowX: "auto" }}>
+      <div className="superficie rounded-xl bg-card" style={{ overflowX: "auto" }}>
         {filtrados.length === 0 ? (
           <div className="py-16">
             <EstadoVacio
@@ -153,19 +153,19 @@ export function ClientesClient({ clientesIniciales }: Props) {
                     <td className="px-3 py-2.5 font-medium" style={{ minWidth: "160px" }}>
                       <div className="flex max-w-[280px] items-center gap-2">
                         <span className="min-w-0 truncate">{c.nombre}</span>
-                        {!c.activo && <span className="mono shrink-0 text-[11px] text-muted-foreground uppercase">Inactivo</span>}
+                        {!c.activo && <span className="etiqueta shrink-0 text-xs text-muted-foreground font-medium">Inactivo</span>}
                       </div>
                     </td>
                     <td className="cli-col-tel px-3 py-2.5 text-muted-foreground" style={{ whiteSpace: "nowrap" }}>
                       {c.telefono ?? "—"}
                     </td>
                     <td className="px-3 py-2.5 text-right" style={{ whiteSpace: "nowrap" }}>
-                      <span className={cn("mono tabular-nums font-medium", c.saldo > 0 && "text-amber-text")}>
+                      <span className={cn("etiqueta tabular-nums font-medium", c.saldo > 0 && "text-amber-text")}>
                         {formatPeso(c.saldo)}
                       </span>
                     </td>
                     <td className="cli-col-limite px-3 py-2.5 text-right" style={{ whiteSpace: "nowrap" }}>
-                      <span className={cn("mono tabular-nums text-muted-foreground", sobreLimite && "text-destructive")}>
+                      <span className={cn("etiqueta tabular-nums text-muted-foreground", sobreLimite && "text-destructive")}>
                         {c.limite_credito != null ? formatPeso(c.limite_credito) : "—"}
                       </span>
                     </td>

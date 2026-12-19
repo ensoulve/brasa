@@ -60,14 +60,14 @@ export function NombreNegocioForm({ nombreInicial }: { nombreInicial: string }) 
             <button
               type="button"
               onClick={abrir}
-              className="mono h-11 shrink-0 px-1 text-[11px] text-primary hover:underline"
+              className="etiqueta h-11 shrink-0 px-1 text-xs text-primary hover:underline"
             >
               Cambiar
             </button>
           </span>
         </div>
         {guardado && (
-          <p role="status" className="text-[11px] text-muted-foreground">
+          <p role="status" className="text-xs text-muted-foreground">
             Guardado. Los tickets nuevos ya salen con este nombre.
           </p>
         )}
@@ -93,12 +93,12 @@ export function NombreNegocioForm({ nombreInicial }: { nombreInicial: string }) 
         }}
         className="h-11"
       />
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Sale en el encabezado de cada ticket. Máximo {NOMBRE_NEGOCIO_MAX} caracteres ({borrador.length}/{NOMBRE_NEGOCIO_MAX}).
       </p>
       {error && <ErrorBanner>{error}</ErrorBanner>}
       <div className="flex gap-2">
-        <Button type="button" onClick={guardar} disabled={pending} className="clay-cta h-11 flex-1">
+        <Button type="button" onClick={guardar} disabled={pending} className="h-11 flex-1">
           {pending ? "Guardando…" : "Guardar"}
         </Button>
         <button

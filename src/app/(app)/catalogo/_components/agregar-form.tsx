@@ -150,7 +150,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
       role="dialog"
       aria-label="Agregar producto"
       onKeyDown={handleDialogKeyDown}
-      className="clay-panel rounded-xl bg-card p-5"
+      className="superficie rounded-xl bg-card p-5"
     >
       <style>{`
         @media (min-width: 640px) {
@@ -162,7 +162,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
       <div className="mb-4 flex items-center justify-between">
         <h2 className="font-heading text-base font-semibold">Agregar producto</h2>
         <div className="flex items-center gap-2">
-          <span className="mono flex items-center gap-1 text-[11px] text-muted-foreground">
+          <span className="etiqueta flex items-center gap-1 text-xs text-muted-foreground">
             <KeyHint>Esc</KeyHint>cerrar
           </span>
           <button
@@ -208,10 +208,10 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
             </Button>
           </div>
           {cargandoOFF && (
-            <p className="mono text-[11px] text-muted-foreground">Buscando en Open Food Facts…</p>
+            <p className="etiqueta text-xs text-muted-foreground">Buscando en Open Food Facts…</p>
           )}
           {offMensaje && !cargandoOFF && (
-            <p className="mono text-[11px] text-muted-foreground">{offMensaje}</p>
+            <p className="etiqueta text-xs text-muted-foreground">{offMensaje}</p>
           )}
         </div>
 
@@ -309,7 +309,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
                 className="h-11 pl-7 font-mono"
               />
             </div>
-            <p className="mono text-[11px] text-muted-foreground">
+            <p className="etiqueta text-xs text-muted-foreground">
               {vendidoPor === "peso" ? "Precio por kilogramo." : "Puedes dejarlo vacío y fijarlo después."}
             </p>
           </div>
@@ -324,7 +324,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
               onChange={(e) => setStockMinimoStr(e.target.value)}
               className="h-11 font-mono"
             />
-            <p className="mono text-[11px] text-muted-foreground">
+            <p className="etiqueta text-xs text-muted-foreground">
               Avisa cuando la existencia baje de este número.
             </p>
           </div>
@@ -336,7 +336,7 @@ export function AgregarForm({ onClose, onCreado, barcodeInicial }: Props) {
           <Button type="button" variant="ghost" onClick={onClose} className="h-11">
             Cancelar
           </Button>
-          <Button type="submit" disabled={pending} className="clay-cta h-11 gap-2">
+          <Button type="submit" disabled={pending} className="h-11 gap-2">
             <Plus className="size-4" />
             {pending ? "Guardando…" : "Guardar producto"}
           </Button>

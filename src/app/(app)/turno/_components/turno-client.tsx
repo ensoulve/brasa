@@ -472,7 +472,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
 
   if (step === "abrir") {
     return (
-      <section className="clay-panel flex w-full max-w-sm flex-col gap-4 rounded-xl bg-card p-6">
+      <section className="superficie flex w-full max-w-sm flex-col gap-4 rounded-xl bg-card p-6">
         <EstadoVacio
           icono={Clock}
           titulo="Abrir turno"
@@ -488,7 +488,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
 
         {error && <ErrorBanner>{error}</ErrorBanner>}
 
-        <Button onClick={handleAbrir} disabled={!fondoStr || pending} className="clay-cta h-12 w-full text-base">
+        <Button onClick={handleAbrir} disabled={!fondoStr || pending} className="h-12 w-full text-base">
           {pending ? "Abriendo…" : "Abrir turno"}
         </Button>
       </section>
@@ -508,10 +508,10 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
         `}</style>
 
         <div className="turno-grid flex flex-col gap-4">
-        <section className="clay-panel rounded-xl bg-card p-5">
+        <section className="superficie rounded-xl bg-card p-5">
           <div className="flex items-center justify-between">
-            <span className="mono text-[11px] text-muted-foreground">Turno abierto</span>
-            <span className="mono text-[11px] text-muted-foreground">
+            <h2 className="text-sm font-semibold">Turno abierto</h2>
+            <span className="etiqueta text-xs text-muted-foreground">
               Desde {new Date(turno.apertura).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}
             </span>
           </div>
@@ -522,7 +522,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
           </div>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-sm text-muted-foreground">Ventas del turno</span>
-            <span className="mono text-sm tabular-nums">{resumen?.numVentas ?? 0}</span>
+            <span className="etiqueta text-sm tabular-nums">{resumen?.numVentas ?? 0}</span>
           </div>
           <div className="mt-1 flex items-baseline justify-between">
             <span className="text-sm text-muted-foreground">Total cobrado</span>
@@ -534,7 +534,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
               {(Object.entries(resumen.totalesFormaPago) as [FormaPago, number][]).map(([forma, monto]) => (
                 <div key={forma} className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>{FORMAS_LABEL[forma]}</span>
-                  <span className="mono tabular-nums">{formatPeso(monto)}</span>
+                  <span className="etiqueta tabular-nums">{formatPeso(monto)}</span>
                 </div>
               ))}
             </div>
@@ -542,11 +542,11 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
 
           {resumen && Object.keys(resumen.totalesAbonos).length > 0 && (
             <div className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
-              <span className="mono text-[11px] uppercase text-muted-foreground">Abonos de crédito</span>
+              <span className="text-xs font-semibold text-muted-foreground">Abonos de crédito</span>
               {(Object.entries(resumen.totalesAbonos) as [FormaPago, number][]).map(([forma, monto]) => (
                 <div key={forma} className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>{FORMAS_LABEL[forma]}</span>
-                  <span className="mono tabular-nums">{formatPeso(monto)}</span>
+                  <span className="etiqueta tabular-nums">{formatPeso(monto)}</span>
                 </div>
               ))}
             </div>
@@ -555,7 +555,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
           {resumen && resumen.totalDevoluciones > 0 && (
             <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
               <span>Devoluciones (efectivo)</span>
-              <span className="mono tabular-nums text-destructive">−{formatPeso(resumen.totalDevoluciones)}</span>
+              <span className="etiqueta tabular-nums text-destructive">−{formatPeso(resumen.totalDevoluciones)}</span>
             </div>
           )}
 
@@ -564,13 +564,13 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
               {resumen.totalEntradasCaja > 0 && (
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>Entradas (efectivo)</span>
-                  <span className="mono tabular-nums text-success">+{formatPeso(resumen.totalEntradasCaja)}</span>
+                  <span className="etiqueta tabular-nums text-success">+{formatPeso(resumen.totalEntradasCaja)}</span>
                 </div>
               )}
               {resumen.totalSalidasCaja > 0 && (
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>Salidas (efectivo)</span>
-                  <span className="mono tabular-nums text-destructive">−{formatPeso(resumen.totalSalidasCaja)}</span>
+                  <span className="etiqueta tabular-nums text-destructive">−{formatPeso(resumen.totalSalidasCaja)}</span>
                 </div>
               )}
             </div>
@@ -640,7 +640,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
           Volver
         </button>
 
-        <section className="clay-panel flex flex-col gap-4 rounded-xl bg-card p-6">
+        <section className="superficie flex flex-col gap-4 rounded-xl bg-card p-6">
           <div>
             <h2 className="font-heading text-base font-semibold">Cerrar turno</h2>
             <p className="text-sm text-muted-foreground">
@@ -657,7 +657,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
 
           {error && <ErrorBanner>{error}</ErrorBanner>}
 
-          <Button onClick={handleCerrar} disabled={!conteoStr || pending} className="clay-cta h-12 w-full text-base">
+          <Button onClick={handleCerrar} disabled={!conteoStr || pending} className="h-12 w-full text-base">
             {pending ? "Cerrando…" : "Confirmar cierre"}
           </Button>
         </section>
@@ -668,7 +668,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
   if (step === "corte" && turnoCerrado) {
     const diferencia = turnoCerrado.diferencia ?? 0;
     return (
-      <div className="clay-panel flex w-full max-w-sm flex-col items-center gap-3 rounded-xl bg-card p-6 text-center">
+      <div className="superficie flex w-full max-w-sm flex-col items-center gap-3 rounded-xl bg-card p-6 text-center">
         <div className="flex size-12 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-primary">
           <Check className="size-6" />
         </div>
@@ -677,45 +677,45 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
         <div className="flex w-full flex-col gap-1.5 border-t border-border pt-3">
           <div className="flex items-baseline justify-between text-sm">
             <span className="text-muted-foreground">Fondo inicial</span>
-            <span className="mono tabular-nums">{formatPeso(turnoCerrado.fondo_inicial)}</span>
+            <span className="etiqueta tabular-nums">{formatPeso(turnoCerrado.fondo_inicial)}</span>
           </div>
           {(Object.entries(turnoCerrado.totales_forma_pago ?? {}) as [FormaPago, number][]).map(([forma, monto]) => (
             <div key={forma} className="flex items-baseline justify-between text-sm">
               <span className="text-muted-foreground">{FORMAS_LABEL[forma]}</span>
-              <span className="mono tabular-nums">{formatPeso(monto)}</span>
+              <span className="etiqueta tabular-nums">{formatPeso(monto)}</span>
             </div>
           ))}
           {(Object.entries(turnoCerrado.total_abonos ?? {}) as [FormaPago, number][]).map(([forma, monto]) => (
             <div key={`abono-${forma}`} className="flex items-baseline justify-between text-sm">
               <span className="text-muted-foreground">Abono {FORMAS_LABEL[forma].toLowerCase()}</span>
-              <span className="mono tabular-nums">{formatPeso(monto)}</span>
+              <span className="etiqueta tabular-nums">{formatPeso(monto)}</span>
             </div>
           ))}
           {(turnoCerrado.total_devoluciones ?? 0) > 0 && (
             <div className="flex items-baseline justify-between text-sm">
               <span className="text-muted-foreground">Devoluciones (efectivo)</span>
-              <span className="mono tabular-nums text-destructive">−{formatPeso(turnoCerrado.total_devoluciones ?? 0)}</span>
+              <span className="etiqueta tabular-nums text-destructive">−{formatPeso(turnoCerrado.total_devoluciones ?? 0)}</span>
             </div>
           )}
           {(turnoCerrado.total_entradas_caja ?? 0) > 0 && (
             <div className="flex items-baseline justify-between text-sm">
               <span className="text-muted-foreground">Entradas (efectivo)</span>
-              <span className="mono tabular-nums text-success">+{formatPeso(turnoCerrado.total_entradas_caja ?? 0)}</span>
+              <span className="etiqueta tabular-nums text-success">+{formatPeso(turnoCerrado.total_entradas_caja ?? 0)}</span>
             </div>
           )}
           {(turnoCerrado.total_salidas_caja ?? 0) > 0 && (
             <div className="flex items-baseline justify-between text-sm">
               <span className="text-muted-foreground">Salidas (efectivo)</span>
-              <span className="mono tabular-nums text-destructive">−{formatPeso(turnoCerrado.total_salidas_caja ?? 0)}</span>
+              <span className="etiqueta tabular-nums text-destructive">−{formatPeso(turnoCerrado.total_salidas_caja ?? 0)}</span>
             </div>
           )}
           <div className="flex items-baseline justify-between text-sm">
             <span className="text-muted-foreground">Efectivo esperado</span>
-            <span className="mono tabular-nums">{formatPeso(turnoCerrado.efectivo_esperado ?? 0)}</span>
+            <span className="etiqueta tabular-nums">{formatPeso(turnoCerrado.efectivo_esperado ?? 0)}</span>
           </div>
           <div className="flex items-baseline justify-between text-sm">
             <span className="text-muted-foreground">Efectivo contado</span>
-            <span className="mono tabular-nums">{formatPeso(turnoCerrado.conteo_efectivo ?? 0)}</span>
+            <span className="etiqueta tabular-nums">{formatPeso(turnoCerrado.conteo_efectivo ?? 0)}</span>
           </div>
         </div>
 
@@ -737,7 +737,7 @@ export function TurnoClient({ turnoInicial, resumenInicial, movimientosInicial, 
           </p>
         )}
 
-        <Button onClick={nuevoTurno} className="clay-cta h-12 w-full text-base">
+        <Button onClick={nuevoTurno} className="h-12 w-full text-base">
           Abrir nuevo turno
         </Button>
       </div>
@@ -805,10 +805,10 @@ function MovimientosCaja({
   );
 
   return (
-    <section className="clay-panel rounded-xl bg-card p-5">
+    <section className="superficie rounded-xl bg-card p-5">
       <div className="flex items-center gap-2">
         <ArrowLeftRight className="size-4 text-muted-foreground" />
-        <span className="mono text-[11px] uppercase text-muted-foreground">Movimientos de caja</span>
+        <h2 className="text-sm font-semibold">Movimientos de caja</h2>
       </div>
 
       {soloLectura ? (
@@ -872,7 +872,7 @@ function MovimientosCaja({
           {movError && <ErrorBanner>{movError}</ErrorBanner>}
 
           <div className="flex gap-2">
-            <Button onClick={onRegistrar} disabled={movOcupado} className="clay-cta h-11 flex-1">
+            <Button onClick={onRegistrar} disabled={movOcupado} className="h-11 flex-1">
               {movOcupado ? "Guardando…" : "Guardar"}
             </Button>
             <button
@@ -896,7 +896,7 @@ function MovimientosCaja({
         // Lista corta (movimientos por turno, no por mes) dentro de un panel
         // que ya lleva el relieve completo — renglón discreto para dar
         // textura sin apilar sombra sobre sombra.
-        <ul className="mt-3 flex flex-col gap-1.5 border-t border-border pt-3">
+        <ul className="mt-3 flex flex-col border-t border-border pt-1">
           {movimientos.map((m) => {
             const esReverso = m.tipo === "reverso_entrada" || m.tipo === "reverso_salida";
             const anulado = reversados.has(m.id);
@@ -910,7 +910,7 @@ function MovimientosCaja({
                 ? "Entrada"
                 : "Salida";
             return (
-              <li key={m.id} className="clay-renglon-discreto flex items-center justify-between gap-2 rounded-md bg-card px-2 py-1.5">
+              <li key={m.id} className="renglon-lista flex items-center justify-between gap-2 rounded-md bg-card px-2 py-1.5">
                 <div className={cn("flex min-w-0 flex-col", (esReverso || anulado) && "opacity-60")}>
                   <div className="flex items-center gap-1.5">
                     {!esReverso &&
@@ -920,7 +920,7 @@ function MovimientosCaja({
                         <ArrowUpFromLine className="size-3.5 shrink-0 text-destructive" />
                       ))}
                     <span className={cn("text-sm", anulado && "line-through")}>{etiqueta}</span>
-                    <span className="mono shrink-0 text-[11px] text-muted-foreground">
+                    <span className="etiqueta shrink-0 text-xs text-muted-foreground">
                       {new Date(m.created_at).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}
                     </span>
                   </div>
@@ -934,7 +934,7 @@ function MovimientosCaja({
                 <div className="flex shrink-0 items-center gap-2">
                   <span
                     className={cn(
-                      "mono text-sm tabular-nums",
+                      "etiqueta text-sm tabular-nums",
                       anulado && "line-through",
                       esReverso ? "text-muted-foreground" : positivo ? "text-success" : "text-destructive",
                     )}

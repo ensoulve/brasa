@@ -109,7 +109,7 @@ export function ReportesClient({ reporteInicial }: Props) {
       `}</style>
 
       {/* ---- Selector de periodo ---- */}
-      <section className="flex flex-col gap-3 clay-panel rounded-xl bg-card p-4">
+      <section className="flex flex-col gap-3 superficie rounded-xl bg-card p-4">
         <div className="flex flex-wrap gap-2">
           {PERIODOS.map((p) => (
             <button
@@ -117,8 +117,9 @@ export function ReportesClient({ reporteInicial }: Props) {
               type="button"
               onClick={() => elegirPeriodo(p.value)}
               disabled={pending}
+              aria-pressed={tipoActivo === p.value}
               className={cn(
-                "h-11 rounded-md border px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60",
+                "h-11 rounded-md border px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
                 tipoActivo === p.value
                   ? "border-primary bg-accent text-foreground"
                   : "border-border text-muted-foreground hover:bg-accent",
@@ -131,8 +132,9 @@ export function ReportesClient({ reporteInicial }: Props) {
             type="button"
             onClick={() => setTipoActivo("personalizado")}
             disabled={pending}
+            aria-pressed={tipoActivo === "personalizado"}
             className={cn(
-              "h-11 rounded-md border px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60",
+              "h-11 rounded-md border px-4 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
               tipoActivo === "personalizado"
                 ? "border-primary bg-accent text-foreground"
                 : "border-border text-muted-foreground hover:bg-accent",
@@ -166,7 +168,7 @@ export function ReportesClient({ reporteInicial }: Props) {
                 className="h-11 font-mono text-sm"
               />
             </div>
-            <Button onClick={aplicarPersonalizado} disabled={pending} className="clay-cta h-11">
+            <Button onClick={aplicarPersonalizado} disabled={pending} className="h-11">
               Aplicar
             </Button>
           </div>
@@ -174,14 +176,14 @@ export function ReportesClient({ reporteInicial }: Props) {
 
         {error && <ErrorBanner>{error}</ErrorBanner>}
 
-        <p className="mono text-[11px] text-muted-foreground">
+        <p className="etiqueta text-xs text-muted-foreground">
           {pending ? "Cargando…" : periodo.etiqueta}
         </p>
       </section>
 
       {/* ---- Resumen del periodo ---- */}
-      <section className="clay-panel rounded-xl bg-card p-5">
-        <h2 className="mono mb-3 text-[11px] text-muted-foreground">Resumen del periodo</h2>
+      <section className="superficie rounded-xl bg-card p-5">
+        <h2 className="mb-3 text-sm font-semibold">Resumen del periodo</h2>
 
         <div className="rep-grid gap-4">
           <div>
@@ -208,11 +210,11 @@ export function ReportesClient({ reporteInicial }: Props) {
 
         <div className="mt-4 flex flex-wrap items-baseline gap-x-8 gap-y-2 border-t border-border pt-3">
           <div>
-            <span className="mono text-[11px] text-muted-foreground">Tickets</span>
+            <span className="etiqueta text-xs text-muted-foreground">Tickets</span>
             <div className="text-xl font-semibold tabular-nums">{reporte.numTickets}</div>
           </div>
           <div>
-            <span className="mono text-[11px] text-muted-foreground">Ticket promedio</span>
+            <span className="etiqueta text-xs text-muted-foreground">Ticket promedio</span>
             <div className="text-xl font-semibold tabular-nums">{formatPeso(reporte.ticketPromedio)}</div>
           </div>
         </div>
@@ -221,22 +223,22 @@ export function ReportesClient({ reporteInicial }: Props) {
           <div className="rep-grid mt-4 gap-4 border-t border-border pt-3">
             {formas.length > 0 && (
               <div className="flex flex-col gap-1">
-                <span className="mono text-[11px] uppercase text-muted-foreground">Pagos por forma</span>
+                <span className="text-xs font-semibold text-muted-foreground">Pagos por forma</span>
                 {formas.map(([forma, monto]) => (
                   <div key={forma} className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">{FORMAS_LABEL[forma]}</span>
-                    <span className="mono tabular-nums">{formatPeso(monto)}</span>
+                    <span className="etiqueta tabular-nums">{formatPeso(monto)}</span>
                   </div>
                 ))}
               </div>
             )}
             {abonos.length > 0 && (
               <div className="flex flex-col gap-1">
-                <span className="mono text-[11px] uppercase text-muted-foreground">Abonos de crédito por forma</span>
+                <span className="text-xs font-semibold text-muted-foreground">Abonos de crédito por forma</span>
                 {abonos.map(([forma, monto]) => (
                   <div key={forma} className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">{FORMAS_LABEL[forma]}</span>
-                    <span className="mono tabular-nums">{formatPeso(monto)}</span>
+                    <span className="etiqueta tabular-nums">{formatPeso(monto)}</span>
                   </div>
                 ))}
               </div>
@@ -247,10 +249,10 @@ export function ReportesClient({ reporteInicial }: Props) {
 
       <div className="rep-grid-3 flex flex-col gap-4">
         {/* ---- Ganancia ---- */}
-        <section className="clay-panel rounded-xl bg-card p-5">
+        <section className="superficie rounded-xl bg-card p-5">
           <div className="flex items-center gap-2">
             <TrendingUp className="size-4 text-muted-foreground" />
-            <h2 className="mono text-[11px] text-muted-foreground">Ganancia</h2>
+            <h2 className="text-sm font-semibold">Ganancia</h2>
           </div>
           {sinDatosTotal ? (
             <>
@@ -285,10 +287,10 @@ export function ReportesClient({ reporteInicial }: Props) {
         </section>
 
         {/* ---- Inventario ---- */}
-        <section className="clay-panel rounded-xl bg-card p-5">
+        <section className="superficie rounded-xl bg-card p-5">
           <div className="flex items-center gap-2">
             <Package className="size-4 text-muted-foreground" />
-            <h2 className="mono text-[11px] text-muted-foreground">Inventario</h2>
+            <h2 className="text-sm font-semibold">Inventario</h2>
           </div>
           <div className="mt-3 font-heading text-xl font-semibold tabular-nums text-amber-text">
             {formatPeso(inventario.valorTotal)}
@@ -303,13 +305,13 @@ export function ReportesClient({ reporteInicial }: Props) {
           )}
           {inventario.stockBajo.length > 0 && (
             <div className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
-              <span className="mono text-[11px] uppercase text-muted-foreground">Stock bajo</span>
+              <span className="text-xs font-semibold text-muted-foreground">Stock bajo</span>
               {inventario.stockBajo.slice(0, 5).map((p) => (
                 <div key={p.id} className="flex items-center justify-between text-xs">
                   <span className="truncate text-muted-foreground">{p.nombre}</span>
                   <span
                     className={cn(
-                      "mono shrink-0 tabular-nums",
+                      "etiqueta shrink-0 tabular-nums",
                       p.existencia < 0 ? "font-semibold text-destructive" : "text-warning",
                     )}
                   >
@@ -319,7 +321,7 @@ export function ReportesClient({ reporteInicial }: Props) {
                 </div>
               ))}
               {inventario.stockBajo.length > 5 && (
-                <Link href="/catalogo" className="mono mt-1 flex items-center gap-1 text-[11px] text-primary hover:underline">
+                <Link href="/catalogo" className="etiqueta mt-1 flex items-center gap-1 text-xs text-primary hover:underline">
                   y {inventario.stockBajo.length - 5} más en Catálogo
                   <ArrowRight className="size-3" />
                 </Link>
@@ -329,13 +331,13 @@ export function ReportesClient({ reporteInicial }: Props) {
         </section>
 
         {/* ---- Cuentas por cobrar ---- */}
-        <section className="clay-panel rounded-xl bg-card p-5">
+        <section className="superficie rounded-xl bg-card p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Users className="size-4 text-muted-foreground" />
-              <h2 className="mono text-[11px] text-muted-foreground">Cuentas por cobrar</h2>
+              <h2 className="text-sm font-semibold">Cuentas por cobrar</h2>
             </div>
-            <Link href="/clientes" className="mono flex items-center gap-1 text-[11px] text-primary hover:underline">
+            <Link href="/clientes" className="-my-3 flex h-11 items-center gap-1 px-1 text-sm text-primary hover:underline">
               Ver clientes
               <ArrowRight className="size-3" />
             </Link>
@@ -348,24 +350,24 @@ export function ReportesClient({ reporteInicial }: Props) {
       </div>
 
       {/* ---- Más vendidos ---- */}
-      <section className="clay-panel rounded-xl bg-card">
+      <section className="superficie rounded-xl bg-card">
         <div className="border-b border-border px-5 py-3">
-          <h2 className="mono text-[11px] text-muted-foreground">Más vendidos (por importe)</h2>
+          <h2 className="text-sm font-semibold">Más vendidos (por importe)</h2>
         </div>
         {reporte.masVendidos.length === 0 ? (
           <p className="px-5 py-8 text-center text-sm text-muted-foreground">
             Sin ventas en este periodo.
           </p>
         ) : (
-          <ul className="flex flex-col gap-2 p-3">
+          <ul className="flex flex-col px-3 py-1">
             {reporte.masVendidos.map((p, i) => (
-              <li key={p.productoId ?? p.nombre} className="clay-renglon-discreto flex items-center gap-3 rounded-lg bg-card px-4 py-2.5">
-                <span className="mono w-5 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.nombre}</span>
-                <span className="mono w-20 shrink-0 text-right text-xs text-muted-foreground">
+              <li key={p.productoId ?? p.nombre} className="renglon-lista flex items-center gap-3 rounded-lg bg-card px-4 py-2.5">
+                <span className="etiqueta w-5 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium" title={p.nombre}>{p.nombre}</span>
+                <span className="etiqueta w-20 shrink-0 text-right text-xs text-muted-foreground">
                   {p.vendidoPor === "peso" ? `${p.cantidad} kg` : p.vendidoPor === "unidad" ? `× ${p.cantidad}` : p.cantidad}
                 </span>
-                <span className="mono w-24 shrink-0 text-right text-sm font-medium tabular-nums">
+                <span className="etiqueta w-24 shrink-0 text-right text-sm font-medium tabular-nums">
                   {formatPeso(p.importe)}
                 </span>
               </li>

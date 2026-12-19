@@ -1,6 +1,6 @@
 # ENSOULVE Brasa — Sistema de Diseño (UI Kit)
 
-*Cierra la brecha I6. Fecha: 25 de junio de 2026 · actualizado 28-jun-2026 (modo claro/oscuro, §2 y §8).*
+*Cierra la brecha I6. Fecha: 25 de junio de 2026 · actualizado 28-jun-2026 (modo claro/oscuro, §2 y §8) · **18-dic-2026: rediseño con menú lateral y superficies planas** (§1, §3, §6, §10; ver [ESTADO](../_meta/ESTADO_DEL_PROYECTO.md)).*
 **Para qué:** que las ~50 pantallas se construyan **consistentes y bonitas** sin reinventar estilos. Es la guía visual para Claude Code y para cualquier diseñador.
 **Base:** paleta "brasa" de ENSOULVE (igual que la web y los mockups) — ver [Pantallas_Clave_Mockups.html](Pantallas_Clave_Mockups.html). **El sistema tiene dos temas:** oscuro ("brasa") y **claro (default)** — ver §2 (tokens) y §8 (selector).
 
@@ -23,7 +23,7 @@
 ---
 
 ## 1. Principios de diseño
-1. **Familiar pero mejor:** mismo layout que Soft Restaurant, piel brasa moderna.
+1. **Propio, no copia:** *(decisión de Abraham, 18-dic-2026: "ya estoy harto de querer copiar Soft Restaurant, no somos ellos")* — se conserva lo que el cajero ya sabe hacer (escanear, Enter, teclas universales), pero el **layout es de brasa**: menú lateral oscuro, superficies planas, jerarquía por tipografía. Soft Restaurant y Eleventa son referencia de **qué** necesita el negocio, no de **cómo** se ve.
 2. **Táctil primero:** botones grandes, pensados para dedos en tablet/celular en hora pica.
 3. **Legible a distancia:** la cocina y la caja se ven de lejos; contraste alto, números grandes.
 4. **Rápido:** lo más usado (cobrar, enviar comanda) a un toque, sin menús escondidos.
@@ -37,8 +37,9 @@
 
 | Token (semántico) | Oscuro ("brasa") | Claro (default) | Uso |
 |---|---|---|---|
-| `--bg` | `#141210` | `#EFE8DA` | Fondo principal (lienzo cálido) |
-| `--surface` | `#1C1916` | `#F8F3E9` | Tarjetas / superficies |
+| `--bg` | `#141210` | `#F3EFE7` | Fondo principal (lienzo cálido; claro era `#EFE8DA` hasta el 18-dic-2026) |
+| `--surface` | `#1C1916` | `#FBF9F5` | Tarjetas / superficies (claro era `#F8F3E9`) |
+| `--sidebar` | `#0E0C0A` | `#1D1A16` | **Menú lateral: oscuro en los dos temas** (18-dic-2026). Texto `#ECE6DA` (14:1), secundario `#A39888` (6.1:1), activo ámbar `#E0A458` (7.9:1) |
 | `--surface-2` | `#221E18` | `#FFFFFF` | Paneles elevados (más claros = más elevado) |
 | `--ink` | `#F2EDE3` | `#221E18` | Texto principal (16.6 / 13.6 — AA) |
 | `--muted` | `#A89D8C` | `#6B6254` | Texto secundario (7.0 / 4.92 — AA) |
@@ -53,7 +54,7 @@
 
 | Estado | Oscuro | Claro | Nota |
 |---|---|---|---|
-| **Libre / éxito** | verde `#6FB07A` | verde `#237A3C` | en claro va como chip/borde **con etiqueta de texto** |
+| **Libre / éxito** | verde `#6FB07A` | verde `#1F7037` (era `#237A3C`: 4.2 sobre `--accent`) | en claro va como chip/borde **con etiqueta de texto** |
 | **Ocupada / error / peligro** | rojo `#C9685F` | rojo `#B23B36` (4.82 — AA) | |
 | **Cuenta impresa / info** | azul `#6E93C9` | azul `#2F66B0` (4.72 — AA) | |
 | **Alerta / atención** | ámbar `#E0913F` | ámbar `#8A5A1E` (4.84 — AA) | |
@@ -67,7 +68,8 @@
 |---|---|---|
 | Títulos / números | **Space Grotesk** (600/700) | Encabezados, montos, números de mesa |
 | Cuerpo | **Inter** (400/500/600) | Texto general, listas |
-| Etiquetas mono | **IBM Plex Mono** (400/500) | Folios, datos técnicos, "CANTIDAD", horas |
+| Etiquetas (`.etiqueta`) | **Inter** con cifras tabulares | Rótulos chicos, folios, horas, conteos. *Desde el 18-dic-2026 ya no es IBM Plex Mono en mayúsculas* (§6.2) |
+| Captura de cifras | **IBM Plex Mono** (`font-mono`) | Solo campos donde se teclea dinero o cantidades (MoneyInput, producto libre) |
 
 **Escala mínima táctil:** cuerpo ≥ 14px; montos/totales ≥ 18px; números de mesa ≥ 17px; botones de cobro grandes.
 
@@ -77,7 +79,7 @@
 - **Botón CTA (amber):** fondo `--amber`, texto `--bg`, radio 9–11px, alto ≥ 44px (táctil).
 - **Botón fantasma:** borde `--line-strong`, texto `--ink`.
 - **Tarjeta:** fondo `--surface(-2)`, borde `--line-strong`, radio 10–14px.
-- **Barra de menú (estilo SR):** degradado ámbar profundo, ítems claros.
+- **Menú lateral (18-dic-2026):** superficie `--sidebar` oscura, grupos "Operación" (todos) y "Negocio" (solo dueño) a la vista, sin submenús. Activo = fondo un escalón más claro + barra ámbar de 3 px al borde. Ver §10.
 - **Toolbar de iconos:** botones cuadrados 30–34px, icono ámbar.
 - **Teclado numérico (cobro):** botones grandes, ENTER en ámbar.
 - **Matriz de productos:** botones con nombre + precio (ámbar) + foto opcional; favoritos resaltados.
@@ -100,42 +102,42 @@ Cada pantalla debe diseñarse con sus 5 estados:
 La sensación de "sistema vivo y bien hecho" viene de **craft** (oficio), no de efectos:
 - **Color sólido, plano y cálido.** Botones **sólidos** (sin gradiente ni brillo); el ámbar habla por su tono. Un cambio real al presionar (no glow).
 - **Profundidad por jerarquía y hairlines**, no por sombras flotantes: bordes finos intencionales, valores de superficie ligeramente distintos para separar capas. **Una sola** sombra discreta donde hay elevación real (el marco), no en cada tarjeta.
-- **Textura real:** **grano (grain)** sutil para calidez tipo "papel/brasa" — eso da vida sin glow. **Solo en modo claro** (§6.1) — en oscuro se retiró el 27-jul-2026, ver la nota en esa sección antes de asumir que existe ahí.
+- **Sin textura ni relieve** (18-dic-2026, §6.1): el grano de papel y el claymorphism se retiraron. El carácter lo dan el menú lateral oscuro, la tipografía y el ámbar usado una sola vez por pantalla.
 - **Jerarquía tipográfica fuerte y variada** (tamaños/pesos deliberados) + espaciado intencional (no el mismo padding/radius en todo).
 - **Movimiento con propósito:** transiciones suaves *eased* (120–180ms) que comunican intención; nada de fade-ins de plantilla ni hovers que "saltan".
 - **Un solo acento por pantalla** (la acción principal en ámbar sólido); el resto, callado.
 
-### 6.1 · El grano — receta canónica (SOLO modo claro)  *(construido en Sprint 17, 25-jul-2026; oscuro retirado 27-jul-2026 — ver nota abajo)*
+### 6.1 · Superficies planas — receta vigente  *(18-dic-2026; reemplaza el grano del Sprint 17 y el claymorphism de los Sprints 15-16)*
 
-Una sola utilidad `.grano` en `@layer components` de `src/app/globals.css` — **un solo lugar donde ajustarla**, mismo criterio que las 5 recetas clay. El grano vive en el **`background-image` del propio elemento** (con `background-blend-mode`), **no** en un pseudo-elemento separado — ver el porqué en la nota de abajo.
+Abraham pidió el rediseño ("está feo el actual… no IA"). La revisión del 9-dic-2026 ya había marcado que el relieve chocaba con la regla de [Anti_Look_IA.md](Anti_Look_IA.md). Se retiró todo efecto de volumen y textura; quedan cuatro clases en `src/app/globals.css` (`@layer components`):
 
-```css
-.grano,
-.clay-panel {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E");
-  background-blend-mode: multiply;
-}
-/* .dark .grano, .dark .clay-panel → background-image: none (sin grano, ver nota) */
-```
+| Clase | Qué es | Receta |
+|---|---|---|
+| `.superficie` | Panel / tarjeta (antes `.clay-panel`) | `bg-card` + línea de 1 px (`box-shadow: 0 0 0 1px var(--border)`) |
+| `.superficie-bloque` | Bloque dentro de un panel: total, línea de compra (antes `.clay-renglon`) | misma línea |
+| `.renglon-lista` | Renglón de lista: ticket, clientes, catálogo (antes `.clay-renglon-discreto`) | sin caja; solo la división de abajo. `.renglon-resaltado` = anillo `--success` de 2 px |
+| `.insignia` | Ícono de cabecera en login/PIN y estado vacío | cuadro con línea |
 
-**Dónde va:** el fondo de la app en modo claro (contenedor raíz de `app-shell.tsx`, clase `.grano`) y los `.clay-panel` directo en el selector (así cualquier panel clay lo hereda sin agregar la clase a mano).
-**Dónde NO va, nunca:** el ticket impreso (`--paper`, `recibo-termico.tsx` — el grano en papel térmico no existe y ensucia el render), los flotantes chicos (dropdowns, modales, toasts), **ni modo oscuro** (ver nota abajo).
+El botón principal es ámbar **sólido**, sin sombra (`.clay-cta` desapareció). La línea va con `box-shadow` y no con `border` a propósito: no ocupa espacio de caja, así el cambio no movió ningún pixel (el renglón del ticket sigue midiendo 56 px). Las ventanas flotantes (diálogos, menús) sí conservan su sombra: ahí hay elevación real.
 
-**⚠️ Modo oscuro NO lleva grano (retirado 27-jul-2026, reportado por Abraham: "no me gusta el fondo gris").** Se probaron dos correcciones en el mismo bloque de `globals.css` — bajar `opacity` de `.3` a `.2`, y teñir el ruido de ámbar con un `feColorMatrix` a medida — y ninguna cambió la percepción: verificado con Canvas 2D que `--background`/`--card` en oscuro tienen solo 3-4 unidades de separación entre canales R/G/B (casi negro puro, contra 21 unidades en claro), y a esa luminancia tan baja el ojo ya no distingue matiz — cualquier textura de alto contraste ahí se lee como estática gris sin importar el color del ruido. No es un bug de implementación, es un límite perceptual del fondo. La textura/profundidad en oscuro la sigue dando la sombra clay de 3 capas de `.clay-panel` (§ receta clay), que no depende de percibir matiz. Si algún día se sube la calidez base de `--background`/`--card` en oscuro (cambio de paleta, no de esta receta), se puede reintentar — hasta entonces, no reintroducir `background-image` en `.dark .grano`/`.dark .clay-panel`.
+**Revisión de UI/UX del 18-dic-2026 (mismo PR), reglas que salieron de ahí:**
+- **Títulos de sección** (el nombre de una tarjeta: "Turno actual", "Equipo", "Movimientos de caja") van en `text-sm font-semibold` color de texto normal. Los rótulos de un dato ("Total", "Vendido hoy") y los subtítulos dentro de una tarjeta ("Pagos por forma") sí van en `text-xs text-muted-foreground`.
+- **Listas:** los renglones viven dentro de UN panel `.superficie`, sin espacio entre ellos; la división la da `.renglon-lista` y el último no la lleva. Nada de renglones sueltos como tarjetas.
+- **Foco:** línea sólida, nunca halo translúcido. Campos: borde + `ring-1` del color `--ring`. Botones: `ring-2` con `ring-offset-2` (se ve también sobre el botón ámbar).
+- **Un ámbar por pantalla:** los botones de apoyo junto a un CTA (buscar en cobro, "Enviar" por WhatsApp) van en `variant="outline"`.
+- **Selección en botones de filtro** (Hoy / Ayer…, Turno abierto / Todas hoy): `bg-accent` + `font-medium` y `aria-pressed`.
+- **Textos para personas, no claves:** nada de claves de base en pantalla (`cobro_mostrador`, `America/Mazatlan`, "cola offline"): se traducen ("Cobro de mostrador", "Hora de Mazatlan", "ventas guardadas sin internet").
+- **Marca:** `src/components/marca.tsx` (`LogoBrasa` + `Marca`) es el único dibujo del logo: menú lateral, barra del celular, inicio de sesión y alta.
 
-**Por qué es `background-image` + `background-blend-mode` y no un `::after` con `mix-blend-mode`:** la primera versión (25-jul, mismo día) usaba un pseudo-elemento (`position:absolute` + `mix-blend-mode` + `isolation:isolate` + `z-index:-1`, para protegerlo de comerse clics y quedar detrás del contenido). Computaba bien pero **no se veía nada**: `isolation:isolate` abre un grupo de composición nuevo y transparente, el `::after` es el único contenido pintado ahí, y `multiply`/`overlay` contra un backdrop transparente no produce nada visible — confirmado en vivo por Cowork en los dos temas, subiendo la opacidad hasta 12x el valor de producción sin que apareciera textura. `background-blend-mode` evita el problema de raíz: mezcla la imagen directo contra el `background-color` REAL del elemento (`--card`/`--background`), vive en la capa de fondo por construcción (detrás de todo el contenido, sin pseudo-elemento, sin z-index, sin isolation) y no necesita `pointer-events: none` — el fondo nunca intercepta un clic. **No reintroducir el mecanismo de `::after`.**
+**No reintroducir** sombras de relieve, insets ni el grano sin una decisión nueva de Abraham. La historia de esas recetas queda en [Rediseno_Claymorphism_Spec.md](Rediseno_Claymorphism_Spec.md) (marcado como reemplazado) y en el git log.
 
-**La intensidad se calibra con el atributo `opacity` DENTRO del SVG**, no con `opacity` de CSS en el selector (aquí no hay una capa CSS separada que bajar).
+### 6.2 · Etiquetas chicas  *(18-dic-2026; reemplaza la regla de mono-mayúscula del 25-jul-2026)*
 
-**Restricciones no negociables (modo claro, el único que lo lleva):** el contraste WCAG AA se re-verifica después de aplicarlo (§7); si un par texto/fondo cae por debajo de AA, se **baja la `opacity` dentro del SVG** — nunca se cambia el color del texto. `.12` es el valor más alto que deja a **todos** los pares texto/fondo de §7 con margen sobre 4.5 (medido con Canvas 2D real — mismo `background-blend-mode` que aplica el navegador — promediando la textura completa contra `--card`/`--background`; a la primera prueba visual, `.5`, `--amber-text` y `--destructive` sobre `--background` caían a 4.49/4.48). Si se sube la opacidad, repetir esa medición antes de darla por buena a ojo. Los clics no dependen de `pointer-events` aquí (no hay pseudo-elemento que gestionar), pero se prueban igual con clics reales.
+La revisión del 9-dic-2026 encontró que tanto texto de máquina en mayúsculas (`0 ARTÍCULOS`, `IMPRESIÓN POR NAVEGADOR`, `↑↓ RENGLÓN`) se veía técnico y le costaba leerlo a una persona mayor. Ahora:
 
-### 6.2 · Cuándo usar mono-mayúscula  *(regla cerrada 25-jul-2026)*
-
-La mono-mayúscula (`--font-mono` + `uppercase` + `tracking`) es un recurso de identidad fuerte. Antes del Sprint 17 estaba aplicada a *todo* lo pequeño (`TICKET`, `0 ARTÍCULOS`, `AGENTE CONECTADO`, `EXACTA: COSTO DEL MOMENTO DE LA VENTA`…) — y cuando todo grita, nada se oye.
-
-- **Sí:** títulos de sección y datos tabulares/numéricos.
-- **No:** notas al pie, aclaraciones y textos explicativos → `text-xs text-muted-foreground` en *sentence case*.
-- **El *eyebrow* no repite el `h1`.** Se queda solo con lo que aporta información: el nombre del negocio (`Tienda Piloto · Comercio`).
+- **`.etiqueta`** (antes `.mono`): Inter, en el uso de mayúsculas del propio texto (*sentence case*), cifras tabulares. Mínimo **12 px** (`text-xs`); el 11 px salió de la app.
+- La jerarquía la dan el tamaño, el peso y el color (`text-muted-foreground`), no las mayúsculas.
+- **Sin *eyebrow* con el nombre del negocio** arriba de cada título: el negocio y la caja ya están en el menú lateral. El `h1` va solo. En `/cobro` el `h1` es `sr-only` para darle ese alto al panel de pago.
 - **Un conteo, una vez por pantalla.** Nada de la pastilla arriba y el mismo número repetido abajo.
 
 ### 6.3 · Color semántico — un color, un trabajo  *(regla cerrada 25-jul-2026)*
@@ -163,7 +165,7 @@ Medido (no a ojo) con la fórmula de luminancia relativa WCAG, en **ambos temas*
 **Modo claro (default):**
 - **Pasan AA** (≥4.5): `--ink #221E18` (13.6 sobre fondo), `--muted #6B6254` (4.92 fondo / 5.42 tarjeta), `--amber-text #8A5A1E` (4.84), **texto blanco** sobre el CTA `--amber #94591A` (5.67), y estados rojo `#B23B36` (4.82) / azul `#2F66B0` (4.72) / alerta `#8A5A1E` (4.84).
 - `--faint #807766` (3.77) → **solo texto grande/decorativo** (AA-grande).
-- **Verde de estado `#237A3C`**: va como **chip/borde con etiqueta de texto** (AA-grande), nunca como color solo — cumple la regla de "no depender del color".
+- **Verde de estado `#1F7037`** (era `#237A3C`, 18-dic-2026): va como **chip/borde con etiqueta de texto** (AA-grande), nunca como color solo — cumple la regla de "no depender del color".
 - **OJO:** sobre el relleno ámbar del CTA en claro va **texto blanco**; el `--ink` oscuro NO contrasta (2.9 — falla).
 
 **Comunes a ambos temas:** objetivos táctiles ≥ 44×44px · no depender solo del color (el semáforo lleva texto/monto) · pensado para **personal de cualquier edad** y pantallas con reflejo (caja con sol, cocina). Hairlines de borde son suaves **a propósito** (no son texto; no aplican el umbral AA).
@@ -182,9 +184,9 @@ Medido (no a ojo) con la fórmula de luminancia relativa WCAG, en **ambos temas*
 - **Futuro (opcional, no ahora):** "Seguir el sistema" (tomar claro/oscuro del SO) y override por usuario quedan como mejora posterior; hoy se construye solo claro/oscuro manual por dispositivo.
 
 ### Reglas de marca en AMBOS temas (anti-look-IA, §6)
-- El cambio de tema **NO** introduce gradientes, glows ni glassmorphism en ninguno de los dos. Claro = papel cálido y plano + hairlines; oscuro = brasa. Mismo **oficio**, distinta piel.
+- El cambio de tema **NO** introduce gradientes, glows ni glassmorphism en ninguno de los dos. Claro = papel cálido y plano + hairlines; oscuro = brasa. Mismo **oficio**, distinta piel. El **menú lateral es oscuro en los dos**.
 - **Un solo acento por pantalla** (ámbar sólido) en los dos temas.
-- El **grano/textura** se mantiene sutil y cálido también en claro (evita el blanco clínico de plantilla IA).
+- Las superficies claras son blanco **cálido** (`#FBF9F5`), nunca `#FFF` puro (evita el blanco clínico de plantilla IA).
 - Iconos Lucide monocromáticos que toman `currentColor` → se adaptan solos al tema.
 
 ### Implementación (para Claude Code)
@@ -200,31 +202,35 @@ Medido (no a ojo) con la fórmula de luminancia relativa WCAG, en **ambos temas*
 
 ---
 
-## 10. Layout y densidad (ancho por tipo de pantalla)  *(decisión 28-jun-2026)*
+## 10. Layout: menú lateral + contenido  *(18-dic-2026; reemplaza la barra superior del 28-jun-2026)*
 
-**Problema que resuelve:** un POS se usa en monitores anchos; un contenedor centrado angosto (estilo página web) desperdicia la pantalla y aprieta el trabajo. Pero estirar formularios a todo lo ancho cansa la lectura. Por eso el ancho **depende del tipo de pantalla**.
+`src/components/app-shell.tsx`. El menú vive a la izquierda y el contenido ocupa el resto (`max-w-[1440px]`, `px-8 py-6`; `p-4` en celular).
 
-| Tipo de pantalla | Ancho | Por qué |
-|---|---|---|
-| **Operativa** (cobro/mostrador, inventario, listas densas, futuros KDS) | **`max-w-7xl mx-auto px-8`** (header y main) — 1280px máximo centrado con 32px de respiro lateral. | La caja necesita espacio: ticket grande + matriz de productos + teclado de cobro. No pegado al borde, pero tampoco sin tope. |
-| **Formulario / lectura** (login, configuración) | **Centrado y angosto** (login ≈`max-w-sm`; configuración ≈`max-w-2xl/3xl`). | Líneas cortas se leen y se llenan mejor. |
+| Ancho de ventana | Menú |
+|---|---|
+| **≥ 1200 px** | Completo, 248 px: marca, negocio y caja, grupos con nombres, persona y acciones abajo. Un botón lo compacta a 72 px (solo íconos); la preferencia se guarda por dispositivo (`src/lib/preferencias/menu-compacto.ts`). |
+| **640–1199 px** (tablet, laptop chica) | Siempre compacto (72 px), para dejarle el ancho al cobro. |
+| **< 640 px** (celular) | Sin menú lateral: barra oscura de 56 px con "Menú" (abre el mismo menú como panel deslizable, Base UI `Dialog`: atrapa el foco, Esc cierra) y el indicador de sincronización. |
 
-> **Regla:** la **barra superior** usa el **mismo ancho y padding** que el contenido operativo (`max-w-7xl mx-auto px-8`), para que logo, navegación y controles queden alineados con lo de abajo. Si se cambia el ancho del main, cambiar también el header.
+- **Tokens dentro del menú:** `.shell-oscuro` reasigna `--foreground`, `--muted`, `--border`, `--primary`, `--ring`… a los `--sidebar-*`, así los botones `ghost`, el indicador de sincronización y el foco se pintan bien sobre el fondo oscuro sin variantes nuevas. Los menús desplegables salen en un portal y conservan el tema normal.
+- **Teclado:** un solo Tab-stop en el menú (el de la sección activa); ↑/↓/Inicio/Fin se mueven entre secciones. Sin F-keys.
+- **Tablas que dependen del ancho:** usa **container queries** sobre el contenedor de la tabla, no media queries de la ventana (con el menú, la ventana ya no dice cuánto cabe). Ejemplo: `.cat-table-wrap` en `catalogo-client.tsx`.
 
-### Header responsive (mobile < 640px) — patrón obligatorio
-**Tailwind v4 no genera responsive prefixes en este proyecto** (`lg:flex`, `sm:block`, etc. nunca llegan al bundle). El patrón correcto para comportamiento responsive es un `<style>` tag con media queries directas + clases nominadas:
+### Responsive — patrón obligatorio
+**Tailwind v4 no genera responsive prefixes en este proyecto** (`lg:flex`, `sm:block`, etc. nunca llegan al bundle). El patrón correcto es un `<style>` tag con media queries directas + clases nominadas (ver `CSS_SHELL` en `app-shell.tsx`):
 
 ```tsx
 <style>{`
+  @media (max-width: 1199px) {
+    .shell-lateral { width: 72px; }
+    .shell-lateral .shell-solo-completo { display: none !important; }
+  }
   @media (max-width: 639px) {
-    .shell-user-info { display: none !important; }
-    .shell-nav-label { display: none !important; }
-    .shell-logo-text { display: none !important; }
+    .shell-lateral { display: none; }
+    .shell-barra-movil { display: flex; }
   }
 `}</style>
 ```
-
-En mobile el header queda: **ícono de tienda · íconos de nav · toggle de tema · logout** — limpio, sin texto que desborde. El nombre/rol y los labels de nav se muestran solo en ≥ 640px. Aplicar este mismo patrón en cualquier componente que necesite comportamiento responsive.
 
 ### Objetivos táctiles (refuerza §7 — WCAG 2.5.5)
 - **Controles operativos ≥ 44×44px.** Es un POS táctil (tablet/celular en mostrador). Los controles compactos de shadcn (`size="sm"` ≈28px, `size="icon"` ≈32px) **se quedan cortos** para dedos en hora pica → en barra superior y pantallas operativas usar **≥44px** (alto `h-11`, íconos `size-11`).

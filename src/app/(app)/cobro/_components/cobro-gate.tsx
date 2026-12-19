@@ -17,7 +17,6 @@ import Link from "next/link";
 import { Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { EstadoVacio } from "@/components/ui/estado-vacio";
 import { leerEstadoTurnoLocalCrudo } from "@/lib/offline/turno-local";
 import { CobroClient } from "./cobro-client";
@@ -48,12 +47,12 @@ export function CobroGate({ hayTurnoInicial, productosIniciales, clientesInicial
 
   if (!hayTurno) {
     return (
-      <div className="clay-panel flex min-h-[26rem] flex-col items-center justify-center rounded-xl bg-card p-8">
+      <div className="superficie flex min-h-[26rem] flex-col items-center justify-center rounded-xl bg-card p-8">
         <EstadoVacio
           icono={Clock}
           mensaje="No tienes un turno abierto. Ábrelo para empezar a cobrar."
           accion={
-            <Link href="/turno" className={cn(buttonVariants({ className: "h-11" }), "clay-cta")}>
+            <Link href="/turno" className={buttonVariants({ className: "h-11" })}>
               Abrir turno
             </Link>
           }

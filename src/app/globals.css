@@ -90,43 +90,51 @@ html {
 
 /* ---------------- Tema CLARO (default) — papel cálido ---------------- */
 :root {
-  --background: #efe8da;
+  --background: #f3efe7;
   --foreground: #221e18;
-  --card: #f8f3e9;
+  --card: #fbf9f5;
   --card-foreground: #221e18;
-  --popover: #f8f3e9; /* blanco cálido (= --card), no #fff puro — evita el "blanco clínico" */
+  --popover: #fbf9f5; /* blanco cálido (= --card), no #fff puro — evita el "blanco clínico" */
   --popover-foreground: #221e18;
   --primary: #94591a; /* CTA ámbar; texto BLANCO encima en claro */
   --primary-foreground: #ffffff;
-  --secondary: #f8f3e9;
+  --secondary: #fbf9f5;
   --secondary-foreground: #221e18;
-  --muted: #f8f3e9;
+  --muted: #efe9de;
   --muted-foreground: #6b6254;
-  --accent: #efe3ce;
+  --accent: #ece4d5;
   --accent-foreground: #221e18;
   --destructive: #b23b36;
   --destructive-foreground: #ffffff;
-  --border: #e2d9c8;
+  --border: #e2dacb;
   --input: #cfc4ae;
   --ring: #94591a;
-  --radius: 0.625rem;
+  --radius: 0.5rem;
 
   --amber-text: #8a5a1e; /* montos / enlaces */
   --faint: #807766;      /* solo texto grande/decorativo */
   --paper: #f7f2e8;      /* impresión de ticket (constante) */
-  --success: #237a3c;
+  --success: #1f7037; /* 18-dic-2026: antes #237a3c, quedaba en 4.2:1 sobre --accent */
   --success-foreground: #ffffff;
   --info: #2f66b0;
   --warning: #8a5a1e;
 
-  --sidebar: #f8f3e9;
-  --sidebar-foreground: #221e18;
-  --sidebar-primary: #94591a;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #efe3ce;
-  --sidebar-accent-foreground: #221e18;
-  --sidebar-border: #e2d9c8;
-  --sidebar-ring: #94591a;
+  /*
+    Menú lateral (rediseño 18-dic-2026): superficie oscura cálida en los dos
+    temas — es la identidad de "brasa" (carbón con la brasa ámbar). Contrastes
+    sobre --sidebar: foreground 14:1, muted 6.1:1, primary 7.9:1 (y en oscuro,
+    sobre #0e0c0a: 15.7, 6.9 y 8.9).
+  */
+  --sidebar: #1d1a16;
+  --sidebar-foreground: #ece6da;
+  --sidebar-muted: #a39888;
+  --sidebar-primary: #e0a458;
+  --sidebar-primary-foreground: #1d1a16;
+  --sidebar-accent: #2e2822;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #2e2822;
+  --sidebar-ring: #e0a458;
+  --sidebar-destructive: #ec8a80;
 }
 
 /* ---------------- Tema OSCURO ("brasa") ---------------- */
@@ -159,14 +167,18 @@ html {
   --info: #6e93c9;
   --warning: #e0913f;
 
-  --sidebar: #1c1916;
-  --sidebar-foreground: #f2ede3;
-  --sidebar-primary: #d89a4b;
+  /* Menú lateral: un escalón MÁS oscuro que --background, para que se
+     separe del contenido también en oscuro. */
+  --sidebar: #0e0c0a;
+  --sidebar-foreground: #ece6da;
+  --sidebar-muted: #a39888;
+  --sidebar-primary: #e0a458;
   --sidebar-primary-foreground: #141210;
-  --sidebar-accent: #2b2520;
-  --sidebar-accent-foreground: #f2ede3;
-  --sidebar-border: #2b2520;
-  --sidebar-ring: #d89a4b;
+  --sidebar-accent: #241f1a;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #241f1a;
+  --sidebar-ring: #e0a458;
+  --sidebar-destructive: #ec8a80;
 }
 
 @layer base {
@@ -179,220 +191,69 @@ html {
   body {
     @apply bg-background text-foreground;
   }
-  /* Etiqueta mono tipo SR (folios, "CANTIDAD", datos técnicos) */
-  .mono {
-    font-family: var(--font-mono);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
 }
 
 /*
-  Claymorphism completo en operación (Sprint 16, docs/06-entrega/
-  Sprint_16_Clay_Completo_Operacion.md). Receta — docs/02-producto/
-  Rediseno_Claymorphism_Spec.md §2 (panel/renglón/menú) y §2.1 (CTA, decisión
-  final 23-jul-2026: un solo botón de acción por pantalla, plastilina
-  completa, ya no hay versión plana/suavizada).
+  Superficies planas (rediseño del 18-dic-2026, reemplaza el claymorphism
+  de los Sprints 16-17 y el grano de papel). Decisión de Abraham: "está feo,
+  quiero algo mejor, no IA". Regla de Anti_Look_IA.md sin excepciones: color
+  sólido, hairlines, jerarquía por tipografía y espacio, un acento por
+  pantalla. Nada de sombras de relieve, insets ni texturas.
 
-  Valores CLARO: FINALES — segunda vuelta, 23-jul-2026 (columna "Valor final"
-  de la tabla de §2), no los de la primera recalibración (commit edd617c,
-  mismo día). Esa primera pasada se pasó de tueste: subió el CTA operativo a
-  rgba(120,70,10,0.7) — más opaco que el CTA de deleite/onboarding, que
-  siempre ha sido rgba(120,80,20,0.5) — invirtiendo la jerarquía de §2.1 (el
-  CTA debe ser IDÉNTICO en deleite y operación, nunca más intenso). Abraham
-  lo notó en vivo ("¿no crees que está demasiado exagerado?") y Cowork lo
-  confirmó objetivamente comparando contra el valor de deleite. Los de abajo
-  ya son los probados en vivo contra /cobro real: blur/spread suficiente
-  para notarse a escala de panel real (~1000px+, no las tarjetas de ~340px
-  del mockup de Rediseno_Claymorphism_Referencia.html), pero con la MISMA
-  opacidad que ya usaba deleite — el relieve se nota sin competir con el
-  CTA, que sigue siendo la superficie más expresiva de la pantalla.
-
-  Valores OSCUROS: derivados analógicamente del mismo criterio (externa a
-  negro y sube de opacidad, inset oscuro sube, inset claro baja mucho) —
-  verificados a ojo en el navegador en modo oscuro real contra /cobro,
-  /catalogo y /turno (a diferencia del claro, no se probaron overrides en
-  vivo). Si se vuelven a ajustar, un solo lugar para las 5 recetas.
+  La línea se dibuja con box-shadow (0 0 0 1px), no con border, a propósito:
+  no ocupa espacio de caja, así que cambiar de clay a plano no movió ni un
+  pixel ninguna pantalla (el renglón del ticket sigue midiendo 56 px).
 */
 @layer components {
-  /*
-    Grano (Sprint 17, docs/06-entrega/Sprint_17_Identidad_y_Consistencia.md
-    §B / Sistema_de_Diseno.md §6.1): textura real "papel/brasa" — el
-    reemplazo del glow (Anti_Look_IA.md).
-
-    Mecanismo: background-image (ruido SVG en data-URI) + background-blend-mode
-    en el propio elemento — NO un ::after separado. Se intentó primero como
-    pseudo-elemento con mix-blend-mode + isolation:isolate + z-index:-1 (para
-    protegerlo de comerse clics y quedar detrás del contenido) y NO SE VEÍA:
-    isolation:isolate abre un grupo de composición nuevo y transparente, el
-    ::after es el único contenido pintado ahí, y multiply/overlay contra un
-    backdrop transparente no produce nada visible (confirmado en vivo, en los
-    dos temas — subir la opacidad a 6-12x el valor de producción seguía sin
-    mostrar textura). background-blend-mode evita el problema de raíz: mezcla
-    la imagen directo contra el background-color REAL del elemento (--card /
-    --background), así que el multiply sí oscurece el crema (conservando el
-    tono, no lo desatura a gris) y por construcción vive en la capa de fondo
-    — detrás de todo el contenido, sin pseudo-elemento, sin z-index, sin
-    isolation y sin pointer-events (nada que gestionar: el fondo nunca
-    intercepta un clic). No reintroducir el mecanismo de ::after — ya se
-    probó y se descartó por esto.
-
-    La intensidad se calibra con el atributo `opacity` DENTRO del SVG (no con
-    opacity de CSS en el selector — aquí no hay capa CSS separada que bajar).
-    Se aplica al fondo de la app (app-shell.tsx) vía la clase .grano, y a
-    .clay-panel directo en el selector (así CUALQUIER panel clay lo hereda
-    sin tener que agregar la clase a mano en cada uso — un solo lugar donde
-    ajustarla, mismo criterio que las 5 recetas clay). NUNCA en el ticket
-    impreso (--paper) ni en dropdowns/modales/toasts.
-
-    Calibración de opacity (25-jul-2026): la primera prueba visual (0.5 en
-    el SVG) se veía bien y conservaba el tono, pero al re-verificar contraste
-    ya con el grano realmente pintando pixeles, --amber-text y --destructive
-    sobre --background caían a 4.49/4.48 (bajo AA) y --muted-foreground
-    quedaba en el filo. Se midió con canvas 2D real (mismo
-    background-blend-mode que aplica el navegador, no una aproximación) en
-    los pares texto/fondo de Sistema_de_Diseno.md §7, promediando la
-    textura completa. .12 (claro) / .3 (oscuro) es el valor más alto que deja
-    a TODOS los pares con margen sobre 4.5 — si se vuelve a subir, repetir
-    esta medición antes de dar por buena la calibración a ojo.
-  */
-  .grano,
-  .clay-panel {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E");
-    background-blend-mode: multiply;
-  }
-  /*
-    Oscuro: SIN grano (decisión final, 27-jul-2026 — revierte los dos
-    intentos anteriores de calibrar opacity/color en este mismo bloque).
-    Reportado por Abraham: "no me gusta el fondo gris en modo oscuro".
-
-    Se probaron dos hipótesis y las dos fallaron contra el mismo problema
-    de raíz: --background/--card en oscuro son casi negro puro (apenas 3-4
-    unidades de separación entre canales R/G/B; en claro son 21). (1) Bajar
-    opacity de .3 a .2 + desaturar el ruido — se veía "menos intenso" en
-    capturas automatizadas, pero Abraham lo revisó en producción con sus
-    propios ojos y seguía leyéndose gris. (2) Teñir el ruido de ámbar con un
-    feColorMatrix a medida (probado incluso con un tinte agresivo, R:G:B ≈
-    1:0.5:0.1) — sin cambio perceptible. Confirmado con Canvas 2D que ni
-    siquiera el promedio de color cambia de forma significativa: a una
-    luminancia tan baja (fondo ~20/255) la resolución de 8 bits por canal ya
-    no alcanza para que un matiz se perciba — cualquier textura de alto
-    contraste ahí se lee como estática gris sin importar de qué color sea
-    el ruido. No es un bug de implementación, es un límite perceptual del
-    propio fondo.
-
-    Decisión (con Abraham, 27-jul-2026): en vez de perseguir una calibración
-    que no puede funcionar, oscuro se queda SIN grano — la textura de
-    profundidad la sigue dando la sombra clay de 3 capas de `.clay-panel`
-    (ver abajo), que no depende de que el ojo perciba matiz. Claro conserva
-    su grano (§ arriba, .12 multiply) — ahí sí funciona porque el fondo
-    tiene margen de color de sobra. Si en el futuro se sube la calidez base
-    de --background/--card en oscuro (cambio de paleta más grande, no solo
-    de esta receta), se puede reintentar grano ahí — hasta entonces, no
-    reintroducir background-image en .dark .grano/.dark .clay-panel sin
-    antes subir esa calidez base.
-  */
-  .dark .grano,
-  .dark .clay-panel {
-    background-image: none;
+  /* Panel / tarjeta: fondo --card y una línea fina alrededor. */
+  .superficie {
+    box-shadow: 0 0 0 1px var(--border);
   }
 
-  .clay-panel {
-    box-shadow:
-      9px 11px 22px rgba(150, 128, 92, 0.38),
-      inset -3px -3px 7px rgba(150, 128, 92, 0.16),
-      inset 3px 3px 7px rgba(255, 255, 255, 0.65);
-  }
-  .dark .clay-panel {
-    box-shadow:
-      7px 9px 18px rgba(0, 0, 0, 0.48),
-      inset -3px -3px 6px rgba(0, 0, 0, 0.32),
-      inset 3px 3px 6px rgba(255, 255, 255, 0.05);
-  }
-
-  /* Renglón/tile completo — producto en lista, línea de ticket, tarjeta de cliente/proveedor. */
-  .clay-renglon {
-    box-shadow:
-      6px 7px 14px rgba(150, 128, 92, 0.34),
-      inset -2px -2px 5px rgba(150, 128, 92, 0.18),
-      inset 2px 2px 5px rgba(255, 255, 255, 0.6);
-  }
-  .dark .clay-renglon {
-    box-shadow:
-      5px 6px 12px rgba(0, 0, 0, 0.42),
-      inset -2px -2px 5px rgba(0, 0, 0, 0.3),
-      inset 2px 2px 5px rgba(255, 255, 255, 0.05);
+  /* Bloque dentro de un panel (total, línea de compra): misma línea. */
+  .superficie-bloque {
+    box-shadow: 0 0 0 1px var(--border);
   }
 
   /*
-    Renglón discreto (Spec §4, criterio de densidad): mismo radio, SOLO
-    sombra externa, sin insets — para listas largas donde el inset en cada
-    fila se ve cargado (ticket de 8-10+ líneas, catálogo con scroll). El
-    panel contenedor y el total/monto principal ya llevan el relieve
-    completo; los renglones internos alcanzan con esto.
+    Renglón de lista (ticket de cobro, catálogo, clientes): sin caja propia,
+    solo la división de abajo. Una lista de tarjetas redondeadas iguales es
+    justo el look genérico que se quiere evitar.
   */
-  .clay-renglon-discreto {
-    box-shadow: 6px 7px 14px rgba(150, 128, 92, 0.32);
-  }
-  .dark .clay-renglon-discreto {
-    box-shadow: 5px 6px 12px rgba(0, 0, 0, 0.38);
+  .renglon-lista {
+    border-radius: 0 !important;
+    box-shadow: inset 0 -1px 0 var(--border);
   }
 
   /*
-    Resalte del renglón recién agregado al ticket (Sprint 18 · C1): un anillo
-    interior --success sobre la MISMA sombra clay — box-shadow, no border, a
-    propósito: no ocupa espacio de caja, así que aparece y se retira sin
-    mover ni un pixel el renglón de 56px (Sprint 18 · A2). Vive ~600ms
-    (temporizador en cobro-client.tsx) y no deja rastro al quitarse.
+    Resalte del renglón recién agregado al ticket (Sprint 18 · C1): anillo
+    interior --success que no ocupa espacio de caja; vive ~600 ms
+    (temporizador en cobro-client.tsx).
   */
-  .clay-renglon-discreto.renglon-resaltado {
-    box-shadow: 6px 7px 14px rgba(150, 128, 92, 0.32), inset 0 0 0 2px var(--success);
-  }
-  .dark .clay-renglon-discreto.renglon-resaltado {
-    box-shadow: 5px 6px 12px rgba(0, 0, 0, 0.38), inset 0 0 0 2px var(--success);
+  /* El último renglón no lleva división: el borde del panel ya cierra. */
+  .renglon-lista:last-child {
+    box-shadow: none;
   }
 
-  /* CTA de acción principal — igual en deleite y operación (Spec §2.1). */
-  .clay-cta {
-    box-shadow:
-      5px 7px 15px rgba(120, 80, 20, 0.5),
-      inset -3px -3px 7px rgba(0, 0, 0, 0.2),
-      inset 3px 3px 7px rgba(255, 255, 255, 0.3);
-  }
-  .dark .clay-cta {
-    box-shadow:
-      5px 7px 15px rgba(0, 0, 0, 0.6),
-      inset -3px -3px 7px rgba(0, 0, 0, 0.28),
-      inset 3px 3px 7px rgba(255, 255, 255, 0.18);
+  .renglon-lista.renglon-resaltado {
+    box-shadow: inset 0 0 0 2px var(--success);
   }
 
-  /* Ítem de menú activo (app-shell.tsx) — control chico y frecuente, la más sutil de las cinco. */
-  .clay-nav-item {
-    box-shadow:
-      3px 4px 9px rgba(150, 128, 92, 0.35),
-      inset -1px -1px 3px rgba(150, 128, 92, 0.18),
-      inset 1px 1px 3px rgba(255, 255, 255, 0.55);
-  }
-  .dark .clay-nav-item {
-    box-shadow:
-      3px 4px 9px rgba(0, 0, 0, 0.4),
-      inset -1px -1px 3px rgba(0, 0, 0, 0.26),
-      inset 1px 1px 3px rgba(255, 255, 255, 0.05);
+  /* Ícono de cabecera en login/PIN: cuadro con línea, sin relieve. */
+  .insignia {
+    box-shadow: 0 0 0 1px var(--border);
   }
 
   /*
-    Input de texto (Spec §2, hallazgo de la revisión visual del 23-jul-2026):
-    a diferencia de panel/renglón/CTA/nav (que sobresalen), un campo de texto
-    se siente mejor HUNDIDO — solo insets, sin sombra externa.
+    Etiqueta chica (antes `.mono`: IBM Plex Mono en mayúsculas). La revisión
+    del 9-dic-2026 encontró que tanto texto de máquina en mayúsculas se veía
+    técnico y costaba leerlo a una persona mayor. Ahora es Inter normal, en
+    el uso de mayúsculas del propio texto, con cifras tabulares para que los
+    folios y montos alineen igual. Para una cifra que de verdad necesita
+    monoespaciada, usa `font-mono` (MoneyInput, producto libre).
   */
-  .clay-input {
-    box-shadow:
-      inset 2px 2px 5px rgba(150, 128, 92, 0.22),
-      inset -1px -1px 3px rgba(255, 255, 255, 0.6);
-  }
-  .dark .clay-input {
-    box-shadow:
-      inset 2px 2px 5px rgba(0, 0, 0, 0.35),
-      inset -1px -1px 3px rgba(255, 255, 255, 0.03);
+  .etiqueta {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.005em;
   }
 }

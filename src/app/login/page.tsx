@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useActionState, useEffect, useState } from "react";
-import { Store } from "lucide-react";
+
 import Link from "next/link";
 
 import { iniciarSesion, type LoginState } from "./actions";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { LogoBrasa, Marca } from "@/components/marca";
 import { PinEntradaClient } from "./_components/pin-entrada-client";
 import { AvisoSalida } from "./_components/aviso-salida";
 import { desactivarModoPin } from "@/lib/offline/pin";
@@ -77,18 +78,15 @@ export default function LoginPage() {
       </div>
 
       <div className="flex flex-1 items-center justify-center px-4 pb-20">
-        <div className="clay-panel w-full max-w-sm rounded-xl bg-card p-6">
+        <div className="superficie w-full max-w-sm rounded-xl bg-card p-6">
           <div className="mb-8 flex flex-col items-center gap-3 text-center">
-            <div className="clay-nav-item flex size-11 items-center justify-center rounded-lg bg-card">
-              <Store className="size-5 text-primary" />
+            <div className="flex items-center gap-2.5">
+              <LogoBrasa className="bg-[var(--sidebar)] text-[var(--sidebar-primary)]" />
+              <Marca grande />
             </div>
             <div>
-              <h1 className="font-heading text-xl font-semibold tracking-tight">
-                ENSOULVE Brasa
-              </h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Punto de venta — inicia sesión
-              </p>
+              <h1 className="font-heading text-xl font-semibold tracking-tight">Inicia sesión</h1>
+              <p className="mt-1 text-sm text-muted-foreground">Punto de venta de ENSOULVE</p>
             </div>
           </div>
 
@@ -151,7 +149,7 @@ export default function LoginPage() {
                 </p>
               ) : null}
 
-              <Button type="submit" disabled={pending} className="clay-cta mt-1 h-11 w-full text-base">
+              <Button type="submit" disabled={pending} className="mt-1 h-11 w-full text-base">
                 {pending ? "Entrando…" : "Entrar"}
               </Button>
 

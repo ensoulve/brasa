@@ -84,7 +84,7 @@ export function EstablecerPinClient({ usuarioId, nombre }: Props) {
 
   if (paso === "listo") {
     return (
-      <section className="clay-panel flex w-full max-w-sm flex-col items-center gap-3 rounded-xl bg-card p-6 text-center">
+      <section className="superficie flex w-full max-w-sm flex-col items-center gap-3 rounded-xl bg-card p-6 text-center">
         <div className="flex size-12 items-center justify-center rounded-full border border-success/30 bg-success/5 text-success">
           <Check className="size-6" />
         </div>
@@ -100,9 +100,9 @@ export function EstablecerPinClient({ usuarioId, nombre }: Props) {
   }
 
   return (
-    <section className="clay-panel flex w-full max-w-sm flex-col gap-4 rounded-xl bg-card p-6">
+    <section className="superficie flex w-full max-w-sm flex-col gap-4 rounded-xl bg-card p-6">
       <div className="flex flex-col items-center gap-2 text-center">
-        <div className="clay-nav-item flex size-11 items-center justify-center rounded-lg bg-card text-primary">
+        <div className="insignia flex size-11 items-center justify-center rounded-lg bg-card text-primary">
           <KeyRound className="size-5" />
         </div>
         <h2 className="font-heading text-base font-semibold">
@@ -124,7 +124,7 @@ export function EstablecerPinClient({ usuarioId, nombre }: Props) {
       <Button
         onClick={paso === "capturar" ? continuarCaptura : confirmar}
         disabled={valorActual.length < 4 || guardando}
-        className="clay-cta h-11 w-full text-base"
+        className="h-11 w-full text-base"
       >
         {guardando ? "Guardando…" : paso === "capturar" ? "Continuar" : "Confirmar PIN"}
       </Button>

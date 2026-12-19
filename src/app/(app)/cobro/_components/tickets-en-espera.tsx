@@ -145,17 +145,17 @@ export function TicketsEnEspera({ abierto, tickets, onClose, onElegir }: Props) 
                       onFocus={() => setResaltado(i)}
                       onClick={() => onElegir(t)}
                       className={cn(
-                        "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                        "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                         i === resaltado ? "bg-accent" : "hover:bg-accent",
                       )}
                     >
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate font-medium">{t.nombre ?? `Ticket ${t.numero}`}</span>
-                        <span className="mono text-[11px] text-muted-foreground">
+                        <span className="etiqueta text-xs text-muted-foreground">
                           {piezas} pieza{piezas !== 1 ? "s" : ""}
                         </span>
                       </span>
-                      <span className="mono shrink-0 text-sm tabular-nums">{formatPeso(totalDeTicket(t))}</span>
+                      <span className="etiqueta shrink-0 text-sm tabular-nums">{formatPeso(totalDeTicket(t))}</span>
                     </button>
                   </li>
                 );
@@ -164,7 +164,7 @@ export function TicketsEnEspera({ abierto, tickets, onClose, onElegir }: Props) 
           )}
         </div>
 
-        <div className="flex items-center gap-3 border-t border-border px-5 py-3 mono text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-3 border-t border-border px-5 py-3 etiqueta text-xs text-muted-foreground">
           <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaMover.label}</KeyHint>mover</span>
           <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaElegir.label}</KeyHint>recuperar</span>
           <span className="flex items-center gap-1"><KeyHint>{ATAJOS_COBRO.sugerenciaCerrar.label}</KeyHint>cerrar</span>

@@ -227,17 +227,17 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
       </Link>
 
       {/* Encabezado: proveedor + saldo */}
-      <section className="clay-panel rounded-xl bg-card p-5">
+      <section className="superficie rounded-xl bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-heading text-base font-semibold">{proveedor.nombre}</h2>
-            <p className="mono text-[11px] text-muted-foreground">
+            <p className="etiqueta text-xs text-muted-foreground">
               {proveedor.contacto ? `${proveedor.contacto} · ` : ""}
               {proveedor.telefono ?? "Sin teléfono"}
             </p>
           </div>
           <div className="text-right">
-            <p className="mono text-[11px] text-muted-foreground">Debemos</p>
+            <p className="etiqueta text-xs text-muted-foreground">Debemos</p>
             <p className={cn("font-heading text-3xl font-semibold tabular-nums", saldo > 0 && "text-amber-text")}>
               {formatPeso(saldo)}
             </p>
@@ -246,7 +246,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
       </section>
 
       {/* Recibir mercancía */}
-      <section className="clay-panel rounded-xl bg-card p-5">
+      <section className="superficie rounded-xl bg-card p-5">
         <h3 className="mb-3 flex items-center gap-2 font-heading text-base font-semibold">
           <Package className="size-4 text-muted-foreground" />
           Recibir mercancía
@@ -282,12 +282,12 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
                   onMouseEnter={() => setResaltado(i)}
                   onClick={() => agregarProducto(p)}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                    "flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                     i === resaltado ? "bg-accent" : "hover:bg-accent",
                   )}
                 >
                   <span className="min-w-0 truncate">{p.nombre}</span>
-                  <span className="mono shrink-0 text-xs text-muted-foreground">
+                  <span className="etiqueta shrink-0 text-xs text-muted-foreground">
                     {p.costo != null ? `costo actual ${formatPeso(p.costo)}` : "sin costo previo"}
                   </span>
                 </button>
@@ -303,11 +303,11 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
         ) : (
           <div className="mt-4 flex flex-col gap-3">
             {carrito.map((l) => (
-              <div key={l.producto.id} className="clay-renglon prov-linea rounded-lg bg-card p-3">
+              <div key={l.producto.id} className="superficie-bloque prov-linea rounded-lg bg-card p-3">
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{l.producto.nombre}</span>
                 <div className="flex items-center gap-2">
                   <div className="flex flex-col gap-1">
-                    <label className="mono text-[11px] text-muted-foreground">
+                    <label className="etiqueta text-xs text-muted-foreground">
                       Cantidad{l.producto.vendido_por === "peso" ? " (kg)" : ""}
                     </label>
                     <Input
@@ -319,7 +319,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className="mono text-[11px] text-muted-foreground">Costo unitario</label>
+                    <label className="etiqueta text-xs text-muted-foreground">Costo unitario</label>
                     <div className="relative">
                       <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">$</span>
                       <Input
@@ -356,7 +356,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
               </p>
             )}
 
-            <Button onClick={confirmar} disabled={pending} className="clay-cta h-11 w-fit gap-2">
+            <Button onClick={confirmar} disabled={pending} className="h-11 w-fit gap-2">
               <Plus className="size-4" />
               {pending ? "Registrando…" : "Confirmar recepción"}
             </Button>
@@ -365,7 +365,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
       </section>
 
       {/* Historial de compras */}
-      <section className="clay-panel rounded-xl bg-card">
+      <section className="superficie rounded-xl bg-card">
         <div className="border-b border-border px-5 py-3">
           <h3 className="font-heading text-base font-semibold">Historial de compras</h3>
         </div>
@@ -377,9 +377,9 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
           <>
             {/* Lista larga (Spec §4): renglón discreto, solo sombra externa —
                 el panel ya lleva el relieve completo. */}
-            <ul className="flex flex-col gap-2 p-3">
+            <ul className="flex flex-col px-3 py-1">
               {comprasMostradas.map((c) => (
-                <li key={c.id} className="clay-renglon-discreto flex items-center justify-between gap-3 rounded-lg bg-card px-4 py-3">
+                <li key={c.id} className="renglon-lista flex items-center justify-between gap-3 rounded-lg bg-card px-4 py-3">
                   <div className="min-w-0">
                     <p className="text-sm font-medium">
                       {new Date(c.created_at).toLocaleString("es-MX", {
@@ -388,7 +388,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
                     </p>
                     <span
                       className={cn(
-                        "mono inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[11px]",
+                        "etiqueta inline-flex w-fit items-center rounded-full px-2 py-0.5 text-xs",
                         c.estado === "pendiente"
                           ? "border border-warning/40 bg-warning/5 text-warning"
                           : "text-muted-foreground",
@@ -398,7 +398,7 @@ export function ProveedorDetalleClient({ detalleInicial, productosIniciales, esD
                     </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-3">
-                    <span className="mono text-sm font-medium tabular-nums">{formatPeso(c.total)}</span>
+                    <span className="etiqueta text-sm font-medium tabular-nums">{formatPeso(c.total)}</span>
                     {/* Estado de pago = decisión del dueño (aserción financiera): el
                         cajero ve el historial pero no las acciones de pago. */}
                     {esDueno && c.estado === "pendiente" && (

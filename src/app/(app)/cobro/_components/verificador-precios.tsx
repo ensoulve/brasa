@@ -174,7 +174,7 @@ export function VerificadorPrecios({ abierto, productos, onCerrar, onAgregar }: 
                     )}
                   >
                     <span className="truncate">{p.nombre}</span>
-                    <span className="mono shrink-0 text-xs tabular-nums text-muted-foreground">
+                    <span className="etiqueta shrink-0 text-xs tabular-nums text-muted-foreground">
                       {p.precio != null ? formatPeso(p.precio) : "Sin precio"}
                     </span>
                   </button>
@@ -195,9 +195,9 @@ export function VerificadorPrecios({ abierto, productos, onCerrar, onAgregar }: 
               <ArrowLeft className="size-3.5" /> Buscar otro
             </button>
 
-            <div className="clay-renglon rounded-lg bg-accent px-4 py-3">
+            <div className="superficie-bloque rounded-lg bg-accent px-4 py-3">
               <p className="font-medium">{seleccionado.nombre}</p>
-              <p className="mono mt-1 text-2xl font-semibold tabular-nums">
+              <p className="etiqueta mt-1 text-2xl font-semibold tabular-nums">
                 {seleccionado.precio != null ? formatPeso(seleccionado.precio) : "Sin precio"}
               </p>
             </div>
@@ -207,7 +207,7 @@ export function VerificadorPrecios({ abierto, productos, onCerrar, onAgregar }: 
                 {seleccionado.niveles.map((n) => (
                   <div key={n.id} className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">{n.nombre}</span>
-                    <span className="mono tabular-nums">{formatPeso(n.precio)}</span>
+                    <span className="etiqueta tabular-nums">{formatPeso(n.precio)}</span>
                   </div>
                 ))}
               </div>
@@ -225,7 +225,7 @@ export function VerificadorPrecios({ abierto, productos, onCerrar, onAgregar }: 
                 type="button"
                 onClick={() => { onAgregar(seleccionado); onCerrar(); }}
                 disabled={seleccionado.precio == null}
-                className="clay-cta h-11 flex-1"
+                className="h-11 flex-1"
               >
                 Agregar a la venta
               </Button>

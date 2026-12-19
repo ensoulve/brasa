@@ -86,7 +86,7 @@ export function CodigosEmpleado({ pendientes }: { pendientes: CodigoPendiente[] 
           <p>
             Código para <span className="font-medium">{nuevo.nota}</span>:
           </p>
-          <p className="mono my-1 text-lg font-semibold tracking-wider">{nuevo.codigo}</p>
+          <p className="etiqueta my-1 text-lg font-semibold tracking-wider">{nuevo.codigo}</p>
           <p className="text-xs text-muted-foreground">
             Que entre a brasa.ensoulve.com/registro y lo escriba. Sirve una sola vez y vence el {fecha(nuevo.expira_en)}.
             Anótalo ahora: no se vuelve a mostrar.
@@ -102,7 +102,7 @@ export function CodigosEmpleado({ pendientes }: { pendientes: CodigoPendiente[] 
             <li key={c.id} className="flex items-center justify-between gap-2 text-sm">
               <div className="flex flex-col">
                 <span>{c.nota}</span>
-                <span className="mono text-[11px] text-muted-foreground">Código sin usar · vence el {fecha(c.expira_en)}</span>
+                <span className="etiqueta text-xs text-muted-foreground">Código sin usar · vence el {fecha(c.expira_en)}</span>
               </div>
               <button type="button" onClick={() => cancelar(c.id)} disabled={pending} className={`${boton} text-muted-foreground`}>
                 Cancelar código

@@ -32,7 +32,10 @@ Estos son los "tells" del diseño genérico de IA (consenso 2026). **No usar nin
 
 ---
 
-## 1.1 Alcance del claymorphism — extendido a TODO el sistema  → ✅ DECISIÓN FINAL, hipótesis en validación (7-jul → 22-jul-2026 → reversión final 23-jul-2026)
+## 1.1 Alcance del claymorphism — ❌ RETIRADO el 18-dic-2026 (historial abajo)
+
+> **18-dic-2026 — vigente:** Abraham pidió rediseñar ("está feo el actual, quiero algo mejor… no IA") y la revisión del 9-dic-2026 ya había marcado que el relieve chocaba con esta misma regla. Se retiró el claymorphism y el grano de **todas** las pantallas: superficies planas con línea fina, menú lateral oscuro, un solo acento ámbar por pantalla. Receta vigente en [Sistema_de_Diseno.md §6.1](Sistema_de_Diseno.md). Lo de abajo queda como historia de por qué se probó y por qué se quitó; **no es la regla actual**.
+
 
 > **Historial completo de esta decisión (para no repetir la vuelta — se movió tres veces en tres semanas):**
 > 1. **7-jul-2026:** se aprobó claymorphism SOLO en superficies de deleite (onboarding, estados vacíos), plano estricto en operación (cobro, corte, turnos, inventario, catálogo, panel) — basado en investigación de que la plastilina "estorba en pantallas densas y rápidas".

@@ -1,6 +1,7 @@
 "use client";
 // Indicador de estado del agente de impresión (pastilla en el header de /cobro).
-// Verde "Agente conectado" (imprime silencioso) o gris "Impresión por navegador"
+// Verde "Impresora lista" (agente conectado, imprime silencioso) o gris
+// "Sin impresora directa" (imprime por el navegador)
 // (fallback). El SETUP (conectar/emparejar/elegir impresora) ya NO se hace aquí:
 // vive en Configuración → Impresora (un clic). Esta pastilla solo informa y deja
 // re-comprobar la conexión. Ver docs/03-tecnico/Arquitectura_de_Impresion.md §5.
@@ -25,7 +26,7 @@ export function AgenteImpresionIndicador({ conectado, necesitaActualizar = false
         type="button"
         onClick={() => setAbierto((v) => !v)}
         className={cn(
-          "mono flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] transition-colors",
+          "etiqueta flex h-11 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-xs transition-colors",
           necesitaActualizar
             ? "border-warning/40 bg-warning/5 text-warning"
             : conectado === true
@@ -38,16 +39,16 @@ export function AgenteImpresionIndicador({ conectado, necesitaActualizar = false
         {necesitaActualizar
           ? "Actualiza el agente"
           : conectado === true
-            ? "Agente conectado"
+            ? "Impresora lista"
             : conectado === false
-              ? "Impresión por navegador"
+              ? "Sin impresora directa"
               : "Comprobando…"}
       </button>
 
       {abierto && (
         <div className="absolute right-0 top-full z-20 mt-2 w-72 rounded-lg border border-border bg-popover p-3 shadow-md">
           <div className="mb-2 flex items-center justify-between">
-            <span className="mono text-[11px] text-muted-foreground">Agente de impresión</span>
+            <span className="etiqueta text-xs text-muted-foreground">Agente de impresión</span>
             <button
               type="button"
               onClick={() => setAbierto(false)}
@@ -60,7 +61,7 @@ export function AgenteImpresionIndicador({ conectado, necesitaActualizar = false
 
           <p
             className={cn(
-              "mono mb-2 text-[11px]",
+              "etiqueta mb-2 text-xs",
               necesitaActualizar
                 ? "text-warning"
                 : conectado === true
@@ -77,7 +78,7 @@ export function AgenteImpresionIndicador({ conectado, necesitaActualizar = false
                   : "Comprobando…"}
           </p>
 
-          <p className="mb-2 text-[11px] text-muted-foreground">
+          <p className="mb-2 text-xs text-muted-foreground">
             Para conectar o cambiar la impresora, ve a{" "}
             <span className="text-foreground">Configuración → Impresora</span>.
           </p>

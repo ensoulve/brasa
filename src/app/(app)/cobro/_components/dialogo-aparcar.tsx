@@ -115,7 +115,7 @@ export function DialogoAparcar({ abierto, onCancelar, onConfirmar }: Props) {
           >
             Cancelar
           </button>
-          <Button type="button" onClick={confirmar} className="clay-cta h-11 flex-1">
+          <Button type="button" onClick={confirmar} className="h-11 flex-1">
             Aparcar
           </Button>
         </div>

@@ -6,7 +6,7 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { MailCheck, Store } from "lucide-react";
+import { MailCheck } from "lucide-react";
 
 import { registrarse, type RegistroState } from "./actions";
 import { tipoDeCodigo } from "@/lib/alta/registro";
@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { LogoBrasa, Marca } from "@/components/marca";
 
 export default function RegistroPage() {
   const [state, action, pending] = useActionState<RegistroState, FormData>(registrarse, undefined);
@@ -34,10 +35,11 @@ export default function RegistroPage() {
       </div>
 
       <div className="flex flex-1 items-center justify-center px-4 pb-20">
-        <div className="clay-panel w-full max-w-sm rounded-xl bg-card p-6">
+        <div className="superficie w-full max-w-sm rounded-xl bg-card p-6">
           <div className="mb-6 flex flex-col items-center gap-3 text-center">
-            <div className="clay-nav-item flex size-11 items-center justify-center rounded-lg bg-card">
-              <Store className="size-5 text-primary" />
+            <div className="flex items-center gap-2.5">
+              <LogoBrasa className="bg-[var(--sidebar)] text-[var(--sidebar-primary)]" />
+              <Marca grande />
             </div>
             <div>
               <h1 className="font-heading text-xl font-semibold tracking-tight">Crea tu cuenta</h1>
@@ -71,7 +73,7 @@ export default function RegistroPage() {
                   value={codigo}
                   onChange={(e) => setCodigo(e.target.value)}
                   placeholder="T7KM-X3VD-HP9T-ABCD"
-                  className="mono h-11 uppercase"
+                  className="etiqueta h-11 uppercase"
                   aria-describedby="codigo-ayuda"
                 />
                 <p id="codigo-ayuda" className="text-xs text-muted-foreground">
@@ -154,7 +156,7 @@ export default function RegistroPage() {
                 </p>
               ) : null}
 
-              <Button type="submit" disabled={pending} className="clay-cta mt-1 h-11 w-full text-base">
+              <Button type="submit" disabled={pending} className="mt-1 h-11 w-full text-base">
                 {pending ? "Creando tu cuenta…" : "Crear cuenta"}
               </Button>
 
