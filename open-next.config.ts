@@ -15,7 +15,7 @@ import { defineCloudflareConfig } from "@opennextjs/cloudflare";
 // Sprint_20_Offline_Local_First.md). Antes se pensaba que esto solo
 // afectaba `wrangler dev` en Windows nativo (ver AGENTS.md, el
 // `ChunkLoadError` hermano de este bug) y por eso `open-next.config.ts`
-// (el que usa `npm run deploy` Y la CI en `.github/workflows/deploy.yml`,
+// (el que usa `npm run deploy` Y la CI, hoy Cloudflare Workers Builds,
 // Linux) se dejaba con Turbopack — pero el incidente demostró que también
 // rompe un deploy real, y la propia documentación de OpenNext trata
 // Turbopack como soporte más nuevo/menos probado para este adaptador,

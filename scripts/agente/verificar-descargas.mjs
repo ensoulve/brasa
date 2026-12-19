@@ -1,8 +1,8 @@
 // Comprueba que public/descargas trae exactamente los binarios que promete el
 // manifiesto del agente (B8, auditoría 9-dic-2026). Los .exe ya no viven en git:
-// deploy.yml los baja del GitHub Release `agente-v<version>` justo antes del
-// build. Si falta uno o su sha256 no coincide con el manifiesto, el deploy se
-// detiene: un agente en la tienda bajaría un archivo que no pasa su
+// scripts/agente/bajar-descargas.mjs los baja del bucket público de R2 justo
+// antes del build (hasta el 18-dic-2026 venían del GitHub Release). Si falta
+// uno o su sha256 no coincide con el manifiesto, el deploy se detiene: un agente en la tienda bajaría un archivo que no pasa su
 // verificación, o la página de Configuración enlazaría un instalador roto.
 //
 // Uso: node scripts/agente/verificar-descargas.mjs
@@ -37,8 +37,16 @@ for (const [arch, b] of Object.entries(manifiesto.binarios ?? {})) {
 for (const arch of ["amd64", "386"]) {
   if (!manifiesto.binarios?.[arch]) errores.push(`el manifiesto no trae binario para ${arch}`);
 }
+// El sha256 del instalador vive en scripts/agente/descargas.json (el manifiesto
+// solo describe los binarios que baja el agente).
+const { instalador } = JSON.parse(readFileSync("scripts/agente/descargas.json", "utf8"));
+if (instalador.archivo !== INSTALADOR) errores.push(`descargas.json nombra ${instalador.archivo}; Configuración enlaza ${INSTALADOR}`);
 if (!existsSync(join(DIR, INSTALADOR))) errores.push(`falta ${join(DIR, INSTALADOR)} (lo enlaza Configuración)`);
-else console.log(`ok  instalador  ${INSTALADOR}`);
+else {
+  const suma = createHash("sha256").update(readFileSync(join(DIR, INSTALADOR))).digest("hex");
+  if (suma !== instalador.sha256) errores.push(`instalador: sha256 = ${suma}, descargas.json dice ${instalador.sha256}`);
+  else console.log(`ok  instalador  ${INSTALADOR}  ${suma}`);
+}
 
 if (errores.length) {
   for (const e of errores) console.error(`ERROR ${e}`);

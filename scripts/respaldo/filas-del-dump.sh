@@ -15,7 +15,9 @@ case "$ARCHIVO" in
   *)    leer() { cat "$ARCHIVO"; } ;;
 esac
 
-leer | awk '
+# tr -d '\r': un dump generado en Windows puede traer CRLF y el fin de bloque
+# "\." no se reconocería.
+leer | tr -d '\r' | awk '
   dentro == 0 && /^COPY .* FROM stdin;$/ { tabla = $2; filas = 0; dentro = 1; next }
   dentro == 1 && $0 == "\\." { printf "%s\t%d\n", tabla, filas; dentro = 0; next }
   dentro == 1 { filas++ }
