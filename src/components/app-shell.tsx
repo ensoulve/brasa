@@ -91,15 +91,16 @@ function iniciales(nombre: string): string {
   - < 640 px (celular): sin menú lateral; barra arriba con el botón "Menú",
     que abre el mismo menú como panel deslizable.
 
-  El menú es una superficie oscura en los dos temas (--sidebar*). En vez de
-  pintar cada control a mano, `.shell-oscuro` reasigna los tokens dentro de
-  su árbol (--foreground, --muted, --border, --primary…), así los botones
-  ghost, el indicador de sincronización y el foco usan los colores correctos
-  sobre el fondo oscuro sin variantes nuevas. Los menús desplegables se
+  El menú tiene sus propios tokens (--sidebar*): claro en el tema claro y un
+  escalón más oscuro que el fondo en el tema oscuro (19-dic-2026; antes era
+  oscuro en los dos). En vez de pintar cada control a mano, `.shell-menu`
+  reasigna los tokens dentro de su árbol (--foreground, --muted, --border,
+  --primary…), así los botones ghost, el indicador de sincronización y el
+  foco usan los colores del menú sin variantes nuevas. Los menús desplegables se
   pintan en un portal fuera de ese árbol y conservan el tema normal.
 */
 const CSS_SHELL = `
-  .shell-oscuro {
+  .shell-menu {
     --background: var(--sidebar);
     --foreground: var(--sidebar-foreground);
     --card: var(--sidebar);
@@ -294,14 +295,14 @@ export function AppShell({
     <div className="flex min-h-dvh">
       <style>{CSS_SHELL}</style>
 
-      <aside aria-label="Menú principal" className="shell-lateral shell-oscuro" data-compacto={compacto ? "si" : "no"}>
+      <aside aria-label="Menú principal" className="shell-lateral shell-menu" data-compacto={compacto ? "si" : "no"}>
         {menu(false)}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Celular: barra oscura con el botón del menú y la marca. */}
+        {/* Celular: barra con el botón del menú y la marca. */}
         <Dialog.Root open={menuMovilAbierto} onOpenChange={setMenuMovilAbierto}>
-          <header className="shell-barra-movil shell-oscuro">
+          <header className="shell-barra-movil shell-menu">
             <Dialog.Trigger
               aria-label="Abrir menú"
               className="flex size-11 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
@@ -318,7 +319,7 @@ export function AppShell({
           </header>
           <Dialog.Portal>
             <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
-            <Dialog.Popup className="shell-oscuro fixed inset-y-0 left-0 z-50 flex w-[min(300px,86vw)] flex-col outline-none">
+            <Dialog.Popup className="shell-menu fixed inset-y-0 left-0 z-50 flex w-[min(300px,86vw)] flex-col outline-none">
               <Dialog.Title className="sr-only">Menú</Dialog.Title>
               <Dialog.Close
                 aria-label="Cerrar menú"

@@ -38,7 +38,7 @@ export default function RegistroPage() {
         <div className="superficie w-full max-w-sm rounded-xl bg-card p-6">
           <div className="mb-6 flex flex-col items-center gap-3 text-center">
             <div className="flex items-center gap-2.5">
-              <LogoBrasa className="bg-[var(--sidebar)] text-[var(--sidebar-primary)]" />
+              <LogoBrasa />
               <Marca grande />
             </div>
             <div>

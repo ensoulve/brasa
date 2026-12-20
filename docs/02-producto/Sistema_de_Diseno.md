@@ -23,7 +23,7 @@
 ---
 
 ## 1. Principios de diseño
-1. **Propio, no copia:** *(decisión de Abraham, 18-dic-2026: "ya estoy harto de querer copiar Soft Restaurant, no somos ellos")* — se conserva lo que el cajero ya sabe hacer (escanear, Enter, teclas universales), pero el **layout es de brasa**: menú lateral oscuro, superficies planas, jerarquía por tipografía. Soft Restaurant y Eleventa son referencia de **qué** necesita el negocio, no de **cómo** se ve.
+1. **Propio, no copia:** *(decisión de Abraham, 18-dic-2026: "ya estoy harto de querer copiar Soft Restaurant, no somos ellos")* — se conserva lo que el cajero ya sabe hacer (escanear, Enter, teclas universales), pero el **layout es de brasa**: menú lateral, superficies planas, jerarquía por tipografía. Soft Restaurant y Eleventa son referencia de **qué** necesita el negocio, no de **cómo** se ve.
 2. **Táctil primero:** botones grandes, pensados para dedos en tablet/celular en hora pica.
 3. **Legible a distancia:** la cocina y la caja se ven de lejos; contraste alto, números grandes.
 4. **Rápido:** lo más usado (cobrar, enviar comanda) a un toque, sin menús escondidos.
@@ -39,7 +39,7 @@
 |---|---|---|---|
 | `--bg` | `#141210` | `#F3EFE7` | Fondo principal (lienzo cálido; claro era `#EFE8DA` hasta el 18-dic-2026) |
 | `--surface` | `#1C1916` | `#FBF9F5` | Tarjetas / superficies (claro era `#F8F3E9`) |
-| `--sidebar` | `#0E0C0A` | `#1D1A16` | **Menú lateral: oscuro en los dos temas** (18-dic-2026). Texto `#ECE6DA` (14:1), secundario `#A39888` (6.1:1), activo ámbar `#E0A458` (7.9:1) |
+| `--sidebar` | `#0E0C0A` | `#FBF9F5` | **Menú lateral: sigue al tema** (19-dic-2026; del 18 al 19-dic fue oscuro en los dos y Abraham pidió que en claro sea claro). Oscuro: un escalón más oscuro que el fondo, texto `#ECE6DA` (15.7:1), secundario `#A39888` (6.9:1), activo `#E0A458` (8.9:1). Claro: superficie de tarjeta + hairline, texto `#221E18` (15.8:1), secundario `#6B6254` (5.7:1), activo `#94591A` (5.4:1); fondo del activo/hover `#ECE4D5` |
 | `--surface-2` | `#221E18` | `#FFFFFF` | Paneles elevados (más claros = más elevado) |
 | `--ink` | `#F2EDE3` | `#221E18` | Texto principal (16.6 / 13.6 — AA) |
 | `--muted` | `#A89D8C` | `#6B6254` | Texto secundario (7.0 / 4.92 — AA) |
@@ -79,7 +79,7 @@
 - **Botón CTA (amber):** fondo `--amber`, texto `--bg`, radio 9–11px, alto ≥ 44px (táctil).
 - **Botón fantasma:** borde `--line-strong`, texto `--ink`.
 - **Tarjeta:** fondo `--surface(-2)`, borde `--line-strong`, radio 10–14px.
-- **Menú lateral (18-dic-2026):** superficie `--sidebar` oscura, grupos "Operación" (todos) y "Negocio" (solo dueño) a la vista, sin submenús. Activo = fondo un escalón más claro + barra ámbar de 3 px al borde. Ver §10.
+- **Menú lateral (18-dic-2026):** superficie `--sidebar` (clara en claro, más oscura que el fondo en oscuro), grupos "Operación" (todos) y "Negocio" (solo dueño) a la vista, sin submenús. Activo = fondo `--sidebar-accent` + barra ámbar de 3 px al borde. Ver §10.
 - **Toolbar de iconos:** botones cuadrados 30–34px, icono ámbar.
 - **Teclado numérico (cobro):** botones grandes, ENTER en ámbar.
 - **Matriz de productos:** botones con nombre + precio (ámbar) + foto opcional; favoritos resaltados.
@@ -102,7 +102,7 @@ Cada pantalla debe diseñarse con sus 5 estados:
 La sensación de "sistema vivo y bien hecho" viene de **craft** (oficio), no de efectos:
 - **Color sólido, plano y cálido.** Botones **sólidos** (sin gradiente ni brillo); el ámbar habla por su tono. Un cambio real al presionar (no glow).
 - **Profundidad por jerarquía y hairlines**, no por sombras flotantes: bordes finos intencionales, valores de superficie ligeramente distintos para separar capas. **Una sola** sombra discreta donde hay elevación real (el marco), no en cada tarjeta.
-- **Sin textura ni relieve** (18-dic-2026, §6.1): el grano de papel y el claymorphism se retiraron. El carácter lo dan el menú lateral oscuro, la tipografía y el ámbar usado una sola vez por pantalla.
+- **Sin textura ni relieve** (18-dic-2026, §6.1): el grano de papel y el claymorphism se retiraron. El carácter lo dan el menú lateral, la tipografía y el ámbar usado una sola vez por pantalla.
 - **Jerarquía tipográfica fuerte y variada** (tamaños/pesos deliberados) + espaciado intencional (no el mismo padding/radius en todo).
 - **Movimiento con propósito:** transiciones suaves *eased* (120–180ms) que comunican intención; nada de fade-ins de plantilla ni hovers que "saltan".
 - **Un solo acento por pantalla** (la acción principal en ámbar sólido); el resto, callado.
@@ -184,7 +184,7 @@ Medido (no a ojo) con la fórmula de luminancia relativa WCAG, en **ambos temas*
 - **Futuro (opcional, no ahora):** "Seguir el sistema" (tomar claro/oscuro del SO) y override por usuario quedan como mejora posterior; hoy se construye solo claro/oscuro manual por dispositivo.
 
 ### Reglas de marca en AMBOS temas (anti-look-IA, §6)
-- El cambio de tema **NO** introduce gradientes, glows ni glassmorphism en ninguno de los dos. Claro = papel cálido y plano + hairlines; oscuro = brasa. Mismo **oficio**, distinta piel. El **menú lateral es oscuro en los dos**.
+- El cambio de tema **NO** introduce gradientes, glows ni glassmorphism en ninguno de los dos. Claro = papel cálido y plano + hairlines; oscuro = brasa. Mismo **oficio**, distinta piel. El **menú lateral sigue al tema** (claro en claro, oscuro en oscuro; 19-dic-2026).
 - **Un solo acento por pantalla** (ámbar sólido) en los dos temas.
 - Las superficies claras son blanco **cálido** (`#FBF9F5`), nunca `#FFF` puro (evita el blanco clínico de plantilla IA).
 - Iconos Lucide monocromáticos que toman `currentColor` → se adaptan solos al tema.
@@ -210,9 +210,9 @@ Medido (no a ojo) con la fórmula de luminancia relativa WCAG, en **ambos temas*
 |---|---|
 | **≥ 1200 px** | Completo, 248 px: marca, negocio y caja, grupos con nombres, persona y acciones abajo. Un botón lo compacta a 72 px (solo íconos); la preferencia se guarda por dispositivo (`src/lib/preferencias/menu-compacto.ts`). |
 | **640–1199 px** (tablet, laptop chica) | Siempre compacto (72 px), para dejarle el ancho al cobro. |
-| **< 640 px** (celular) | Sin menú lateral: barra oscura de 56 px con "Menú" (abre el mismo menú como panel deslizable, Base UI `Dialog`: atrapa el foco, Esc cierra) y el indicador de sincronización. |
+| **< 640 px** (celular) | Sin menú lateral: barra de 56 px con los colores del menú con "Menú" (abre el mismo menú como panel deslizable, Base UI `Dialog`: atrapa el foco, Esc cierra) y el indicador de sincronización. |
 
-- **Tokens dentro del menú:** `.shell-oscuro` reasigna `--foreground`, `--muted`, `--border`, `--primary`, `--ring`… a los `--sidebar-*`, así los botones `ghost`, el indicador de sincronización y el foco se pintan bien sobre el fondo oscuro sin variantes nuevas. Los menús desplegables salen en un portal y conservan el tema normal.
+- **Tokens dentro del menú:** `.shell-menu` reasigna `--foreground`, `--muted`, `--border`, `--primary`, `--ring`… a los `--sidebar-*`, así los botones `ghost`, el indicador de sincronización y el foco se pintan con los colores del menú sin variantes nuevas. Los menús desplegables salen en un portal y conservan el tema normal.
 - **Teclado:** un solo Tab-stop en el menú (el de la sección activa); ↑/↓/Inicio/Fin se mueven entre secciones. Sin F-keys.
 - **Tablas que dependen del ancho:** usa **container queries** sobre el contenedor de la tabla, no media queries de la ventana (con el menú, la ventana ya no dice cuánto cabe). Ejemplo: `.cat-table-wrap` en `catalogo-client.tsx`.
 
